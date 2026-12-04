@@ -1,0 +1,877 @@
+//! `lf` — the Linux Factory command line.
+
+mod serve;
+mod ui;
+mod wizard;
+
+use anyhow::{anyhow, bail, Context, Result};
+use clap::{Parser, Subcommand, ValueEnum};
+use lf_core::build::{self, Runner};
+use lf_core::recipe::*;
+use lf_core::validate::{self, has_errors};
+use lf_core::{api, host, resolve, vm, Catalog, Lang};
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+use ui::t;
+
+#[derive(Parser)]
+#[command(
+    name = "lf",
+    version,
+    about = "Linux Factory — build your own customized Linux (Arch, Debian, Ubuntu, Fedora)",
+    long_about = "Linux Factory — build your own customized Linux.\n\
+                  Construis ta propre distribution Linux personnalisée.\n\n\
+                  Quick start / Démarrage rapide:\n  \
+                  lf wizard                  interactive assistant / assistant interactif\n  \
+                  lf build my-os.lf.toml     build the image / construire l'image\n  \
+                  lf run my-os.lf.toml       test it in a VM / tester en VM\n  \
+                  lf gui                     visual editor / éditeur visuel"
+)]
+struct Cli {
+    /// Interface language (fr|en). Default: from LANG.
+    #[arg(long, global = true)]
+    lang: Option<Lang>,
+    #[command(subcommand)]
+    command: Cmd,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum ListWhat {
+    Distros,
+    Themes,
+    Packs,
+    Apps,
+    Categories,
+    Wallpapers,
+    Modules,
+    Widgets,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Interactive assistant that creates a recipe / Assistant interactif
+    Wizard {
+        /// Output file (default: <name>.lf.toml)
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Create a recipe from options, without questions (script mode) / Créer une recette sans questions
+    #[command(alias = "new")]
+    Init(Box<InitArgs>),
+    /// Change values in a recipe: key=value, list+=item, list-=item / Modifier une recette
+    Set {
+        recipe: PathBuf,
+        /// e.g. appearance.windows.rounding=0 bar.position=bottom packages.packs+=cyber-recon
+        #[arg(required = true)]
+        assignments: Vec<String>,
+    },
+    /// Print a recipe value (or the whole recipe as JSON) / Lire une valeur
+    Get { recipe: PathBuf, key: Option<String> },
+    /// Apply a theme preset (appearance, bar, widgets…) to a recipe / Appliquer un thème
+    Theme { recipe: PathBuf, theme: String },
+    /// Check a recipe / Vérifier une recette
+    Validate { recipe: PathBuf },
+    /// Show the packages that will be installed, per source / Paquets résolus
+    Packages { recipe: PathBuf },
+    /// Write the build context (mkosi project + configuration) / Générer le contexte de build
+    Render {
+        recipe: PathBuf,
+        /// Output directory (default: ~/LinuxFactory/<name>)
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Build the bootable disk image / Construire l'image
+    Build {
+        recipe: PathBuf,
+        /// How to run mkosi: auto, native (Linux), docker, podman
+        #[arg(long, default_value = "auto")]
+        runner: Runner,
+        /// Working directory (default: ~/LinuxFactory)
+        #[arg(long)]
+        workdir: Option<PathBuf>,
+        /// Only print the commands / Afficher les commandes sans les exécuter
+        #[arg(long)]
+        dry_run: bool,
+        /// Boot the image in a VM when done / Lancer la VM à la fin
+        #[arg(long)]
+        run: bool,
+    },
+    /// Boot an image (or a recipe's image) in QEMU / Démarrer en VM
+    Run {
+        /// Image file (.qcow2, .raw…) or recipe (.lf.toml)
+        target: PathBuf,
+        #[arg(long)]
+        workdir: Option<PathBuf>,
+        /// Memory in MiB
+        #[arg(long)]
+        memory: Option<u32>,
+        #[arg(long)]
+        cpus: Option<u32>,
+        /// Disable virtio-gpu OpenGL acceleration
+        #[arg(long)]
+        no_gl: bool,
+        /// Discard changes when the VM stops / Ne pas garder les modifications
+        #[arg(long)]
+        snapshot: bool,
+        /// Only print the QEMU command
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// List built images / Lister les images construites
+    Images {
+        #[arg(long)]
+        workdir: Option<PathBuf>,
+    },
+    /// List catalog entries / Lister le catalogue
+    List {
+        what: ListWhat,
+        /// Show package sources for this distribution (apps)
+        #[arg(long)]
+        distro: Option<Distro>,
+        /// Filter apps/packs by category
+        #[arg(long)]
+        category: Option<String>,
+    },
+    /// Extract a color palette from a wallpaper / Extraire une palette d'un fond d'écran
+    Palette {
+        /// builtin:<id> or an image file
+        wallpaper: String,
+        #[arg(long)]
+        light: bool,
+    },
+    /// Check build and VM tools on this computer / Vérifier les outils
+    Doctor,
+    /// Run the local API (and the web editor if --static is given) / Serveur local
+    Serve {
+        #[arg(long, default_value_t = 7878)]
+        port: u16,
+        #[arg(long, default_value = "127.0.0.1")]
+        host: String,
+        /// Directory with the built web editor (app/dist)
+        #[arg(long = "static")]
+        static_dir: Option<PathBuf>,
+    },
+    /// Open the visual editor / Ouvrir l'éditeur visuel
+    Gui {
+        #[arg(long, default_value_t = 7878)]
+        port: u16,
+    },
+}
+
+#[derive(clap::Args)]
+struct InitArgs {
+    /// Output file (default: <name>.lf.toml)
+    #[arg(short, long)]
+    output: Option<PathBuf>,
+    /// Overwrite an existing file
+    #[arg(long)]
+    force: bool,
+    #[arg(long, default_value = "catppuccin")]
+    theme: String,
+    #[arg(long)]
+    name: Option<String>,
+    #[arg(long)]
+    distro: Option<Distro>,
+    #[arg(long)]
+    release: Option<String>,
+    #[arg(long)]
+    hostname: Option<String>,
+    #[arg(long)]
+    locale: Option<String>,
+    #[arg(long)]
+    keymap: Option<String>,
+    #[arg(long)]
+    timezone: Option<String>,
+    /// User name
+    #[arg(long)]
+    user: Option<String>,
+    /// User password (hashed before saving; prefer the wizard to avoid shell history)
+    #[arg(long)]
+    password: Option<String>,
+    #[arg(long)]
+    autologin: bool,
+    /// Tool pack(s) to add (repeat): see `lf list packs`
+    #[arg(long = "pack")]
+    packs: Vec<String>,
+    /// App(s) to add (repeat): see `lf list apps`
+    #[arg(long = "app")]
+    apps: Vec<String>,
+    /// Do not add the theme's suggested packs
+    #[arg(long)]
+    no_suggested: bool,
+    #[arg(long)]
+    terminal: Option<Terminal>,
+    #[arg(long)]
+    shell: Option<Shell>,
+    #[arg(long)]
+    security: Option<SecProfile>,
+    #[arg(long)]
+    firewall: Option<FirewallBackend>,
+    #[arg(long)]
+    dns: Option<DnsProvider>,
+    #[arg(long)]
+    dns_protocol: Option<DnsProtocol>,
+    #[arg(long)]
+    filesystem: Option<Filesystem>,
+    #[arg(long)]
+    encrypt: bool,
+    /// Disk size in GB
+    #[arg(long)]
+    size: Option<u32>,
+    #[arg(long)]
+    format: Option<ImageFormat>,
+    /// Install the `lf` helper inside the OS
+    #[arg(long)]
+    factory_tool: bool,
+}
+
+fn main() {
+    // `lf list apps | head` must not panic when the pipe closes.
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let msg = info.payload().downcast_ref::<String>().map(String::as_str).unwrap_or("");
+        if msg.contains("Broken pipe") {
+            std::process::exit(0);
+        }
+        default_hook(info);
+    }));
+    let cli = Cli::parse();
+    if let Some(l) = cli.lang {
+        ui::set_lang(l);
+    }
+    if let Err(e) = run(cli.command) {
+        eprintln!("{} {e:#}", ui::red("✖"));
+        std::process::exit(1);
+    }
+}
+
+fn run(cmd: Cmd) -> Result<()> {
+    match cmd {
+        Cmd::Wizard { output } => wizard::run(output),
+        Cmd::Init(a) => init(*a),
+        Cmd::Set { recipe, assignments } => set(&recipe, &assignments),
+        Cmd::Get { recipe, key } => get(&recipe, key.as_deref()),
+        Cmd::Theme { recipe, theme } => {
+            let mut r = load(&recipe)?;
+            let th = Catalog::get()
+                .theme(&theme)
+                .ok_or_else(|| anyhow!("{} `{theme}` (lf list themes)", t("thème inconnu", "unknown theme")))?;
+            r.apply_theme(th);
+            save(&r, &recipe)?;
+            ui::ok(&format!("{} {} → {}", t("Thème", "Theme"), th.theme.name.get(ui::lang()), recipe.display()));
+            Ok(())
+        }
+        Cmd::Validate { recipe } => {
+            let r = load(&recipe)?;
+            let issues = validate::validate(&r, Catalog::get());
+            ui::print_issues(&issues);
+            if has_errors(&issues) {
+                std::process::exit(2);
+            }
+            Ok(())
+        }
+        Cmd::Packages { recipe } => packages(&load(&recipe)?),
+        Cmd::Render { recipe, output } => {
+            let r = load(&recipe)?;
+            check(&r)?;
+            let (dir, ctx) = api::write_context(&r, output, &host::default_workdir()).map_err(|e| anyhow!(e))?;
+            ui::ok(&format!("{} {} → {}", ctx.files.len(), t("fichiers générés", "files generated"), dir.display()));
+            println!(
+                "{}",
+                ui::dim(t(
+                    "Construire : lf build <recette>  (ou ./build.sh sous Linux, en root)",
+                    "Build: lf build <recipe>  (or ./build.sh on Linux, as root)"
+                ))
+            );
+            Ok(())
+        }
+        Cmd::Build { recipe, runner, workdir, dry_run, run } => build_cmd(&recipe, runner, workdir, dry_run, run),
+        Cmd::Run { target, workdir, memory, cpus, no_gl, snapshot, dry_run } => {
+            run_vm(&target, workdir, memory, cpus, no_gl, snapshot, dry_run)
+        }
+        Cmd::Images { workdir } => {
+            let args = serde_json::json!({ "workdir": workdir.map(|w| w.display().to_string()) });
+            let v = api::dispatch("list_images", args).map_err(|e| anyhow!(e))?;
+            let images = v["images"].as_array().cloned().unwrap_or_default();
+            if images.is_empty() {
+                println!("{} {}", t("Aucune image dans", "No image in"), v["workdir"].as_str().unwrap_or(""));
+            }
+            for i in images {
+                println!(
+                    "{:>10}  {}",
+                    ui::human_size(i["size"].as_u64().unwrap_or(0)),
+                    i["path"].as_str().unwrap_or("")
+                );
+            }
+            Ok(())
+        }
+        Cmd::List { what, distro, category } => list(what, distro, category.as_deref()),
+        Cmd::Palette { wallpaper, light } => {
+            let p = lf_core::wallpaper::palette_from_wallpaper(&wallpaper, !light)?;
+            for (name, c) in [
+                ("background", &p.background),
+                ("surface", &p.surface),
+                ("foreground", &p.foreground),
+                ("muted", &p.muted),
+                ("accent", &p.accent),
+                ("accent2", &p.accent2),
+                ("urgent", &p.urgent),
+            ] {
+                println!("{} {name:<11} {c}", swatch(c));
+            }
+            Ok(())
+        }
+        Cmd::Doctor => doctor(),
+        Cmd::Serve { port, host, static_dir } => serve::serve(&host, port, static_dir, false),
+        Cmd::Gui { port } => gui(port),
+    }
+}
+
+// ---------------------------------------------------------------- recipes
+
+pub fn load(path: &Path) -> Result<Recipe> {
+    let text = std::fs::read_to_string(path).with_context(|| format!("{}", path.display()))?;
+    let mut r = Recipe::from_toml(&text).with_context(|| path.display().to_string())?;
+    r.normalize();
+    Ok(r)
+}
+
+pub fn save(r: &Recipe, path: &Path) -> Result<()> {
+    let mut r = r.clone();
+    api::seal_passwords(&mut r).map_err(|e| anyhow!(e))?;
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(path, r.to_toml()?).with_context(|| path.display().to_string())?;
+    Ok(())
+}
+
+pub fn default_output(r: &Recipe) -> PathBuf {
+    PathBuf::from(format!("{}.lf.toml", r.image_id()))
+}
+
+/// Fail with the validation errors, print warnings.
+fn check(r: &Recipe) -> Result<()> {
+    let issues = validate::validate(r, Catalog::get());
+    if has_errors(&issues) {
+        ui::print_issues(&issues);
+        bail!("{}", t("la recette contient des erreurs", "the recipe has errors"));
+    }
+    let shown: Vec<_> = issues.into_iter().filter(|i| i.level == validate::Level::Warning).collect();
+    if !shown.is_empty() {
+        ui::print_issues(&shown);
+    }
+    Ok(())
+}
+
+fn init(a: InitArgs) -> Result<()> {
+    let cat = Catalog::get();
+    let theme = cat
+        .theme(&a.theme)
+        .ok_or_else(|| anyhow!("{} `{}` (lf list themes)", t("thème inconnu", "unknown theme"), a.theme))?;
+    let mut r = Recipe::default();
+    r.apply_theme(theme);
+    if a.no_suggested {
+        r.packages.packs.clear();
+    }
+    if let Some(v) = a.name {
+        r.meta.name = v;
+    }
+    if let Some(v) = a.distro {
+        r.base.distro = v;
+    }
+    if let Some(v) = a.release {
+        r.base.release = v;
+    }
+    if let Some(v) = a.hostname {
+        r.base.hostname = v;
+    }
+    if let Some(v) = a.locale {
+        r.base.locale = v;
+    }
+    if let Some(v) = a.keymap {
+        r.keybinds.keyboard_layout = v.split('-').next().unwrap_or(&v).to_string();
+        r.base.keymap = v;
+    }
+    if let Some(v) = a.timezone {
+        r.base.timezone = v;
+    }
+    r.normalize();
+    if let Some(v) = a.user {
+        r.users[0].name = v;
+    }
+    r.users[0].password = a.password;
+    r.users[0].autologin = a.autologin;
+    for p in a.packs {
+        if !cat.packs.contains_key(&p) {
+            bail!("{} `{p}` (lf list packs)", t("pack inconnu", "unknown pack"));
+        }
+        if !r.packages.packs.contains(&p) {
+            r.packages.packs.push(p);
+        }
+    }
+    for app in a.apps {
+        if cat.app(&app).is_none() {
+            bail!("{} `{app}` (lf list apps)", t("application inconnue", "unknown app"));
+        }
+        if !r.packages.apps.contains(&app) {
+            r.packages.apps.push(app);
+        }
+    }
+    if let Some(v) = a.terminal {
+        r.desktop.terminal = v;
+    }
+    if let Some(v) = a.shell {
+        r.desktop.shell = v;
+    }
+    if let Some(p) = a.security {
+        r.security = Security::preset(p);
+    }
+    if let Some(v) = a.firewall {
+        r.security.firewall.backend = v;
+    }
+    if let Some(v) = a.dns {
+        r.security.dns.provider = v;
+    }
+    if let Some(v) = a.dns_protocol {
+        r.security.dns.protocol = v;
+    }
+    if let Some(v) = a.filesystem {
+        r.disk.filesystem = v;
+    }
+    if a.encrypt {
+        r.disk.encryption = true;
+    }
+    if let Some(v) = a.size {
+        r.disk.size_gb = v;
+    }
+    if let Some(v) = a.format {
+        r.output.image_format = v;
+    }
+    r.extras.factory_tool = a.factory_tool;
+
+    let out = a.output.unwrap_or_else(|| default_output(&r));
+    if out.exists() && !a.force {
+        bail!("{} {} (--force)", out.display(), t("existe déjà", "already exists"));
+    }
+    ui::print_issues(&validate::validate(&r, cat));
+    save(&r, &out)?;
+    ui::ok(&format!("{} {}", t("Recette créée :", "Recipe written:"), out.display()));
+    Ok(())
+}
+
+/// Navigate a dotted path (`users.0.name`) in a JSON value.
+fn lookup<'a>(v: &'a mut Value, path: &str) -> Result<&'a mut Value> {
+    let mut cur = v;
+    for part in path.split('.') {
+        cur = match cur {
+            Value::Object(m) => {
+                m.get_mut(part).ok_or_else(|| anyhow!("{} `{part}` ({path})", t("clé inconnue", "unknown key")))?
+            }
+            Value::Array(a) => {
+                let i: usize =
+                    part.parse().map_err(|_| anyhow!("`{part}`: {}", t("index attendu", "index expected")))?;
+                let len = a.len();
+                a.get_mut(i).ok_or_else(|| anyhow!("index {i} > {len} ({path})"))?
+            }
+            _ => bail!("`{path}`: {}", t("pas un objet", "not an object")),
+        };
+    }
+    Ok(cur)
+}
+
+fn parse_value(s: &str) -> Value {
+    serde_json::from_str(s).unwrap_or_else(|_| Value::String(s.to_string()))
+}
+
+fn set(path: &Path, assignments: &[String]) -> Result<()> {
+    let r = load(path)?;
+    let mut v = serde_json::to_value(&r)?;
+    for a in assignments {
+        if let Some((k, val)) = a.split_once("+=") {
+            let target = lookup(&mut v, k.trim())?;
+            let arr = target.as_array_mut().ok_or_else(|| anyhow!("`{k}`: {}", t("pas une liste", "not a list")))?;
+            for item in val.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+                let item = parse_value(item);
+                if !arr.contains(&item) {
+                    arr.push(item);
+                }
+            }
+        } else if let Some((k, val)) = a.split_once("-=") {
+            let target = lookup(&mut v, k.trim())?;
+            let arr = target.as_array_mut().ok_or_else(|| anyhow!("`{k}`: {}", t("pas une liste", "not a list")))?;
+            let remove: Vec<Value> = val.split(',').map(|s| parse_value(s.trim())).collect();
+            arr.retain(|x| !remove.contains(x));
+        } else if let Some((k, val)) = a.split_once('=') {
+            let k = k.trim();
+            // Optional fields (password…) may be absent from the JSON: create them.
+            if let Some((parent, leaf)) = k.rsplit_once('.') {
+                if let Value::Object(m) = lookup(&mut v, parent)? {
+                    if !m.contains_key(leaf) {
+                        m.insert(leaf.to_string(), Value::Null);
+                    }
+                }
+            }
+            *lookup(&mut v, k)? = parse_value(val);
+        } else {
+            bail!("`{a}`: {}", t("format attendu clé=valeur", "expected key=value"));
+        }
+    }
+    let mut r: Recipe =
+        serde_json::from_value(v).map_err(|e| anyhow!("{}: {e}", t("valeur invalide", "invalid value")))?;
+    r.normalize();
+    save(&r, path)?;
+    ui::ok(&format!("{} {}", path.display(), t("mis à jour", "updated")));
+    Ok(())
+}
+
+fn get(path: &Path, key: Option<&str>) -> Result<()> {
+    let r = load(path)?;
+    let mut v = serde_json::to_value(&r)?;
+    let out = match key {
+        Some(k) => lookup(&mut v, k)?.clone(),
+        None => v,
+    };
+    match out {
+        Value::String(s) => println!("{s}"),
+        other => println!("{}", serde_json::to_string_pretty(&other)?),
+    }
+    Ok(())
+}
+
+fn packages(r: &Recipe) -> Result<()> {
+    let cat = Catalog::get();
+    let res = resolve::resolve(r, cat);
+    let comps = resolve::components(r, cat);
+    let info = cat.distro(r.base.distro);
+    ui::title(&format!("{} {}", info.name, cat.release_for(&r.base)));
+    let show = |label: &str, items: Vec<String>| {
+        if !items.is_empty() {
+            println!("{} ({})\n  {}", ui::bold(label), items.len(), items.join(" "));
+        }
+    };
+    show(
+        &format!("{} ({})", t("Paquets natifs", "Native packages"), info.package_manager),
+        res.native.iter().cloned().collect(),
+    );
+    show("Backports", res.backports.iter().cloned().collect());
+    show("Flatpak", res.flatpak.iter().cloned().collect());
+    show("pipx", res.pipx.iter().cloned().collect());
+    show("AUR", res.aur.iter().cloned().collect());
+    show(
+        "COPR",
+        res.copr
+            .iter()
+            .map(|(repo, p)| format!("{repo}:{}", p.iter().cloned().collect::<Vec<_>>().join(",")))
+            .collect(),
+    );
+    show(t("Scripts officiels", "Vendor scripts"), res.scripts.iter().cloned().collect());
+    if !res.unavailable.is_empty() {
+        println!(
+            "{} {}",
+            ui::yellow(t("Indisponible sur cette distribution :", "Not available on this distribution:")),
+            res.unavailable.join(", ")
+        );
+    }
+    if comps.quickshell_missing {
+        println!(
+            "{} {}",
+            ui::yellow("!"),
+            t(
+                "Quickshell n'est pas disponible ici : widgets et dock désactivés, barre Waybar utilisée.",
+                "Quickshell is not available here: widgets and dock disabled, Waybar used for the bar."
+            )
+        );
+    }
+    if res.needs_firstboot_network() {
+        println!(
+            "{}",
+            ui::dim(t(
+                "Certaines applications s'installent au premier démarrage (réseau requis).",
+                "Some apps are installed on first boot (network required)."
+            ))
+        );
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- build & run
+
+fn build_cmd(recipe: &Path, runner: Runner, workdir: Option<PathBuf>, dry_run: bool, run_after: bool) -> Result<()> {
+    let r = load(recipe)?;
+    check(&r)?;
+    let base = workdir.unwrap_or_else(host::default_workdir);
+    let (dir, ctx) = api::write_context(&r, None, &base).map_err(|e| anyhow!(e))?;
+    ui::ok(&format!("{} → {}", t("Contexte de build généré", "Build context written"), dir.display()));
+    let host = host::detect();
+    let runner = match build::choose_runner(runner, &host) {
+        Ok(r) => r,
+        // A dry run still shows what would run, with Docker as the fallback.
+        Err(e) if dry_run => {
+            println!("{} {e}", ui::yellow("!"));
+            if runner == Runner::Auto {
+                Runner::Docker
+            } else {
+                runner
+            }
+        }
+        Err(e) => return Err(e.into()),
+    };
+    let steps = build::plan(&dir, &ctx.image_id, r.output.image_format, runner, &host)?;
+    if dry_run {
+        for s in &steps {
+            let cwd = s.cwd.as_ref().map(|c| format!("(cd {}) ", c.display())).unwrap_or_default();
+            println!("{}{}", ui::dim(&cwd), s.display());
+        }
+        return Ok(());
+    }
+    ui::title(&format!("{} ({:?})", t("Construction de l'image", "Building the image"), runner));
+    println!(
+        "{}",
+        ui::dim(t(
+            "La première construction télécharge les paquets : compte 5 à 30 minutes.",
+            "The first build downloads packages: expect 5 to 30 minutes."
+        ))
+    );
+    build::run_plan(
+        &steps,
+        |line| {
+            if line.starts_with("==>") {
+                println!("{}", ui::cyan(line))
+            } else {
+                println!("{line}")
+            }
+        },
+    )?;
+    let artifact = build::artifact_path(&dir, &ctx.image_id, r.output.image_format);
+    ui::ok(&format!("{} {}", t("Image prête :", "Image ready:"), artifact.display()));
+    if run_after {
+        run_vm(
+            &artifact,
+            Some(base),
+            Some(r.output.vm.memory_mb),
+            Some(r.output.vm.cpus),
+            !r.output.vm.gl,
+            false,
+            false,
+        )?;
+    } else {
+        println!("{} lf run {}", ui::dim(t("Tester :", "Test:")), recipe.display());
+    }
+    Ok(())
+}
+
+fn run_vm(
+    target: &Path,
+    workdir: Option<PathBuf>,
+    memory: Option<u32>,
+    cpus: Option<u32>,
+    no_gl: bool,
+    snapshot: bool,
+    dry_run: bool,
+) -> Result<()> {
+    let mut opts = vm::VmOptions { snapshot, ..vm::VmOptions::default() };
+    let image = if target.to_string_lossy().ends_with(".toml") {
+        let r = load(target)?;
+        opts.memory_mb = r.output.vm.memory_mb;
+        opts.cpus = r.output.vm.cpus;
+        opts.gl = r.output.vm.gl;
+        let base = workdir.unwrap_or_else(host::default_workdir);
+        build::artifact_path(&base.join(r.image_id()), &r.image_id(), r.output.image_format)
+    } else {
+        target.to_path_buf()
+    };
+    if let Some(m) = memory {
+        opts.memory_mb = m;
+    }
+    if let Some(c) = cpus {
+        opts.cpus = c;
+    }
+    if no_gl {
+        opts.gl = false;
+    }
+    if !image.is_file() && !dry_run {
+        bail!("{} {} — lf build", t("image introuvable :", "image not found:"), image.display());
+    }
+    let step = vm::qemu_command(&image, &opts).map_err(|e| anyhow!(e))?;
+    if dry_run {
+        println!("{}", step.display());
+        return Ok(());
+    }
+    ui::ok(&format!("{} {}", t("Démarrage de la VM :", "Starting VM:"), image.display()));
+    let status = std::process::Command::new(&step.program).args(&step.args).status()?;
+    if !status.success() {
+        bail!("QEMU: {status}");
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- info
+
+fn swatch(hex: &str) -> String {
+    match lf_core::color::Rgba::parse(hex) {
+        Some(c) if ui::color_enabled() => format!("\x1b[48;2;{};{};{}m    \x1b[0m", c.r, c.g, c.b),
+        _ => "    ".into(),
+    }
+}
+
+fn list(what: ListWhat, distro: Option<Distro>, category: Option<&str>) -> Result<()> {
+    let cat = Catalog::get();
+    let lang = ui::lang();
+    match what {
+        ListWhat::Distros => {
+            for (id, d) in &cat.distros {
+                let rel: Vec<String> = d
+                    .releases
+                    .iter()
+                    .map(|r| if r.id == d.default_release { ui::bold(&format!("{}*", r.id)) } else { r.id.clone() })
+                    .collect();
+                println!("{:<8} {:<14} {}  {}", ui::bold(id), d.name, rel.join(" "), ui::dim(d.desc.get(lang)));
+            }
+        }
+        ListWhat::Themes => {
+            for th in &cat.themes {
+                println!(
+                    "{} {:<14} {:<22} {}",
+                    swatch(&th.appearance.colors.accent),
+                    ui::bold(&th.theme.id),
+                    th.theme.name.get(lang),
+                    ui::dim(th.theme.desc.get(lang))
+                );
+            }
+        }
+        ListWhat::Categories => {
+            for (id, c) in &cat.categories {
+                println!("{:<14} {}", ui::bold(id), if lang == Lang::Fr { &c.fr } else { &c.en });
+            }
+        }
+        ListWhat::Packs => {
+            for (id, p) in cat.packs.iter().filter(|(_, p)| category.is_none_or(|c| p.category == c)) {
+                println!("{:<18} {:<28} {}", ui::bold(id), p.name.get(lang), ui::dim(&p.apps.join(", ")));
+            }
+        }
+        ListWhat::Apps => {
+            for (id, a) in cat.apps.iter().filter(|(_, a)| !a.hidden && category.is_none_or(|c| a.category == c)) {
+                let src = distro.map(|d| a.source(d).label().to_string()).unwrap_or_default();
+                let src = match src.as_str() {
+                    "" => String::new(),
+                    "unavailable" => ui::red(&format!("{src:<11}")),
+                    "native" => ui::green(&format!("{src:<11}")),
+                    _ => ui::yellow(&format!("{src:<11}")),
+                };
+                println!("{:<18} {src} {:<12} {}", ui::bold(id), a.category, ui::dim(a.desc.get(lang)));
+            }
+        }
+        ListWhat::Wallpapers => {
+            for w in &cat.wallpapers {
+                println!("builtin:{:<16} {}", w.id, w.name);
+            }
+        }
+        ListWhat::Modules => {
+            for m in BarModule::ALL {
+                println!("{m}");
+            }
+        }
+        ListWhat::Widgets => {
+            for w in WidgetKind::ALL {
+                println!("{w}");
+            }
+        }
+    }
+    Ok(())
+}
+
+fn doctor() -> Result<()> {
+    let h = host::detect();
+    ui::title(&format!("Linux Factory {} — {} {}", env!("CARGO_PKG_VERSION"), h.os, h.arch));
+    let line = |ok: bool, name: &str, detail: &str| {
+        let mark = if ok { ui::green("✔") } else { ui::yellow("·") };
+        println!("{mark} {name:<16} {}", ui::dim(detail));
+    };
+    let path = |p: &Option<String>| p.clone().unwrap_or_else(|| t("absent", "missing").into());
+    line(h.mkosi.is_some(), "mkosi", &path(&h.mkosi));
+    line(
+        h.docker_running,
+        "docker",
+        &match (&h.docker, h.docker_running) {
+            (Some(p), true) => p.clone(),
+            (Some(_), false) => t("installé mais arrêté", "installed but not running").into(),
+            (None, _) => t("absent", "missing").into(),
+        },
+    );
+    line(h.podman.is_some(), "podman", &path(&h.podman));
+    line(h.qemu.is_some(), "qemu", &path(&h.qemu));
+    line(h.qemu_img.is_some(), "qemu-img", &path(&h.qemu_img));
+    line(h.ovmf.is_some(), "UEFI (OVMF)", &path(&h.ovmf));
+    if h.os == "linux" {
+        line(h.kvm, "KVM", if h.kvm { "/dev/kvm" } else { t("absent : VM lente", "missing: slow VM") });
+    }
+    println!();
+    match build::choose_runner(Runner::Auto, &h) {
+        Ok(r) => ui::ok(&format!("{} {r:?}", t("Construction possible avec", "Can build with"))),
+        Err(e) => println!("{} {e}", ui::yellow("!")),
+    }
+    if h.qemu.is_none() || h.ovmf.is_none() {
+        println!(
+            "{} {}",
+            ui::yellow("!"),
+            t(
+                "Pour tester en VM : installe QEMU (Linux : qemu + ovmf/edk2 ; macOS : brew install qemu ; Windows : qemu.org).",
+                "To test in a VM: install QEMU (Linux: qemu + ovmf/edk2; macOS: brew install qemu; Windows: qemu.org)."
+            )
+        );
+    }
+    println!("{} {}", ui::dim(t("Dossier de travail :", "Working directory:")), host::default_workdir().display());
+    Ok(())
+}
+
+fn gui(port: u16) -> Result<()> {
+    // Prefer the desktop app when installed next to `lf` or in PATH.
+    let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf));
+    let names = ["linux-factory", "Linux Factory"];
+    for n in names {
+        let candidate =
+            exe_dir.as_ref().map(|d| d.join(if cfg!(windows) { format!("{n}.exe") } else { n.to_string() }));
+        if let Some(c) = candidate.filter(|c| c.is_file()).or_else(|| host::which(n)) {
+            std::process::Command::new(c).spawn()?;
+            return Ok(());
+        }
+    }
+    // Otherwise serve the web editor and open the browser.
+    let static_dir = std::env::var_os("LF_WEB_DIR")
+        .map(PathBuf::from)
+        .or_else(|| exe_dir.as_ref().map(|d| d.join("web")).filter(|d| d.join("index.html").is_file()))
+        .or_else(|| Some(PathBuf::from("app/dist")).filter(|d| d.join("index.html").is_file()));
+    if static_dir.is_none() {
+        bail!(
+            "{}",
+            t(
+                "éditeur web introuvable : compile-le (cd app && npm install && npm run build) ou installe l'application",
+                "web editor not found: build it (cd app && npm install && npm run build) or install the desktop app"
+            )
+        );
+    }
+    serve::serve("127.0.0.1", port, static_dir, true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn set_paths() {
+        let mut v = serde_json::to_value(Recipe::from_theme("nord")).unwrap();
+        *lookup(&mut v, "users.0.name").unwrap() = parse_value("alice");
+        *lookup(&mut v, "appearance.windows.rounding").unwrap() = parse_value("0");
+        let r: Recipe = serde_json::from_value(v).unwrap();
+        assert_eq!(r.users[0].name, "alice");
+        assert_eq!(r.appearance.windows.rounding, 0);
+        assert!(lookup(&mut serde_json::to_value(&r).unwrap(), "nope.x").is_err());
+    }
+
+    #[test]
+    fn cli_parses() {
+        use clap::CommandFactory;
+        Cli::command().debug_assert();
+    }
+}

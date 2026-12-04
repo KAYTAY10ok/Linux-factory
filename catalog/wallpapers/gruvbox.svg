@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1d2021"/><stop offset="0.7" stop-color="#3c3836"/><stop offset="1" stop-color="#504945"/>
+    </linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="40"/></filter>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#sky)"/>
+  <circle cx="1380" cy="560" r="230" fill="#fabd2f" opacity="0.35" filter="url(#glow)"/>
+  <circle cx="1380" cy="560" r="150" fill="#fabd2f"/>
+  <g fill="#3c3836">
+    <rect x="1220" y="520" width="320" height="10"/><rect x="1220" y="560" width="320" height="14"/><rect x="1220" y="604" width="320" height="18"/>
+  </g>
+  <path d="M0 720 C 300 640, 600 700, 900 680 C 1200 660, 1500 760, 1920 700 L 1920 1080 L 0 1080 Z" fill="#d65d0e"/>
+  <path d="M0 820 C 400 760, 700 840, 1100 800 C 1400 770, 1700 840, 1920 800 L 1920 1080 L 0 1080 Z" fill="#af3a03"/>
+  <path d="M0 920 C 500 870, 900 950, 1300 910 C 1600 880, 1800 930, 1920 910 L 1920 1080 L 0 1080 Z" fill="#282828"/>
+</svg>

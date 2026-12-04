@@ -1,0 +1,108 @@
+// Human labels for enum values (FR / EN). Unknown values are shown as-is.
+
+const L: Record<string, [string, string]> = {
+  // generic
+  auto: ['Automatique', 'Automatic'],
+  none: ['Aucun', 'None'],
+  default: ['Par défaut', 'Default'],
+  custom: ['Personnalisé', 'Custom'],
+  // kernels
+  lts: ['LTS (long terme)', 'LTS (long term)'],
+  hardened: ['Durci', 'Hardened'],
+  zen: ['Zen (bureau, jeux)', 'Zen (desktop, gaming)'],
+  lowlatency: ['Basse latence', 'Low latency'],
+  // environments
+  hyprland: ['Hyprland (mosaïque animée)', 'Hyprland (animated tiling)'],
+  plasma: ['KDE Plasma', 'KDE Plasma'],
+  gnome: ['GNOME', 'GNOME'],
+  // display managers
+  greetd: ['greetd + tuigreet (léger)', 'greetd + tuigreet (light)'],
+  sddm: ['SDDM', 'SDDM'],
+  gdm: ['GDM', 'GDM'],
+  ly: ['Ly (TUI)', 'Ly (TUI)'],
+  // layouts & anims
+  dwindle: ['Dwindle (spirale)', 'Dwindle (spiral)'],
+  master: ['Maître + pile', 'Master + stack'],
+  smooth: ['Douces', 'Smooth'],
+  snappy: ['Vives', 'Snappy'],
+  bouncy: ['Rebond', 'Bouncy'],
+  slide: ['Glissement', 'Slide'],
+  fade: ['Fondu', 'Fade'],
+  popin: ['Apparition (zoom)', 'Pop-in'],
+  gnomed: ['Repli (GNOME)', 'Gnomed'],
+  slidevert: ['Glissement vertical', 'Vertical slide'],
+  slidefade: ['Glissement + fondu', 'Slide + fade'],
+  // fastfetch
+  distro: ['Logo de la distribution', 'Distribution logo'],
+  small: ['Petit logo', 'Small logo'],
+  image: ['Image', 'Image'],
+  classic: ['Classique', 'Classic'],
+  icons: ['Icônes', 'Icons'],
+  tree: ['Arbre', 'Tree'],
+  boxed: ['Encadré', 'Boxed'],
+  minimal: ['Minimal', 'Minimal'],
+  // bars
+  waybar: ['Waybar (léger)', 'Waybar (light)'],
+  quickshell: ['Quickshell (riche)', 'Quickshell (rich)'],
+  pills: ['Pastilles', 'Pills'],
+  solid: ['Pleine', 'Solid'],
+  floating: ['Flottante', 'Floating'],
+  top: ['Haut', 'Top'],
+  bottom: ['Bas', 'Bottom'],
+  left: ['Gauche', 'Left'],
+  right: ['Droite', 'Right'],
+  glass: ['Verre dépoli', 'Frosted glass'],
+  transparent: ['Transparent', 'Transparent'],
+  tile: ['Mosaïque', 'Tiled'],
+  float: ['Flottante', 'Floating'],
+  // disk
+  btrfs: ['Btrfs (instantanés)', 'Btrfs (snapshots)'],
+  ext4: ['ext4 (classique)', 'ext4 (classic)'],
+  xfs: ['XFS', 'XFS'],
+  'systemd-boot': ['systemd-boot', 'systemd-boot'],
+  grub: ['GRUB', 'GRUB'],
+  limine: ['Limine', 'Limine'],
+  zram: ['zram (mémoire compressée)', 'zram (compressed RAM)'],
+  file: ['Fichier d’échange', 'Swap file'],
+  // security
+  standard: ['Standard', 'Standard'],
+  paranoid: ['Paranoïaque', 'Paranoid'],
+  nftables: ['nftables', 'nftables'],
+  ufw: ['ufw (simple)', 'ufw (simple)'],
+  firewalld: ['firewalld', 'firewalld'],
+  system: ['Celui du réseau', 'Network default'],
+  cloudflare: ['Cloudflare 1.1.1.1', 'Cloudflare 1.1.1.1'],
+  'cloudflare-family': ['Cloudflare Famille (1.1.1.3)', 'Cloudflare Family (1.1.1.3)'],
+  quad9: ['Quad9 (anti-malware)', 'Quad9 (malware blocking)'],
+  google: ['Google 8.8.8.8', 'Google 8.8.8.8'],
+  adguard: ['AdGuard (anti-pub)', 'AdGuard (ad blocking)'],
+  mullvad: ['Mullvad', 'Mullvad'],
+  nextdns: ['NextDNS', 'NextDNS'],
+  plain: ['Non chiffré', 'Unencrypted'],
+  dot: ['DNS-over-TLS', 'DNS-over-TLS'],
+  doh: ['DNS-over-HTTPS', 'DNS-over-HTTPS'],
+  no: ['Non', 'No'],
+  'allow-downgrade': ['Si possible', 'When possible'],
+  yes: ['Obligatoire', 'Required'],
+  // output
+  vm: ['Machine virtuelle', 'Virtual machine'],
+  iso: ['ISO (bientôt)', 'ISO (soon)'],
+  usb: ['Clé USB (bientôt)', 'USB stick (soon)'],
+  install: ['Installer sur ce PC (bientôt)', 'Install on this PC (soon)'],
+  qcow2: ['qcow2 (QEMU, virt-manager, Boxes)', 'qcow2 (QEMU, virt-manager, Boxes)'],
+  raw: ['raw (image brute)', 'raw (plain image)'],
+  vmdk: ['vmdk (VMware)', 'vmdk (VMware)'],
+  vdi: ['vdi (VirtualBox)', 'vdi (VirtualBox)'],
+  guided: ['Guidé', 'Guided'],
+  automatic: ['Automatique', 'Automatic'],
+  // desktop apps
+  starship: ['Starship', 'Starship'],
+  zsh: ['zsh', 'zsh'],
+  fish: ['fish', 'fish'],
+  bash: ['bash', 'bash'],
+};
+
+export function label(value: string, lang: 'fr' | 'en'): string {
+  const l = L[value];
+  return l ? l[lang === 'fr' ? 0 : 1] : value;
+}

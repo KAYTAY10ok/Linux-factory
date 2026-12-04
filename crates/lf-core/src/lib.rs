@@ -1,0 +1,18 @@
+//! Linux Factory core engine.
+//!
+//! recipe (TOML) → validate → resolve packages → render build context (mkosi + dotfiles) → build → VM
+
+pub mod api;
+pub mod build;
+pub mod catalog;
+pub mod color;
+pub mod gen;
+pub mod host;
+pub mod recipe;
+pub mod resolve;
+pub mod validate;
+pub mod vm;
+pub mod wallpaper;
+
+pub use catalog::{Catalog, Lang};
+pub use recipe::Recipe;

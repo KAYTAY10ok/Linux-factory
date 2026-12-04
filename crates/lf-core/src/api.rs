@@ -1,0 +1,495 @@
+//! JSON command API shared by the desktop app (Tauri `invoke`) and
+//! `lf serve` (HTTP `POST /api/<cmd>`). Every command takes a JSON object and
+//! returns JSON, so both front ends behave identically.
+
+use crate::build::{self, Runner};
+use crate::catalog::Catalog;
+use crate::gen::{self, RenderOptions};
+use crate::recipe::*;
+use crate::{host, resolve, validate, vm, wallpaper};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
+
+pub type ApiResult = Result<Value, String>;
+
+/// Names of all commands, for documentation and `lf serve`.
+pub const COMMANDS: &[&str] = &[
+    "catalog",
+    "default_recipe",
+    "apply_theme",
+    "security_preset",
+    "validate",
+    "resolve",
+    "render_preview",
+    "render_context",
+    "palette_from_wallpaper",
+    "wallpaper_image",
+    "recipe_to_toml",
+    "recipe_from_toml",
+    "save_recipe",
+    "load_recipe",
+    "doctor",
+    "build_start",
+    "build_status",
+    "list_images",
+    "vm_start",
+];
+
+/// Run one API command.
+pub fn dispatch(cmd: &str, args: Value) -> ApiResult {
+    let args = if args.is_null() { json!({}) } else { args };
+    match cmd {
+        "catalog" => catalog(),
+        "default_recipe" => {
+            let theme = str_arg(&args, "theme").unwrap_or("catppuccin");
+            to_value(&Recipe::from_theme(theme))
+        }
+        "apply_theme" => {
+            let mut r = recipe_arg(&args)?;
+            let id = str_arg(&args, "theme").ok_or("missing `theme`")?;
+            let t = Catalog::get().theme(id).ok_or_else(|| format!("unknown theme `{id}`"))?;
+            r.apply_theme(t);
+            to_value(&r)
+        }
+        "security_preset" => {
+            let p: SecProfile = str_arg(&args, "profile").unwrap_or("standard").parse()?;
+            to_value(&Security::preset(p))
+        }
+        "validate" => to_value(&validate::validate(&recipe_arg(&args)?, Catalog::get())),
+        "resolve" => {
+            let r = recipe_arg(&args)?;
+            let c = Catalog::get();
+            Ok(json!({ "resolved": resolve::resolve(&r, c), "components": resolve::components(&r, c) }))
+        }
+        "render_preview" => render_preview(&args),
+        "render_context" => render_context(&args),
+        "palette_from_wallpaper" => {
+            let src = str_arg(&args, "source").ok_or("missing `source`")?;
+            let dark = args.get("dark").and_then(Value::as_bool).unwrap_or(true);
+            let mut p = wallpaper::palette_from_wallpaper(src, dark).map_err(|e| e.to_string())?;
+            p.terminal = crate::color::terminal_colors(&p, dark);
+            to_value(&p)
+        }
+        "wallpaper_image" => wallpaper_image(&args),
+        "recipe_to_toml" => {
+            let mut r = recipe_arg(&args)?;
+            if args.get("seal").and_then(Value::as_bool).unwrap_or(true) {
+                seal_passwords(&mut r)?;
+            }
+            Ok(Value::String(r.to_toml().map_err(|e| e.to_string())?))
+        }
+        "recipe_from_toml" => {
+            let text = str_arg(&args, "toml").ok_or("missing `toml`")?;
+            let mut r = Recipe::from_toml(text).map_err(|e| e.to_string())?;
+            r.normalize();
+            to_value(&r)
+        }
+        "save_recipe" => {
+            let mut r = recipe_arg(&args)?;
+            let path = path_arg(&args, "path")?;
+            seal_passwords(&mut r)?;
+            if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            std::fs::write(&path, r.to_toml().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            Ok(json!({ "path": path.display().to_string() }))
+        }
+        "load_recipe" => {
+            let path = path_arg(&args, "path")?;
+            let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let mut r = Recipe::from_toml(&text).map_err(|e| e.to_string())?;
+            r.normalize();
+            to_value(&r)
+        }
+        "doctor" => Ok(json!({
+            "host": host::detect(),
+            "workdir": workdir(&args).display().to_string(),
+            "mkosi_version": gen::mkosi::MKOSI_VERSION,
+            "version": env!("CARGO_PKG_VERSION"),
+        })),
+        "build_start" => build_start(&args),
+        "build_status" => build_status(&args),
+        "list_images" => list_images(&args),
+        "vm_start" => vm_start(&args),
+        other => Err(format!("unknown command `{other}`")),
+    }
+}
+
+/// Replace plain passwords by SHA-512 crypt hashes, so recipes saved to disk
+/// never contain clear-text secrets.
+pub fn seal_passwords(r: &mut Recipe) -> Result<(), String> {
+    for u in &mut r.users {
+        if u.password.as_deref().is_some_and(|p| !p.is_empty()) {
+            u.password_hash = Some(gen::system::hash_password(u).map_err(|e| e.to_string())?);
+        }
+        u.password = None;
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- helpers
+
+fn to_value<T: serde::Serialize>(v: &T) -> ApiResult {
+    serde_json::to_value(v).map_err(|e| e.to_string())
+}
+
+fn str_arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
+    args.get(key).and_then(Value::as_str).filter(|s| !s.is_empty())
+}
+
+fn path_arg(args: &Value, key: &str) -> Result<PathBuf, String> {
+    str_arg(args, key).map(expand_home).ok_or_else(|| format!("missing `{key}`"))
+}
+
+fn expand_home(p: &str) -> PathBuf {
+    if let Some(rest) = p.strip_prefix("~/").or_else(|| p.strip_prefix("~\\")) {
+        if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) {
+            return PathBuf::from(home).join(rest);
+        }
+    }
+    PathBuf::from(p)
+}
+
+fn workdir(args: &Value) -> PathBuf {
+    str_arg(args, "workdir").map(expand_home).unwrap_or_else(host::default_workdir)
+}
+
+fn recipe_arg(args: &Value) -> Result<Recipe, String> {
+    let v = args.get("recipe").ok_or("missing `recipe`")?;
+    let mut r = Recipe::deserialize(v).map_err(|e| format!("invalid recipe: {e}"))?;
+    r.normalize();
+    Ok(r)
+}
+
+macro_rules! enum_values {
+    ($($t:ident),+ $(,)?) => {{
+        let mut m: BTreeMap<&'static str, Vec<&'static str>> = BTreeMap::new();
+        $( m.insert(stringify!($t), $t::ALL.iter().map(|v| v.as_str()).collect()); )+
+        m
+    }};
+}
+
+fn catalog() -> ApiResult {
+    let enums = enum_values!(
+        Distro,
+        CpuArch,
+        Kernel,
+        Environment,
+        DisplayManager,
+        Terminal,
+        Shell,
+        Prompt,
+        Launcher,
+        Notifications,
+        FileManager,
+        LockScreen,
+        Layout,
+        AnimPreset,
+        WindowAnim,
+        WorkspaceAnim,
+        FastfetchLogo,
+        FastfetchStyle,
+        BarEngine,
+        Edge,
+        BarStyle,
+        BarModule,
+        WidgetKind,
+        WidgetStyle,
+        Placement,
+        Filesystem,
+        Bootloader,
+        Swap,
+        SecProfile,
+        FirewallBackend,
+        DnsProvider,
+        DnsProtocol,
+        Dnssec,
+        OutputTarget,
+        ImageFormat,
+        InstallerMode,
+    );
+    Ok(json!({
+        "catalog": Catalog::get(),
+        "enums": enums,
+        "version": env!("CARGO_PKG_VERSION"),
+        "commands": COMMANDS,
+    }))
+}
+
+fn file_entries(ctx: &gen::BuildContext, with_text: bool) -> Vec<Value> {
+    ctx.files
+        .iter()
+        .map(|f| {
+            let text = if with_text && f.content.len() <= 256 * 1024 { f.text() } else { None };
+            json!({ "path": f.path, "mode": f.mode, "size": f.content.len(), "text": text })
+        })
+        .collect()
+}
+
+fn render_preview(args: &Value) -> ApiResult {
+    let r = recipe_arg(args)?;
+    let opts = RenderOptions { preview: true, allow_errors: true, ..RenderOptions::default() };
+    match gen::render(&r, Catalog::get(), &opts) {
+        Ok(ctx) => Ok(json!({
+            "ok": true,
+            "image_id": ctx.image_id,
+            "files": file_entries(&ctx, true),
+            "issues": ctx.issues,
+            "palette": ctx.palette,
+            "terminal": crate::color::terminal_colors(&ctx.palette, r.appearance.dark),
+            "components": ctx.components,
+            "resolved": ctx.resolved,
+        })),
+        Err(e) => Ok(json!({
+            "ok": false,
+            "error": e.to_string(),
+            "issues": validate::validate(&r, Catalog::get()),
+        })),
+    }
+}
+
+/// Render and write the build context (plus the sealed recipe) into
+/// `dir_override`, or `base/<image id>`; returns the directory.
+pub fn write_context(
+    r: &Recipe,
+    dir_override: Option<PathBuf>,
+    base: &Path,
+) -> Result<(PathBuf, gen::BuildContext), String> {
+    let ctx = gen::render(r, Catalog::get(), &RenderOptions::default()).map_err(|e| match e {
+        gen::RenderError::Invalid(issues) => {
+            let msgs: Vec<String> = issues
+                .iter()
+                .filter(|i| i.level == validate::Level::Error)
+                .map(|i| format!("{}: {}", i.path, i.en))
+                .collect();
+            format!("the recipe has errors: {}", msgs.join("; "))
+        }
+        other => other.to_string(),
+    })?;
+    let dir = dir_override.unwrap_or_else(|| base.join(&ctx.image_id));
+    ctx.write_to(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let mut stored = r.clone();
+    seal_passwords(&mut stored)?;
+    std::fs::write(dir.join("recipe.lf.toml"), stored.to_toml().map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    Ok((dir, ctx))
+}
+
+fn render_context(args: &Value) -> ApiResult {
+    let r = recipe_arg(args)?;
+    let dir = str_arg(args, "dir").map(expand_home);
+    let (dir, ctx) = write_context(&r, dir, &workdir(args))?;
+    Ok(json!({ "dir": dir.display().to_string(), "files": ctx.files.len(), "image_id": ctx.image_id }))
+}
+
+const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+pub fn base64(data: &[u8]) -> String {
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for chunk in data.chunks(3) {
+        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        for i in 0..4 {
+            if i <= chunk.len() {
+                out.push(B64[((n >> (18 - 6 * i)) & 63) as usize] as char);
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
+/// A wallpaper as a data URL for the editor canvas.
+fn wallpaper_image(args: &Value) -> ApiResult {
+    let src = str_arg(args, "source").ok_or("missing `source`")?;
+    if let Some(id) = src.strip_prefix("builtin:") {
+        let svg = Catalog::get().wallpaper_svg(id).ok_or_else(|| format!("unknown wallpaper `{id}`"))?;
+        return Ok(Value::String(format!("data:image/svg+xml;base64,{}", base64(svg.as_bytes()))));
+    }
+    let path = expand_home(src);
+    let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mime = match path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
+        Some("jpg") | Some("jpeg") => "image/jpeg",
+        Some("webp") => "image/webp",
+        Some("svg") => "image/svg+xml",
+        Some("gif") => "image/gif",
+        _ => "image/png",
+    };
+    Ok(Value::String(format!("data:{mime};base64,{}", base64(&bytes))))
+}
+
+// ---------------------------------------------------------------- builds
+
+#[derive(Debug, Default)]
+struct Job {
+    state: &'static str,
+    lines: Vec<String>,
+    dir: String,
+    artifact: Option<String>,
+    error: Option<String>,
+}
+
+fn jobs() -> &'static Mutex<BTreeMap<u64, Job>> {
+    static JOBS: OnceLock<Mutex<BTreeMap<u64, Job>>> = OnceLock::new();
+    JOBS.get_or_init(|| Mutex::new(BTreeMap::new()))
+}
+static NEXT_JOB: AtomicU64 = AtomicU64::new(1);
+
+fn with_job(id: u64, f: impl FnOnce(&mut Job)) {
+    if let Some(j) = jobs().lock().unwrap_or_else(|e| e.into_inner()).get_mut(&id) {
+        f(j);
+    }
+}
+
+fn build_start(args: &Value) -> ApiResult {
+    let r = recipe_arg(args)?;
+    let runner: Runner = str_arg(args, "runner").unwrap_or("auto").parse()?;
+    let (dir, ctx) = write_context(&r, None, &workdir(args))?;
+    let id = NEXT_JOB.fetch_add(1, Ordering::Relaxed);
+    jobs()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(id, Job { state: "running", dir: dir.display().to_string(), ..Job::default() });
+    let format = r.output.image_format;
+    let image_id = ctx.image_id.clone();
+    let dir_s = dir.display().to_string();
+    std::thread::spawn(move || {
+        with_job(id, |j| j.lines.push(format!("==> build context written to {}", dir.display())));
+        let result = build::build_context_dir(&dir, &image_id, format, runner, |line| {
+            with_job(id, |j| j.lines.push(line.to_string()));
+        });
+        with_job(id, |j| match result {
+            Ok(path) => {
+                j.state = "done";
+                j.lines.push(format!("==> image ready: {}", path.display()));
+                j.artifact = Some(path.display().to_string());
+            }
+            Err(e) => {
+                j.state = "failed";
+                j.lines.push(format!("!! {e}"));
+                j.error = Some(e.to_string());
+            }
+        });
+    });
+    Ok(json!({ "id": id, "dir": dir_s }))
+}
+
+fn build_status(args: &Value) -> ApiResult {
+    let id = args.get("id").and_then(Value::as_u64).ok_or("missing `id`")?;
+    let since = args.get("since").and_then(Value::as_u64).unwrap_or(0) as usize;
+    let jobs = jobs().lock().unwrap_or_else(|e| e.into_inner());
+    let j = jobs.get(&id).ok_or_else(|| format!("unknown build {id}"))?;
+    let lines: Vec<&String> = j.lines.iter().skip(since).collect();
+    Ok(json!({
+        "id": id,
+        "state": j.state,
+        "lines": lines,
+        "next": j.lines.len(),
+        "dir": j.dir,
+        "artifact": j.artifact,
+        "error": j.error,
+    }))
+}
+
+fn list_images(args: &Value) -> ApiResult {
+    let base = workdir(args);
+    let mut out = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(&base) {
+        for e in entries.flatten() {
+            let outdir = e.path().join("mkosi.output");
+            let Ok(files) = std::fs::read_dir(&outdir) else { continue };
+            for f in files.flatten() {
+                let p = f.path();
+                let ext = p.extension().and_then(|x| x.to_str()).unwrap_or("");
+                if ImageFormat::ALL.iter().any(|fmt| fmt.as_str() == ext) {
+                    let size = f.metadata().map(|m| m.len()).unwrap_or(0);
+                    out.push(json!({ "path": p.display().to_string(), "size": size, "format": ext }));
+                }
+            }
+        }
+    }
+    Ok(json!({ "workdir": base.display().to_string(), "images": out }))
+}
+
+fn vm_start(args: &Value) -> ApiResult {
+    let path = path_arg(args, "path")?;
+    if !path.is_file() {
+        return Err(format!("image not found: {}", path.display()));
+    }
+    let mut opts = vm::VmOptions::default();
+    if let Some(v) = args.get("vm") {
+        let s = VmSettings::deserialize(v).map_err(|e| e.to_string())?;
+        opts.memory_mb = s.memory_mb;
+        opts.cpus = s.cpus;
+        opts.gl = s.gl;
+    }
+    opts.snapshot = args.get("snapshot").and_then(Value::as_bool).unwrap_or(false);
+    let child = vm::launch(&path, &opts)?;
+    Ok(json!({ "pid": child.id() }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn base64_matches_reference() {
+        assert_eq!(base64(b""), "");
+        assert_eq!(base64(b"f"), "Zg==");
+        assert_eq!(base64(b"fo"), "Zm8=");
+        assert_eq!(base64(b"foo"), "Zm9v");
+        assert_eq!(base64(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn catalog_and_recipe_roundtrip() {
+        let cat = dispatch("catalog", Value::Null).unwrap();
+        assert!(cat["enums"]["BarModule"].as_array().unwrap().len() > 10);
+        assert!(cat["catalog"]["themes"].as_array().unwrap().len() >= 9);
+
+        let recipe = dispatch("default_recipe", json!({ "theme": "crimson" })).unwrap();
+        let toml = dispatch("recipe_to_toml", json!({ "recipe": recipe })).unwrap();
+        let back = dispatch("recipe_from_toml", json!({ "toml": toml })).unwrap();
+        assert_eq!(back["appearance"]["theme"], "crimson");
+
+        let themed = dispatch("apply_theme", json!({ "recipe": back, "theme": "nord" })).unwrap();
+        assert_eq!(themed["appearance"]["theme"], "nord");
+    }
+
+    #[test]
+    fn preview_renders_files() {
+        let recipe = dispatch("default_recipe", json!({ "theme": "glass-mac" })).unwrap();
+        let out = dispatch("render_preview", json!({ "recipe": recipe })).unwrap();
+        assert_eq!(out["ok"], true, "{out}");
+        let files = out["files"].as_array().unwrap();
+        assert!(files.iter().any(|f| f["path"] == "mkosi.conf" && f["text"].is_string()));
+    }
+
+    #[test]
+    fn passwords_are_sealed() {
+        let mut recipe: Value = dispatch("default_recipe", Value::Null).unwrap();
+        recipe["users"][0]["password"] = json!("hunter2");
+        let toml = dispatch("recipe_to_toml", json!({ "recipe": recipe })).unwrap();
+        let t = toml.as_str().unwrap();
+        assert!(!t.contains("hunter2"));
+        assert!(t.contains("$6$"));
+    }
+
+    #[test]
+    fn wallpaper_data_url() {
+        let v = dispatch("wallpaper_image", json!({ "source": "builtin:nord" })).unwrap();
+        assert!(v.as_str().unwrap().starts_with("data:image/svg+xml;base64,"));
+        let p = dispatch("palette_from_wallpaper", json!({ "source": "builtin:gruvbox" })).unwrap();
+        assert_eq!(p["terminal"].as_array().unwrap().len(), 16);
+    }
+
+    #[test]
+    fn unknown_command_is_an_error() {
+        assert!(dispatch("nope", Value::Null).is_err());
+    }
+}

@@ -1,0 +1,169 @@
+# Recipe format / Format des recettes
+
+A recipe (`*.lf.toml`) describes a whole system. Every field has a default, so a
+recipe can be as short as:
+
+```toml
+[meta]
+name = "my-os"
+
+[appearance]
+theme = "catppuccin"
+```
+
+The editor and `lf` only ever read and write this file. Values below show the
+defaults. `lf get <recipe> [key]` prints any value as JSON; `lf set <recipe>
+key=value` changes it (`list+=item` / `list-=item` for lists).
+
+*Une recette décrit tout le système ; chaque champ a une valeur par défaut. Les
+noms de champs sont en anglais, les messages de validation en français et en
+anglais.*
+
+## `[meta]`
+
+| Key | Default | |
+| --- | --- | --- |
+| `name` | `"factory-os"` | System name; also gives the image file name (`my-os.qcow2`). |
+| `version`, `author`, `description` | | Free text. |
+| `schema` | `1` | Format version. |
+
+## `[base]`
+
+| Key | Default | Values |
+| --- | --- | --- |
+| `distro` | `"arch"` | `arch`, `debian`, `ubuntu`, `fedora` |
+| `release` | distro default | arch: `rolling` · debian: `bookworm`, `trixie`, `sid` · ubuntu: `noble`, `resolute` · fedora: `43`, `44`, `45`, `rawhide` |
+| `arch` | `"x86_64"` | `aarch64` is planned |
+| `kernel` | `"default"` | `default`, `lts`, `hardened`, `zen`, `lowlatency` (depending on the distribution) |
+| `hostname` | `"factory"` | |
+| `locale`, `keymap`, `timezone` | `fr_FR.UTF-8`, `fr`, `Europe/Paris` | |
+| `microcode` | `true` | Intel/AMD CPU microcode |
+
+## `[[users]]`
+
+| Key | Default | |
+| --- | --- | --- |
+| `name` | `"user"` | Login |
+| `full_name` | `""` | |
+| `password` | — | Plain password: **hashed before saving**, never written in clear. Empty means `factory`. |
+| `password_hash` | — | SHA-512 crypt hash (`$6$…`), takes precedence. |
+| `admin` | `true` | Member of `wheel` / `sudo` |
+| `autologin` | `false` | |
+
+## `[disk]`
+
+`filesystem` (`btrfs`, `ext4`, `xfs`), `encryption` (LUKS), `bootloader`
+(`systemd-boot`, `grub`), `secure_boot`, `snapshots` (snapper, Btrfs only),
+`swap` (`zram`, `file`, `none`), `swap_size_gb`, `size_gb` (image size).
+
+## `[desktop]`
+
+| Key | Default | Values |
+| --- | --- | --- |
+| `environment` | `hyprland` | `hyprland`, `plasma`, `gnome`, `none` |
+| `display_manager` | `auto` | `auto` (greetd for Hyprland), `greetd`, `sddm`, `gdm`, `ly`, `none` |
+| `terminal` | `kitty` | `kitty`, `alacritty`, `foot`, `wezterm` |
+| `shell` / `prompt` | `zsh` / `starship` | `bash`, `zsh`, `fish` / `default`, `starship` |
+| `launcher` | `fuzzel` | `fuzzel`, `rofi`, `wofi` |
+| `notifications` | `mako` | `mako`, `swaync`, `dunst` |
+| `file_manager` | `thunar` | `thunar`, `nautilus`, `dolphin`, `nemo`, `yazi` |
+| `lock_screen` | `auto` | `auto`, `hyprlock`, `swaylock`, `none` |
+| `idle` | | `enabled`, `lock_after_min`, `screen_off_after_min` |
+
+## `[appearance]`
+
+| Key | |
+| --- | --- |
+| `theme` | Theme preset the look came from (informative). |
+| `wallpaper` | `builtin:<id>` (see `lf list wallpapers`) or a path to an image. |
+| `palette_from_wallpaper` | Generate the colors from the wallpaper (pywal-like k-means). |
+| `dark` | Dark or light palette. |
+| `[appearance.colors]` | `background`, `surface`, `foreground`, `muted`, `accent`, `accent2`, `urgent` (`#rrggbb` or `#rrggbbaa`), optional `terminal` (16 ANSI colors, derived otherwise). |
+| `[appearance.fonts]` | `ui`, `mono`, `ui_size`, `mono_size` |
+| `[appearance.windows]` | `layout` (`dwindle`, `master`), `gaps_in`, `gaps_out`, `border_width`, `rounding` (0 = square), `border_active` (one color or a gradient list), `border_angle`, `border_inactive`, `opacity_active`, `opacity_inactive`, `blur`, `blur_size`, `blur_passes`, `shadow`, `shadow_range`, `dim_inactive` |
+| `[appearance.animations]` | `enabled`, `preset` (`smooth`, `snappy`, `bouncy`, `slide`, `fade`, `none`), `speed`, `window` (`popin`, `slide`, `fade`, `gnomed`), `workspace` (`slide`, `slidevert`, `fade`, `slidefade`) |
+| `[appearance.icons]` | `icon_theme`, `gtk_theme`, `cursor_theme`, `cursor_size` |
+| `[appearance.terminal]` | `opacity`, `padding`, `fastfetch_logo` (`distro`, `small`, `image`, `none`), `fastfetch_style` (`classic`, `icons`, `tree`, `boxed`, `minimal`), `fastfetch_image`, `fetch_on_open` |
+| `[appearance.boot]` | `plymouth`, `plymouth_theme`, `quiet` |
+
+## `[bar]`
+
+`enabled`, `engine` (`waybar`, `quickshell`), `position` (`top`, `bottom`),
+`style` (`pills`, `solid`, `floating`, `minimal`), `height`, `margin`,
+`left` / `center` / `right` (module lists), `weather_city`, `clock_24h`.
+
+Modules: `launcher`, `workspaces`, `window-title`, `media`, `clock`, `date`,
+`weather`, `cpu`, `memory`, `temperature`, `disk`, `network`, `bluetooth`,
+`volume`, `battery`, `backlight`, `tray`, `notifications`, `keyboard-layout`,
+`idle-inhibitor`, `power`.
+
+## `[dock]`
+
+`enabled`, `position` (`bottom`, `left`, `right`), `icon_size`, `autohide`,
+`apps` (app ids, plus `files`, `browser`, `terminal`). Requires Quickshell.
+
+## `[[widgets]]`
+
+```toml
+[[widgets]]
+kind = "clock"        # clock, weather, music, sysmon, calendar, visualizer, notes, quote, image
+x = 0.02              # position and size as fractions of the screen
+y = 0.07
+w = 0.13
+h = 0.15
+style = "glass"       # glass, solid, transparent
+options = { city = "Lyon" }   # weather: city · notes/quote: text, author · image: path
+```
+
+Widgets are drawn by Quickshell on the background layer.
+
+## `[[startup]]`
+
+Windows opened at login (the "rice" scene):
+
+```toml
+[[startup]]
+command = "btop"
+terminal = true       # run inside the configured terminal
+keep_shell = true     # keep a shell open when the program exits
+workspace = 1
+placement = "tile"    # tile, float
+x = 0.25              # float only, fractions of the screen
+y = 0.2
+w = 0.5
+h = 0.6
+```
+
+## `[keybinds]`
+
+`modifier` (`SUPER`), `keyboard_layout` (defaults to `base.keymap`), and
+`custom` entries `{ keys = "SUPER, B", action = "exec, firefox" }` in Hyprland
+syntax.
+
+## `[packages]`
+
+| Key | |
+| --- | --- |
+| `packs` | Pack ids (`lf list packs`). |
+| `apps` | App ids (`lf list apps --distro <d>` shows where each comes from). |
+| `extra` | Native packages per distribution: `extra = { arch = ["htop"], debian = ["htop"] }` |
+| `flatpak`, `pipx` | Extra Flatpak ids / pipx packages. |
+| `enable_flathub` | Add Flathub (default `true`). |
+
+## `[security]`
+
+| Key | |
+| --- | --- |
+| `profile` | `standard`, `hardened`, `paranoid`, `custom` — a profile sets the options below. |
+| `[security.firewall]` | `backend` (`nftables`, `ufw`, `firewalld`, `none`), `allow_incoming` (ports) |
+| `[security.dns]` | `provider` (`system`, `cloudflare`, `cloudflare-family`, `quad9`, `google`, `adguard`, `mullvad`, `nextdns`, `custom`), `protocol` (`plain`, `dot`, `doh`), `dnssec` (`no`, `allow-downgrade`, `yes`), `servers` (custom), `nextdns_id` |
+| toggles | `apparmor`, `fail2ban`, `mac_randomization`, `kernel_hardening`, `usbguard`, `firejail`, `auto_updates`, `ssh_server`, `wireguard`, `tor` |
+
+## `[installer]`, `[output]`, `[extras]`
+
+- `installer`: `mode` (`guided`, `automatic`), `ask_disk`, `ask_network`,
+  `ask_user`, `ask_locale` — used by the upcoming USB installer.
+- `output`: `target` (`vm` today; `iso`, `usb`, `install` planned),
+  `image_format` (`qcow2`, `raw`, `vmdk`, `vdi`), `vm` (`memory_mb`, `cpus`, `gl`).
+- `extras`: `factory_tool` (install the recipe and the `lf-info` helper in the
+  system), `firstboot_commands` (run once as root at the end of the first boot).

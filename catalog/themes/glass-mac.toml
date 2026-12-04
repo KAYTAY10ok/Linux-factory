@@ -1,0 +1,95 @@
+# Inspiré des captures « bureau anime » et « MacShell » : barre de menu fine, dock,
+# widgets horloge / météo / musique en verre dépoli.
+[theme]
+id = "glass-mac"
+name = { fr = "Verre façon macOS", en = "macOS-like Glass" }
+desc = { fr = "Barre de menu fine, dock en bas, widgets horloge, météo et musique en verre dépoli.", en = "Thin menu bar, bottom dock, frosted-glass clock, weather and music widgets." }
+inspired_by = "macOS-like desktop with widgets"
+tags = ["hyprland", "quickshell", "widgets", "dock"]
+suggested_packs = ["multimedia"]
+
+[appearance]
+wallpaper = "builtin:lavender-dusk"
+dark = true
+[appearance.colors]
+background = "#191b29"
+surface = "#2a2d42"
+foreground = "#f0f1ff"
+muted = "#9ca1c6"
+accent = "#a78bfa"
+accent2 = "#7dd3fc"
+urgent = "#fb7185"
+[appearance.fonts]
+ui = "Inter"
+mono = "JetBrainsMono Nerd Font"
+ui_size = 11
+mono_size = 11
+[appearance.windows]
+gaps_in = 8
+gaps_out = 18
+border_width = 1
+rounding = 16
+border_active = ["#ffffff55"]
+border_inactive = "#ffffff22"
+opacity_active = 0.97
+opacity_inactive = 0.9
+blur = true
+blur_size = 12
+blur_passes = 3
+shadow = true
+shadow_range = 30
+[appearance.animations]
+preset = "bouncy"
+speed = 1.0
+window = "popin"
+workspace = "slide"
+[appearance.terminal]
+opacity = 0.8
+padding = 16
+fastfetch_logo = "small"
+fastfetch_style = "icons"
+
+[bar]
+engine = "quickshell"
+position = "top"
+style = "solid"
+height = 28
+margin = 0
+left = ["launcher", "window-title"]
+center = []
+right = ["media", "tray", "network", "volume", "battery", "clock"]
+
+[dock]
+enabled = true
+position = "bottom"
+icon_size = 46
+autohide = false
+apps = ["files", "browser", "terminal", "discord", "spotify", "vscodium"]
+
+[[widgets]]
+kind = "clock"
+x = 0.02
+y = 0.07
+w = 0.13
+h = 0.15
+style = "glass"
+[[widgets]]
+kind = "weather"
+x = 0.158
+y = 0.07
+w = 0.16
+h = 0.15
+style = "glass"
+[[widgets]]
+kind = "music"
+x = 0.02
+y = 0.235
+w = 0.13
+h = 0.13
+style = "glass"
+
+[[startup]]
+command = "fastfetch"
+terminal = true
+keep_shell = true
+workspace = 2

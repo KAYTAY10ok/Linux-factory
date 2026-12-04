@@ -1,0 +1,51 @@
+[theme]
+id = "kali-dark"
+name = { fr = "Cyber sombre (style Kali)", en = "Dark Cyber (Kali-style)" }
+desc = { fr = "Sombre et bleu électrique, outils de sécurité suggérés, moniteurs système visibles.", en = "Dark with electric blue, security tools suggested, system monitors in view." }
+inspired_by = "Kali Linux look"
+tags = ["hyprland", "security", "dark"]
+suggested_packs = ["cyber-recon", "cyber-web", "cyber-passwords"]
+
+[appearance]
+wallpaper = "builtin:kali-dark"
+dark = true
+[appearance.colors]
+background = "#14171f"
+surface = "#232733"
+foreground = "#e3e8f2"
+muted = "#7d8597"
+accent = "#367bf0"
+accent2 = "#23d18b"
+urgent = "#ff4d4d"
+[appearance.windows]
+gaps_in = 4
+gaps_out = 8
+border_width = 2
+rounding = 6
+border_active = ["#367bf0", "#23d18b"]
+border_inactive = "#2c3140"
+border_angle = 135
+[appearance.terminal]
+opacity = 0.9
+fastfetch_logo = "distro"
+fastfetch_style = "classic"
+
+[bar]
+engine = "waybar"
+position = "top"
+style = "solid"
+height = 30
+margin = 0
+left = ["launcher", "workspaces", "window-title"]
+center = ["clock"]
+right = ["network", "cpu", "memory", "temperature", "volume", "battery", "power"]
+
+[[startup]]
+command = "fastfetch"
+terminal = true
+keep_shell = true
+workspace = 1
+[[startup]]
+command = "btop"
+terminal = true
+workspace = 1

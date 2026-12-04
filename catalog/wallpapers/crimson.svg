@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <defs>
+    <radialGradient id="bg" cx="0.55" cy="0.45" r="0.85">
+      <stop offset="0" stop-color="#5a0d10"/><stop offset="0.55" stop-color="#2a0507"/><stop offset="1" stop-color="#0c0102"/>
+    </radialGradient>
+    <filter id="blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="60"/></filter>
+    <filter id="blur2" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#bg)"/>
+  <circle cx="1350" cy="380" r="260" fill="#e3242b" opacity="0.55" filter="url(#blur)"/>
+  <circle cx="520" cy="760" r="220" fill="#ff5a4f" opacity="0.35" filter="url(#blur)"/>
+  <path d="M760 1080 C 800 860, 880 760, 960 740 C 1040 720, 1120 760, 1150 860 C 1180 950, 1240 1010, 1300 1080 Z" fill="#0d0203" opacity="0.85" filter="url(#blur2)"/>
+  <path d="M0 980 L 1920 860 L 1920 1080 L 0 1080 Z" fill="#120304" opacity="0.6"/>
+  <g stroke="#ff3b3f" stroke-opacity="0.18" stroke-width="2">
+    <line x1="0" y1="120" x2="1920" y2="40"/><line x1="0" y1="240" x2="1920" y2="160"/>
+  </g>
+</svg>

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <defs>
+    <radialGradient id="bg" cx="0.5" cy="0.42" r="0.75">
+      <stop offset="0" stop-color="#3a3a3a"/><stop offset="0.6" stop-color="#141414"/><stop offset="1" stop-color="#040404"/>
+    </radialGradient>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="n"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="40"/></filter>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#bg)"/>
+  <ellipse cx="960" cy="440" rx="190" ry="300" fill="#ffffff" opacity="0.10" filter="url(#glow)"/>
+  <path d="M960 220 C 1010 220, 1030 300, 1020 360 C 1080 420, 1090 560, 1060 700 C 1040 800, 1000 860, 960 880 C 920 860, 880 800, 860 700 C 830 560, 840 420, 900 360 C 890 300, 910 220, 960 220 Z" fill="#d9d9d9" opacity="0.12"/>
+  <rect width="1920" height="1080" filter="url(#grain)" opacity="0.10"/>
+</svg>

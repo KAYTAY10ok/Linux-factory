@@ -1,0 +1,265 @@
+# Linux Factory recipe — https://github.com/KAYTAY10ok/Linux-factory
+# Build:  lf build Red Recon.lf.toml   |   Edit: lf gui
+
+widgets = []
+
+[meta]
+schema = 1
+name = "Red Recon"
+version = "0.1.0"
+author = ""
+description = ""
+
+[base]
+distro = "arch"
+release = ""
+arch = "x86_64"
+kernel = "default"
+hostname = "factory"
+locale = "fr_FR.UTF-8"
+keymap = "fr"
+timezone = "Europe/Paris"
+microcode = true
+
+[[users]]
+name = "user"
+full_name = ""
+admin = true
+autologin = false
+
+[disk]
+filesystem = "btrfs"
+encryption = false
+bootloader = "systemd-boot"
+secure_boot = false
+snapshots = true
+swap = "zram"
+swap_size_gb = 4
+size_gb = 24
+
+[desktop]
+environment = "hyprland"
+display_manager = "auto"
+terminal = "kitty"
+shell = "zsh"
+prompt = "starship"
+launcher = "fuzzel"
+notifications = "mako"
+file_manager = "thunar"
+lock_screen = "auto"
+
+[desktop.idle]
+enabled = true
+lock_after_min = 10
+screen_off_after_min = 15
+
+[appearance]
+theme = "crimson"
+wallpaper = "builtin:crimson"
+palette_from_wallpaper = true
+dark = true
+
+[appearance.colors]
+background = "#1c0a0b"
+surface = "#3b1416"
+foreground = "#f4d9d2"
+muted = "#a87e77"
+accent = "#ff3b3f"
+accent2 = "#ff8a73"
+urgent = "#ffd166"
+
+[appearance.fonts]
+ui = "Inter"
+mono = "JetBrainsMono Nerd Font"
+ui_size = 11
+mono_size = 11
+
+[appearance.windows]
+layout = "dwindle"
+gaps_in = 3
+gaps_out = 6
+border_width = 3
+rounding = 0
+border_active = ["#ff3b3f"]
+border_inactive = "#5a1a1c"
+border_angle = 45
+opacity_active = 0.96
+opacity_inactive = 0.9
+blur = true
+blur_size = 6
+blur_passes = 2
+shadow = false
+shadow_range = 18
+dim_inactive = false
+
+[appearance.animations]
+enabled = true
+preset = "snappy"
+speed = 1.2
+window = "slide"
+workspace = "slide"
+
+[appearance.icons]
+icon_theme = "Papirus-Dark"
+cursor_theme = "breeze_cursors"
+cursor_size = 24
+gtk_theme = "Adwaita-dark"
+
+[appearance.terminal]
+opacity = 0.82
+padding = 12
+fastfetch_logo = "image"
+fastfetch_style = "boxed"
+fastfetch_image = "builtin:crimson"
+fetch_on_open = false
+
+[appearance.boot]
+plymouth = true
+plymouth_theme = "spinner"
+quiet = true
+
+[bar]
+enabled = true
+engine = "waybar"
+position = "top"
+style = "pills"
+height = 30
+margin = 4
+left = [
+    "launcher",
+    "workspaces",
+    "media",
+]
+center = [
+    "clock",
+    "weather",
+]
+right = [
+    "tray",
+    "network",
+    "bluetooth",
+    "volume",
+    "battery",
+    "power",
+]
+weather_city = ""
+clock_24h = true
+
+[dock]
+enabled = false
+position = "bottom"
+icon_size = 44
+autohide = false
+apps = [
+    "files",
+    "browser",
+    "terminal",
+]
+
+[[startup]]
+command = "fastfetch"
+terminal = true
+keep_shell = true
+workspace = 1
+placement = "tile"
+x = 0.25
+y = 0.2
+w = 0.5
+h = 0.6
+
+[[startup]]
+command = "fastfetch"
+terminal = true
+keep_shell = true
+workspace = 1
+placement = "tile"
+x = 0.25
+y = 0.2
+w = 0.5
+h = 0.6
+
+[[startup]]
+command = "btop"
+terminal = true
+keep_shell = true
+workspace = 1
+placement = "tile"
+x = 0.25
+y = 0.2
+w = 0.5
+h = 0.6
+
+[[startup]]
+command = "fastfetch"
+terminal = true
+keep_shell = true
+workspace = 1
+placement = "tile"
+x = 0.25
+y = 0.2
+w = 0.5
+h = 0.6
+
+[keybinds]
+modifier = "SUPER"
+keyboard_layout = ""
+custom = []
+
+[packages]
+packs = [
+    "web-essentials",
+    "ricing",
+    "cyber-recon",
+    "cyber-web",
+    "cyber-passwords",
+]
+apps = []
+flatpak = []
+pipx = []
+enable_flathub = true
+
+[packages.extra]
+
+[security]
+profile = "hardened"
+apparmor = true
+fail2ban = true
+mac_randomization = true
+kernel_hardening = true
+usbguard = false
+firejail = false
+auto_updates = true
+ssh_server = false
+wireguard = true
+tor = false
+
+[security.firewall]
+backend = "nftables"
+allow_incoming = []
+
+[security.dns]
+provider = "cloudflare"
+protocol = "dot"
+dnssec = "allow-downgrade"
+servers = []
+nextdns_id = ""
+
+[installer]
+mode = "guided"
+ask_disk = true
+ask_network = true
+ask_user = true
+ask_locale = true
+
+[output]
+target = "vm"
+image_format = "qcow2"
+
+[output.vm]
+memory_mb = 4096
+cpus = 4
+gl = true
+
+[extras]
+factory_tool = false
+firstboot_commands = []

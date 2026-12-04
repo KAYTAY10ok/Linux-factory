@@ -1,0 +1,20 @@
+[package]
+name = "lf-cli"
+description = "Linux Factory command line: build your own customized Linux"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "lf"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive"] }
+inquire = "0.9.5"
+lf-core = { path = "../lf-core" }
+serde_json = "1.0.154"
+tiny_http = "0.12.0"

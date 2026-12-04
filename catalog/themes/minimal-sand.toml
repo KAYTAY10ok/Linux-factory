@@ -1,0 +1,75 @@
+# Inspiré de la capture « Acer » : bleu-gris et sable, fenêtres arrondies espacées,
+# horloge géante, visualiseur audio et fastfetch.
+[theme]
+id = "minimal-sand"
+name = { fr = "Sable minimal", en = "Minimal Sand" }
+desc = { fr = "Tons gris et sable, coins arrondis, horloge, cava et fastfetch en mosaïque.", en = "Grey and sand tones, rounded corners, clock, cava and fastfetch tiled." }
+inspired_by = "Hyprland rice — grey/sand blobs"
+tags = ["hyprland", "minimal", "tiling"]
+suggested_packs = ["ricing"]
+
+[appearance]
+wallpaper = "builtin:sand-waves"
+dark = true
+[appearance.colors]
+background = "#25282d"
+surface = "#33373e"
+foreground = "#ece4d8"
+muted = "#8d9198"
+accent = "#d9c3a3"
+accent2 = "#9fb0c2"
+urgent = "#e07a5f"
+[appearance.fonts]
+ui = "Inter"
+mono = "JetBrainsMono Nerd Font"
+ui_size = 11
+mono_size = 11
+[appearance.windows]
+gaps_in = 6
+gaps_out = 16
+border_width = 2
+rounding = 12
+border_active = ["#ece4d8cc", "#9fb0c2cc"]
+border_inactive = "#ece4d833"
+border_angle = 45
+opacity_active = 0.94
+opacity_inactive = 0.86
+blur = true
+blur_size = 10
+blur_passes = 3
+shadow = true
+shadow_range = 22
+[appearance.animations]
+preset = "smooth"
+speed = 1.0
+window = "popin"
+workspace = "slide"
+[appearance.terminal]
+opacity = 0.55
+padding = 16
+fastfetch_logo = "distro"
+fastfetch_style = "classic"
+
+[bar]
+engine = "waybar"
+position = "top"
+style = "floating"
+height = 30
+margin = 8
+left = ["workspaces", "media"]
+center = ["clock"]
+right = ["network", "volume", "battery"]
+
+[[startup]]
+command = "fastfetch"
+terminal = true
+keep_shell = true
+workspace = 1
+[[startup]]
+command = "tty-clock"
+terminal = true
+workspace = 1
+[[startup]]
+command = "cava"
+terminal = true
+workspace = 1
