@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <defs>
+    <radialGradient id="bg" cx="0.5" cy="0.35" r="0.9">
+      <stop offset="0" stop-color="#1b2232"/><stop offset="1" stop-color="#07090e"/>
+    </radialGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#367bf0" stop-opacity="0"/><stop offset="0.5" stop-color="#367bf0"/><stop offset="1" stop-color="#23d18b" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="18"/></filter>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#bg)"/>
+  <g stroke="#367bf0" stroke-opacity="0.16" stroke-width="1.5">
+    <line x1="960" y1="560" x2="-400" y2="1080"/><line x1="960" y1="560" x2="200" y2="1080"/><line x1="960" y1="560" x2="700" y2="1080"/>
+    <line x1="960" y1="560" x2="1220" y2="1080"/><line x1="960" y1="560" x2="1720" y2="1080"/><line x1="960" y1="560" x2="2320" y2="1080"/>
+    <line x1="0" y1="640" x2="1920" y2="640"/><line x1="0" y1="720" x2="1920" y2="720"/><line x1="0" y1="830" x2="1920" y2="830"/><line x1="0" y1="980" x2="1920" y2="980"/>
+  </g>
+  <path d="M200 520 C 600 470, 1300 600, 1720 500" stroke="url(#beam)" stroke-width="10" fill="none" filter="url(#glow)"/>
+  <path d="M200 520 C 600 470, 1300 600, 1720 500" stroke="url(#beam)" stroke-width="2.5" fill="none"/>
+  <circle cx="960" cy="420" r="110" fill="none" stroke="#367bf0" stroke-opacity="0.5" stroke-width="2"/>
+  <circle cx="960" cy="420" r="70" fill="none" stroke="#23d18b" stroke-opacity="0.35" stroke-width="2"/>
+</svg>

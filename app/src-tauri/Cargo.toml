@@ -1,0 +1,21 @@
+[package]
+name = "linux-factory"
+description = "Linux Factory desktop app: visual editor for your own Linux"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lib]
+name = "linux_factory_app"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8.0", features = [] }
+
+[dependencies]
+lf-core = { path = "../../crates/lf-core" }
+serde_json = "1.0.154"
+tauri = { version = "2.13.0", features = [] }
+tauri-plugin-dialog = "2.9.0"

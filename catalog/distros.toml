@@ -1,0 +1,124 @@
+# Linux Factory — catalogue des distributions / distribution catalog
+#
+# Chaque distribution décrit comment construire une image amorçable avec mkosi :
+# paquets de base, noyaux, chargeurs de démarrage, dépôts.
+# Each distribution describes how to build a bootable image with mkosi.
+
+[distros.arch]
+name = "Arch Linux"
+logo = "arch"
+mkosi = "arch"
+package_manager = "pacman"
+admin_group = "wheel"
+default_release = "rolling"
+releases = [{ id = "rolling", name = "Rolling release" }]
+repositories = ["core", "extra"]
+multilib_repository = "multilib"
+base = [
+  "base", "systemd", "sudo", "linux-firmware", "networkmanager", "nano", "less",
+  "man-db", "git", "curl", "wget", "unzip", "kbd", "polkit", "xdg-user-dirs",
+]
+microcode = ["amd-ucode", "intel-ucode"]
+locale_packages = []
+desc = { fr = "Rolling release minimaliste, paquets très récents, idéale pour Hyprland et le ricing.", en = "Minimalist rolling release with bleeding-edge packages, ideal for Hyprland and ricing." }
+
+[distros.arch.kernels]
+default = ["linux"]
+lts = ["linux-lts"]
+hardened = ["linux-hardened"]
+zen = ["linux-zen"]
+
+[distros.arch.bootloaders]
+"systemd-boot" = []
+grub = ["grub", "efibootmgr"]
+
+
+[distros.debian]
+name = "Debian"
+logo = "debian"
+mkosi = "debian"
+package_manager = "apt"
+admin_group = "sudo"
+default_release = "trixie"
+releases = [
+  { id = "bookworm", name = "12 Bookworm" },
+  { id = "trixie", name = "13 Trixie" },
+  { id = "sid", name = "Sid (unstable)" },
+]
+repositories = ["main", "contrib", "non-free", "non-free-firmware"]
+base = [
+  "systemd", "systemd-sysv", "udev", "dbus", "sudo", "network-manager", "nano", "less",
+  "man-db", "git", "curl", "wget", "unzip", "ca-certificates", "locales", "kbd",
+  "firmware-linux-free", "policykit-1", "xdg-user-dirs",
+]
+microcode = ["amd64-microcode", "intel-microcode"]
+locale_packages = ["locales"]
+desc = { fr = "La référence de la stabilité. Hyprland récent via trixie-backports.", en = "The reference for stability. Recent Hyprland via trixie-backports." }
+
+[distros.debian.kernels]
+default = ["linux-image-amd64"]
+
+[distros.debian.bootloaders]
+"systemd-boot" = ["systemd-boot", "systemd-boot-efi"]
+grub = ["grub-efi-amd64"]
+
+
+[distros.ubuntu]
+name = "Ubuntu"
+logo = "ubuntu"
+mkosi = "ubuntu"
+package_manager = "apt"
+admin_group = "sudo"
+default_release = "resolute"
+releases = [
+  { id = "noble", name = "24.04 LTS Noble Numbat" },
+  { id = "resolute", name = "26.04 LTS Resolute Raccoon" },
+]
+repositories = ["main", "restricted", "universe", "multiverse"]
+base = [
+  "systemd", "systemd-sysv", "udev", "dbus", "sudo", "network-manager", "nano", "less",
+  "man-db", "git", "curl", "wget", "unzip", "ca-certificates", "locales", "kbd",
+  "linux-firmware", "polkitd", "xdg-user-dirs",
+]
+microcode = ["amd64-microcode", "intel-microcode"]
+locale_packages = ["locales"]
+desc = { fr = "Populaire et bien supportée. Hyprland disponible dans universe depuis 24.10.", en = "Popular and well supported. Hyprland available in universe since 24.10." }
+
+[distros.ubuntu.kernels]
+default = ["linux-image-generic"]
+lowlatency = ["linux-image-lowlatency"]
+
+[distros.ubuntu.bootloaders]
+"systemd-boot" = ["systemd-boot", "systemd-boot-efi"]
+grub = ["grub-efi-amd64"]
+
+
+[distros.fedora]
+name = "Fedora"
+logo = "fedora"
+mkosi = "fedora"
+package_manager = "dnf"
+admin_group = "wheel"
+default_release = "44"
+releases = [
+  { id = "43", name = "43" },
+  { id = "44", name = "44" },
+  { id = "45", name = "45" },
+  { id = "rawhide", name = "Rawhide" },
+]
+repositories = []
+base = [
+  "systemd", "systemd-udev", "dbus", "sudo", "NetworkManager", "NetworkManager-wifi", "nano",
+  "less", "man-db", "git", "curl", "wget", "unzip", "kbd", "linux-firmware", "passwd",
+  "shadow-utils", "util-linux", "polkit", "xdg-user-dirs",
+]
+microcode = ["microcode_ctl"]
+locale_packages = []
+desc = { fr = "Moderne et proche de l'upstream, SELinux par défaut. Hyprland dans les dépôts officiels.", en = "Modern and close to upstream, SELinux by default. Hyprland in the official repositories." }
+
+[distros.fedora.kernels]
+default = ["kernel"]
+
+[distros.fedora.bootloaders]
+"systemd-boot" = ["systemd-boot-unsigned"]
+grub = ["grub2-efi-x64", "shim-x64", "grub2-tools"]

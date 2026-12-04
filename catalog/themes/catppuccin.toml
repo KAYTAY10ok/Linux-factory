@@ -1,0 +1,47 @@
+[theme]
+id = "catppuccin"
+name = { fr = "Catppuccin Mocha", en = "Catppuccin Mocha" }
+desc = { fr = "La palette pastel la plus populaire, barre flottante et dégradés lavande.", en = "The most popular pastel palette, floating bar and lavender gradients." }
+inspired_by = "Catppuccin"
+tags = ["hyprland", "pastel", "popular"]
+suggested_packs = ["ricing"]
+
+[appearance]
+wallpaper = "builtin:catppuccin"
+dark = true
+[appearance.colors]
+background = "#1e1e2e"
+surface = "#313244"
+foreground = "#cdd6f4"
+muted = "#7f849c"
+accent = "#cba6f7"
+accent2 = "#89b4fa"
+urgent = "#f38ba8"
+terminal = ["#45475a", "#f38ba8", "#a6e3a1", "#f9e2af", "#89b4fa", "#f5c2e7", "#94e2d5", "#bac2de", "#585b70", "#f38ba8", "#a6e3a1", "#f9e2af", "#89b4fa", "#f5c2e7", "#94e2d5", "#a6adc8"]
+[appearance.windows]
+gaps_in = 5
+gaps_out = 12
+border_width = 2
+rounding = 10
+border_active = ["#cba6f7", "#89b4fa"]
+border_inactive = "#45475a"
+[appearance.terminal]
+opacity = 0.88
+fastfetch_logo = "distro"
+fastfetch_style = "icons"
+
+[bar]
+engine = "waybar"
+position = "top"
+style = "floating"
+height = 34
+margin = 8
+left = ["launcher", "workspaces", "window-title"]
+center = ["clock"]
+right = ["tray", "cpu", "memory", "network", "volume", "battery", "power"]
+
+[[startup]]
+command = "fastfetch"
+terminal = true
+keep_shell = true
+workspace = 1

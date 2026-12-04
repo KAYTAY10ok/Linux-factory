@@ -1,0 +1,46 @@
+/* Linux Factory editor — dark "studio" theme. */
+:root {
+  --bg: #0d0f14;
+  --bg-2: #171a22;
+  --panel: #12141b;
+  --line: #232734;
+  --line-2: #323849;
+  --chip: #232838;
+  --fg: #e8eaf2;
+  --fg-2: #b8bdcc;
+  --muted: #7c8397;
+  --accent: #8b7cf6;
+  --accent-fg: #0d0b1a;
+  --ok: #4ade80;
+  --warn: #fbbf24;
+  --err: #f87171;
+  --info: #60a5fa;
+  color-scheme: dark;
+  font-family: Inter, 'Segoe UI', system-ui, -apple-system, 'Noto Sans', sans-serif;
+  font-size: 13px;
+  color: var(--fg);
+  background: var(--bg);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body.dragging, body.dragging * { cursor: grabbing !important; user-select: none !important; }
+button { font: inherit; }
+input, select, textarea {
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--fg);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 5px 8px;
+  min-width: 0;
+  width: 100%;
+  outline: none;
+}
+input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+textarea { resize: vertical; }
+select { cursor: pointer; }
+input[type='checkbox'] { width: auto; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #2a2f3d; border-radius: 10px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-track { background: transparent; }

@@ -1,0 +1,1244 @@
+# Linux Factory — catalogue des applications et composants / apps & components catalog
+#
+# Chaque entrée associe un identifiant logique aux noms de paquets de chaque distribution.
+# Each entry maps a logical id to per-distribution package names.
+#
+# Valeurs possibles pour arch / debian / ubuntu / fedora (sinon `all`) :
+#   ["pkg", "pkg2"]            paquets natifs / native packages
+#   "flatpak"                  installé depuis Flathub (champ `flatpak`)
+#   "pipx"                     installé avec pipx (champ `pipx`)
+#   "script"                   script d'installation officiel (champ `script`)
+#   "aur:pkg"                  AUR (Arch uniquement, installé au premier démarrage)
+#   "copr:owner/proj:pkg"      COPR (Fedora, installé au premier démarrage)
+#   "backports:pkg pkg2"       debian backports (épinglé / pinned)
+#   "none"                     indisponible / unavailable
+# Si une distribution n'est pas listée : `all`, sinon `flatpak`, sinon indisponible.
+
+# ───────────────────────── Bureau / desktop components (hidden) ─────────────────────────
+
+[apps.hyprland]
+name = "Hyprland"
+category = "desktop"
+hidden = true
+arch = ["hyprland", "xdg-desktop-portal-hyprland", "xdg-desktop-portal-gtk", "qt5-wayland", "qt6-wayland"]
+debian = "backports:hyprland xdg-desktop-portal-hyprland"
+ubuntu = ["hyprland", "xdg-desktop-portal-hyprland", "xdg-desktop-portal-gtk", "qt6-wayland"]
+fedora = ["hyprland", "xdg-desktop-portal-hyprland", "xdg-desktop-portal-gtk", "qt5-qtwayland", "qt6-qtwayland"]
+
+[apps.plasma]
+name = "KDE Plasma"
+category = "desktop"
+hidden = true
+arch = ["plasma-meta", "konsole", "dolphin"]
+debian = ["kde-plasma-desktop"]
+ubuntu = ["kde-plasma-desktop"]
+fedora = ["@kde-desktop-environment"]
+
+[apps.gnome]
+name = "GNOME"
+category = "desktop"
+hidden = true
+arch = ["gnome", "gnome-tweaks"]
+debian = ["gnome-core", "gnome-tweaks"]
+ubuntu = ["ubuntu-desktop-minimal", "gnome-tweaks"]
+fedora = ["@workstation-product-environment"]
+
+[apps.waybar]
+name = "Waybar"
+category = "desktop"
+hidden = true
+all = ["waybar"]
+
+[apps.quickshell]
+name = "Quickshell"
+category = "desktop"
+hidden = true
+arch = ["quickshell", "qt6-svg", "qt6-imageformats"]
+debian = "none"
+ubuntu = "none"
+fedora = "copr:errornointernet/quickshell:quickshell"
+
+[apps.cava]
+name = "Cava"
+category = "ricing"
+desc = { fr = "Visualiseur audio dans le terminal", en = "Terminal audio visualizer" }
+all = ["cava"]
+command = "cava"
+terminal = true
+
+[apps.fastfetch]
+name = "Fastfetch"
+category = "ricing"
+desc = { fr = "Infos système avec logo (comme sur les captures)", en = "System info with logo (as seen on screenshots)" }
+all = ["fastfetch"]
+command = "fastfetch"
+terminal = true
+
+[apps.btop]
+name = "btop"
+category = "ricing"
+desc = { fr = "Moniteur système élégant", en = "Beautiful system monitor" }
+all = ["btop"]
+command = "btop"
+terminal = true
+
+[apps.cmatrix]
+name = "cmatrix"
+category = "ricing"
+desc = { fr = "Pluie de caractères façon Matrix", en = "Matrix-style falling characters" }
+all = ["cmatrix"]
+command = "cmatrix"
+terminal = true
+
+[apps.tty-clock]
+name = "tty-clock"
+category = "ricing"
+desc = { fr = "Grosse horloge dans le terminal", en = "Big terminal clock" }
+arch = ["tty-clock"]
+debian = ["tty-clock"]
+ubuntu = ["tty-clock"]
+fedora = "none"
+command = "tty-clock -c -C 7"
+terminal = true
+
+[apps.figlet]
+name = "figlet"
+category = "ricing"
+desc = { fr = "Texte ASCII géant", en = "Giant ASCII text" }
+all = ["figlet"]
+terminal = true
+
+[apps.lolcat]
+name = "lolcat"
+category = "ricing"
+desc = { fr = "Texte arc-en-ciel", en = "Rainbow text" }
+arch = ["lolcat"]
+debian = ["lolcat"]
+ubuntu = ["lolcat"]
+fedora = ["rubygem-lolcat"]
+terminal = true
+
+[apps.cbonsai]
+name = "cbonsai"
+category = "ricing"
+desc = { fr = "Bonsaï animé en ASCII", en = "Animated ASCII bonsai" }
+arch = ["cbonsai"]
+debian = ["cbonsai"]
+ubuntu = ["cbonsai"]
+fedora = "none"
+command = "cbonsai -l"
+terminal = true
+
+[apps.kitty]
+name = "kitty"
+category = "desktop"
+hidden = true
+all = ["kitty"]
+command = "kitty"
+icon = "kitty"
+
+[apps.alacritty]
+name = "Alacritty"
+category = "desktop"
+hidden = true
+all = ["alacritty"]
+command = "alacritty"
+icon = "Alacritty"
+
+[apps.foot]
+name = "foot"
+category = "desktop"
+hidden = true
+all = ["foot"]
+command = "foot"
+icon = "foot"
+
+[apps.wezterm]
+name = "WezTerm"
+category = "desktop"
+hidden = true
+arch = ["wezterm"]
+debian = "flatpak"
+ubuntu = "flatpak"
+fedora = "flatpak"
+flatpak = "org.wezfurlong.wezterm"
+command = "wezterm"
+icon = "org.wezfurlong.wezterm"
+
+[apps.fuzzel]
+name = "fuzzel"
+category = "desktop"
+hidden = true
+all = ["fuzzel"]
+
+[apps.rofi]
+name = "rofi"
+category = "desktop"
+hidden = true
+arch = ["rofi"]
+debian = ["rofi"]
+ubuntu = ["rofi"]
+fedora = ["rofi-wayland"]
+
+[apps.wofi]
+name = "wofi"
+category = "desktop"
+hidden = true
+all = ["wofi"]
+
+[apps.mako]
+name = "mako"
+category = "desktop"
+hidden = true
+arch = ["mako"]
+debian = ["mako-notifier"]
+ubuntu = ["mako-notifier"]
+fedora = ["mako"]
+
+[apps.swaync]
+name = "SwayNotificationCenter"
+category = "desktop"
+hidden = true
+arch = ["swaync"]
+debian = ["sway-notification-center"]
+ubuntu = ["sway-notification-center"]
+fedora = ["SwayNotificationCenter"]
+
+[apps.dunst]
+name = "dunst"
+category = "desktop"
+hidden = true
+all = ["dunst"]
+
+[apps.thunar]
+name = "Thunar"
+category = "desktop"
+hidden = true
+arch = ["thunar", "gvfs", "tumbler"]
+debian = ["thunar", "gvfs", "tumbler"]
+ubuntu = ["thunar", "gvfs", "tumbler"]
+fedora = ["Thunar", "gvfs", "tumbler"]
+command = "thunar"
+icon = "org.xfce.thunar"
+
+[apps.nautilus]
+name = "Nautilus"
+category = "desktop"
+hidden = true
+all = ["nautilus"]
+command = "nautilus"
+icon = "org.gnome.Nautilus"
+
+[apps.dolphin]
+name = "Dolphin"
+category = "desktop"
+hidden = true
+all = ["dolphin"]
+command = "dolphin"
+icon = "org.kde.dolphin"
+
+[apps.nemo]
+name = "Nemo"
+category = "desktop"
+hidden = true
+all = ["nemo"]
+command = "nemo"
+icon = "nemo"
+
+[apps.yazi]
+name = "Yazi"
+category = "desktop"
+hidden = true
+arch = ["yazi"]
+debian = "none"
+ubuntu = "none"
+fedora = "copr:lihaohong/yazi:yazi"
+command = "yazi"
+terminal = true
+
+[apps.hyprlock]
+name = "hyprlock"
+category = "desktop"
+hidden = true
+arch = ["hyprlock"]
+debian = "none"
+ubuntu = "none"
+fedora = ["hyprlock"]
+
+[apps.hypridle]
+name = "hypridle"
+category = "desktop"
+hidden = true
+arch = ["hypridle"]
+debian = "none"
+ubuntu = "none"
+fedora = ["hypridle"]
+
+[apps.swaylock]
+name = "swaylock"
+category = "desktop"
+hidden = true
+all = ["swaylock"]
+
+[apps.swayidle]
+name = "swayidle"
+category = "desktop"
+hidden = true
+all = ["swayidle"]
+
+[apps.swaybg]
+name = "swaybg"
+category = "desktop"
+hidden = true
+all = ["swaybg"]
+
+[apps.sddm]
+name = "SDDM"
+category = "desktop"
+hidden = true
+all = ["sddm"]
+
+[apps.gdm]
+name = "GDM"
+category = "desktop"
+hidden = true
+arch = ["gdm"]
+debian = ["gdm3"]
+ubuntu = ["gdm3"]
+fedora = ["gdm"]
+
+[apps.greetd]
+name = "greetd + tuigreet"
+category = "desktop"
+hidden = true
+arch = ["greetd", "greetd-tuigreet"]
+debian = ["greetd", "tuigreet"]
+ubuntu = ["greetd", "tuigreet"]
+fedora = ["greetd", "tuigreet"]
+
+[apps.ly]
+name = "ly"
+category = "desktop"
+hidden = true
+arch = ["ly"]
+debian = "none"
+ubuntu = "none"
+fedora = "none"
+
+[apps.zsh]
+name = "Zsh"
+category = "desktop"
+hidden = true
+arch = ["zsh", "zsh-autosuggestions", "zsh-syntax-highlighting"]
+debian = ["zsh", "zsh-autosuggestions", "zsh-syntax-highlighting"]
+ubuntu = ["zsh", "zsh-autosuggestions", "zsh-syntax-highlighting"]
+fedora = ["zsh", "zsh-autosuggestions", "zsh-syntax-highlighting"]
+
+[apps.fish]
+name = "fish"
+category = "desktop"
+hidden = true
+all = ["fish"]
+
+[apps.bash]
+name = "Bash"
+category = "desktop"
+hidden = true
+arch = ["bash", "bash-completion"]
+debian = ["bash", "bash-completion"]
+ubuntu = ["bash", "bash-completion"]
+fedora = ["bash", "bash-completion"]
+
+[apps.starship]
+name = "Starship"
+category = "desktop"
+hidden = true
+arch = ["starship"]
+debian = "script"
+ubuntu = "script"
+fedora = "script"
+script = "starship"
+
+[apps.audio]
+name = "PipeWire"
+category = "desktop"
+hidden = true
+arch = ["pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa", "pavucontrol", "playerctl"]
+debian = ["pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa", "pavucontrol", "playerctl"]
+ubuntu = ["pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa", "pavucontrol", "playerctl"]
+fedora = ["pipewire", "wireplumber", "pipewire-pulseaudio", "pipewire-alsa", "pavucontrol", "playerctl"]
+
+[apps.wayland-utils]
+name = "Wayland utilities"
+category = "desktop"
+hidden = true
+arch = ["grim", "slurp", "wl-clipboard", "brightnessctl", "network-manager-applet", "blueman", "bluez", "bluez-utils", "jq", "libnotify", "hyprpolkitagent"]
+debian = ["grim", "slurp", "wl-clipboard", "brightnessctl", "network-manager-applet", "blueman", "bluez", "jq", "libnotify-bin", "mate-polkit"]
+ubuntu = ["grim", "slurp", "wl-clipboard", "brightnessctl", "network-manager-applet", "blueman", "bluez", "jq", "libnotify-bin", "mate-polkit"]
+fedora = ["grim", "slurp", "wl-clipboard", "brightnessctl", "network-manager-applet", "blueman", "bluez", "jq", "libnotify", "mate-polkit"]
+
+[apps.fonts]
+name = "Fonts"
+category = "desktop"
+hidden = true
+arch = ["ttf-jetbrains-mono-nerd", "inter-font", "noto-fonts", "noto-fonts-emoji", "ttf-font-awesome"]
+debian = ["fonts-jetbrains-mono", "fonts-inter", "fonts-noto-core", "fonts-noto-color-emoji", "fonts-font-awesome"]
+ubuntu = ["fonts-jetbrains-mono", "fonts-inter", "fonts-noto-core", "fonts-noto-color-emoji", "fonts-font-awesome"]
+fedora = ["jetbrains-mono-fonts-all", "rsms-inter-fonts", "google-noto-sans-fonts", "google-noto-color-emoji-fonts", "fontawesome4-fonts"]
+
+[apps.nerd-font]
+name = "JetBrainsMono Nerd Font"
+category = "desktop"
+hidden = true
+arch = ["ttf-jetbrains-mono-nerd"]
+debian = "script"
+ubuntu = "script"
+fedora = "script"
+script = "nerd-font"
+
+[apps.papirus]
+name = "Papirus icons"
+category = "desktop"
+hidden = true
+all = ["papirus-icon-theme"]
+
+[apps.breeze-cursor]
+name = "Breeze cursor"
+category = "desktop"
+hidden = true
+arch = ["breeze"]
+debian = ["breeze-cursor-theme"]
+ubuntu = ["breeze-cursor-theme"]
+fedora = ["breeze-cursor-theme"]
+
+[apps.plymouth]
+name = "Plymouth"
+category = "desktop"
+hidden = true
+arch = ["plymouth"]
+debian = ["plymouth", "plymouth-themes"]
+ubuntu = ["plymouth", "plymouth-themes"]
+fedora = ["plymouth", "plymouth-system-theme"]
+
+# ───────────────────────── Système & sécurité / system & security ─────────────────────────
+
+[apps.nftables]
+name = "nftables"
+category = "security"
+hidden = true
+all = ["nftables"]
+
+[apps.ufw]
+name = "ufw"
+category = "security"
+hidden = true
+all = ["ufw"]
+
+[apps.firewalld]
+name = "firewalld"
+category = "security"
+hidden = true
+all = ["firewalld"]
+
+[apps.resolved]
+name = "systemd-resolved"
+category = "security"
+hidden = true
+arch = []
+debian = ["systemd-resolved"]
+ubuntu = ["systemd-resolved"]
+fedora = ["systemd-resolved"]
+
+[apps.dnscrypt-proxy]
+name = "dnscrypt-proxy"
+category = "security"
+hidden = true
+all = ["dnscrypt-proxy"]
+
+[apps.apparmor]
+name = "AppArmor"
+category = "security"
+hidden = true
+arch = ["apparmor"]
+debian = ["apparmor", "apparmor-utils", "apparmor-profiles"]
+ubuntu = ["apparmor", "apparmor-utils", "apparmor-profiles"]
+fedora = "none"
+
+[apps.fail2ban]
+name = "fail2ban"
+category = "security"
+hidden = true
+all = ["fail2ban"]
+
+[apps.usbguard]
+name = "USBGuard"
+category = "security"
+hidden = true
+all = ["usbguard"]
+
+[apps.firejail]
+name = "Firejail"
+category = "security"
+hidden = true
+all = ["firejail"]
+
+[apps.wireguard]
+name = "WireGuard"
+category = "security"
+desc = { fr = "VPN moderne et rapide", en = "Fast, modern VPN" }
+all = ["wireguard-tools"]
+
+[apps.tor]
+name = "Tor"
+category = "security"
+hidden = true
+arch = ["tor", "torsocks"]
+debian = ["tor", "torsocks"]
+ubuntu = ["tor", "torsocks"]
+fedora = ["tor", "torsocks"]
+
+[apps.openssh]
+name = "OpenSSH server"
+category = "security"
+hidden = true
+arch = ["openssh"]
+debian = ["openssh-server"]
+ubuntu = ["openssh-server"]
+fedora = ["openssh-server"]
+
+[apps.auto-updates]
+name = "Automatic updates"
+category = "security"
+hidden = true
+arch = "none"
+debian = ["unattended-upgrades"]
+ubuntu = ["unattended-upgrades"]
+fedora = ["dnf5-plugin-automatic"]
+
+[apps.flatpak]
+name = "Flatpak"
+category = "system"
+hidden = true
+all = ["flatpak"]
+
+[apps.pipx]
+name = "pipx"
+category = "system"
+hidden = true
+arch = ["python-pipx"]
+debian = ["pipx"]
+ubuntu = ["pipx"]
+fedora = ["pipx"]
+
+[apps.snapper]
+name = "Snapper"
+category = "system"
+hidden = true
+all = ["snapper"]
+
+[apps.zram]
+name = "zram"
+category = "system"
+hidden = true
+arch = ["zram-generator"]
+debian = ["systemd-zram-generator"]
+ubuntu = ["systemd-zram-generator"]
+fedora = ["zram-generator"]
+
+[apps.btrfs-progs]
+name = "btrfs-progs"
+category = "system"
+hidden = true
+all = ["btrfs-progs"]
+
+[apps.cryptsetup]
+name = "cryptsetup"
+category = "system"
+hidden = true
+all = ["cryptsetup"]
+
+# ───────────────────────── Web ─────────────────────────
+
+[apps.firefox]
+name = "Firefox"
+category = "web"
+desc = { fr = "Navigateur libre de Mozilla", en = "Mozilla's free browser" }
+arch = ["firefox"]
+debian = ["firefox-esr"]
+ubuntu = "flatpak"
+fedora = ["firefox"]
+flatpak = "org.mozilla.firefox"
+command = "firefox"
+icon = "firefox"
+
+[apps.chromium]
+name = "Chromium"
+category = "web"
+desc = { fr = "Navigateur open source de Google", en = "Google's open-source browser" }
+arch = ["chromium"]
+debian = ["chromium"]
+ubuntu = "flatpak"
+fedora = ["chromium"]
+flatpak = "org.chromium.Chromium"
+command = "chromium"
+icon = "chromium"
+
+[apps.brave]
+name = "Brave"
+category = "web"
+desc = { fr = "Navigateur axé vie privée avec bloqueur de pubs", en = "Privacy browser with built-in ad blocker" }
+flatpak = "com.brave.Browser"
+command = "flatpak run com.brave.Browser"
+icon = "com.brave.Browser"
+
+[apps.librewolf]
+name = "LibreWolf"
+category = "web"
+desc = { fr = "Firefox durci pour la vie privée", en = "Privacy-hardened Firefox" }
+flatpak = "io.gitlab.librewolf-community"
+command = "flatpak run io.gitlab.librewolf-community"
+icon = "io.gitlab.librewolf-community"
+
+[apps.torbrowser]
+name = "Tor Browser"
+category = "web"
+desc = { fr = "Navigation anonyme via Tor", en = "Anonymous browsing over Tor" }
+all = ["torbrowser-launcher"]
+flatpak = "org.torproject.torbrowser-launcher"
+command = "torbrowser-launcher"
+icon = "torbrowser"
+
+[apps.thunderbird]
+name = "Thunderbird"
+category = "web"
+desc = { fr = "Client mail", en = "Email client" }
+arch = ["thunderbird"]
+debian = ["thunderbird"]
+ubuntu = "flatpak"
+fedora = ["thunderbird"]
+flatpak = "org.mozilla.Thunderbird"
+command = "thunderbird"
+icon = "thunderbird"
+
+[apps.qbittorrent]
+name = "qBittorrent"
+category = "web"
+desc = { fr = "Client BitTorrent", en = "BitTorrent client" }
+all = ["qbittorrent"]
+command = "qbittorrent"
+icon = "qbittorrent"
+
+# ───────────────────────── Développement / development ─────────────────────────
+
+[apps.vscode]
+name = "Visual Studio Code"
+category = "dev"
+desc = { fr = "Éditeur de code de Microsoft", en = "Microsoft's code editor" }
+flatpak = "com.visualstudio.code"
+command = "flatpak run com.visualstudio.code"
+icon = "com.visualstudio.code"
+
+[apps.vscodium]
+name = "VSCodium"
+category = "dev"
+desc = { fr = "VS Code sans télémétrie", en = "VS Code without telemetry" }
+flatpak = "com.vscodium.codium"
+command = "flatpak run com.vscodium.codium"
+icon = "com.vscodium.codium"
+
+[apps.zed]
+name = "Zed"
+category = "dev"
+desc = { fr = "Éditeur ultra rapide en Rust", en = "Blazing fast editor written in Rust" }
+arch = ["zed"]
+debian = "flatpak"
+ubuntu = "flatpak"
+fedora = "flatpak"
+flatpak = "dev.zed.Zed"
+command = "zeditor"
+icon = "zed"
+
+[apps.neovim]
+name = "Neovim"
+category = "dev"
+desc = { fr = "Éditeur modal dans le terminal", en = "Modal terminal editor" }
+all = ["neovim"]
+command = "nvim"
+terminal = true
+
+[apps.git-tools]
+name = "Git + lazygit"
+category = "dev"
+desc = { fr = "Git et son interface terminal", en = "Git and a terminal UI for it" }
+arch = ["git", "lazygit", "github-cli"]
+debian = ["git", "gh"]
+ubuntu = ["git", "gh"]
+fedora = ["git", "gh"]
+
+[apps.build-tools]
+name = "C/C++ toolchain"
+category = "dev"
+desc = { fr = "gcc, clang, make, cmake, gdb", en = "gcc, clang, make, cmake, gdb" }
+arch = ["base-devel", "clang", "cmake", "gdb"]
+debian = ["build-essential", "clang", "cmake", "gdb"]
+ubuntu = ["build-essential", "clang", "cmake", "gdb"]
+fedora = ["gcc", "gcc-c++", "make", "clang", "cmake", "gdb"]
+
+[apps.python]
+name = "Python"
+category = "dev"
+desc = { fr = "Python 3, pip et venv", en = "Python 3, pip and venv" }
+arch = ["python", "python-pip", "python-virtualenv"]
+debian = ["python3", "python3-pip", "python3-venv"]
+ubuntu = ["python3", "python3-pip", "python3-venv"]
+fedora = ["python3", "python3-pip"]
+
+[apps.nodejs]
+name = "Node.js"
+category = "dev"
+desc = { fr = "Node.js et npm", en = "Node.js and npm" }
+all = ["nodejs", "npm"]
+
+[apps.rust]
+name = "Rust (rustup)"
+category = "dev"
+desc = { fr = "Chaîne d'outils Rust", en = "Rust toolchain" }
+all = ["rustup"]
+
+[apps.go]
+name = "Go"
+category = "dev"
+desc = { fr = "Langage Go", en = "Go language" }
+arch = ["go"]
+debian = ["golang"]
+ubuntu = ["golang"]
+fedora = ["golang"]
+
+[apps.java]
+name = "Java (OpenJDK)"
+category = "dev"
+desc = { fr = "JDK OpenJDK", en = "OpenJDK JDK" }
+arch = ["jdk-openjdk"]
+debian = ["default-jdk"]
+ubuntu = ["default-jdk"]
+fedora = ["java-21-openjdk-devel"]
+
+[apps.docker]
+name = "Docker"
+category = "dev"
+desc = { fr = "Conteneurs Docker", en = "Docker containers" }
+arch = ["docker", "docker-compose"]
+debian = ["docker.io", "docker-compose"]
+ubuntu = ["docker.io", "docker-compose-v2"]
+fedora = ["moby-engine", "docker-compose"]
+
+[apps.podman]
+name = "Podman"
+category = "dev"
+desc = { fr = "Conteneurs sans démon", en = "Daemonless containers" }
+all = ["podman"]
+
+[apps.dbeaver]
+name = "DBeaver"
+category = "dev"
+desc = { fr = "Client de bases de données", en = "Database client" }
+flatpak = "io.dbeaver.DBeaverCommunity"
+command = "flatpak run io.dbeaver.DBeaverCommunity"
+
+[apps.postman]
+name = "Postman"
+category = "dev"
+desc = { fr = "Client d'API", en = "API client" }
+flatpak = "com.getpostman.Postman"
+command = "flatpak run com.getpostman.Postman"
+
+# ───────────────────────── Cybersécurité / cybersecurity ─────────────────────────
+
+[apps.nmap]
+name = "Nmap"
+category = "cyber"
+desc = { fr = "Scanner de ports et de réseau", en = "Port and network scanner" }
+all = ["nmap"]
+terminal = true
+
+[apps.masscan]
+name = "masscan"
+category = "cyber"
+desc = { fr = "Scanner de ports très rapide", en = "Very fast port scanner" }
+all = ["masscan"]
+terminal = true
+
+[apps.wireshark]
+name = "Wireshark"
+category = "cyber"
+desc = { fr = "Analyse de trafic réseau", en = "Network traffic analyzer" }
+arch = ["wireshark-qt"]
+debian = ["wireshark"]
+ubuntu = ["wireshark"]
+fedora = ["wireshark"]
+command = "wireshark"
+icon = "org.wireshark.Wireshark"
+
+[apps.tcpdump]
+name = "tcpdump"
+category = "cyber"
+desc = { fr = "Capture de paquets en ligne de commande", en = "Command-line packet capture" }
+all = ["tcpdump"]
+
+[apps.net-tools]
+name = "netcat, whois, dig"
+category = "cyber"
+desc = { fr = "Outils réseau de base", en = "Basic network tools" }
+arch = ["openbsd-netcat", "whois", "bind", "traceroute"]
+debian = ["netcat-openbsd", "whois", "dnsutils", "traceroute"]
+ubuntu = ["netcat-openbsd", "whois", "dnsutils", "traceroute"]
+fedora = ["nmap-ncat", "whois", "bind-utils", "traceroute"]
+
+[apps.sqlmap]
+name = "sqlmap"
+category = "cyber"
+desc = { fr = "Détection et exploitation d'injections SQL", en = "SQL injection detection & exploitation" }
+arch = ["sqlmap"]
+debian = ["sqlmap"]
+ubuntu = ["sqlmap"]
+fedora = "pipx"
+pipx = "sqlmap"
+
+[apps.nikto]
+name = "Nikto"
+category = "cyber"
+desc = { fr = "Scanner de vulnérabilités web", en = "Web vulnerability scanner" }
+arch = ["nikto"]
+debian = ["nikto"]
+ubuntu = ["nikto"]
+fedora = ["nikto"]
+
+[apps.gobuster]
+name = "Gobuster"
+category = "cyber"
+desc = { fr = "Brute-force de répertoires et DNS", en = "Directory & DNS brute-forcing" }
+arch = ["gobuster"]
+debian = ["gobuster"]
+ubuntu = ["gobuster"]
+fedora = "none"
+
+[apps.ffuf]
+name = "ffuf"
+category = "cyber"
+desc = { fr = "Fuzzer web rapide", en = "Fast web fuzzer" }
+arch = ["ffuf"]
+debian = ["ffuf"]
+ubuntu = ["ffuf"]
+fedora = "none"
+
+[apps.zaproxy]
+name = "OWASP ZAP"
+category = "cyber"
+desc = { fr = "Proxy d'audit d'applications web", en = "Web application security proxy" }
+flatpak = "org.zaproxy.ZAP"
+command = "flatpak run org.zaproxy.ZAP"
+
+[apps.hydra]
+name = "Hydra"
+category = "cyber"
+desc = { fr = "Attaque de mots de passe en ligne", en = "Online password cracking" }
+arch = ["hydra"]
+debian = ["hydra"]
+ubuntu = ["hydra"]
+fedora = ["hydra"]
+
+[apps.john]
+name = "John the Ripper"
+category = "cyber"
+desc = { fr = "Cassage de hash hors ligne", en = "Offline hash cracking" }
+all = ["john"]
+
+[apps.hashcat]
+name = "hashcat"
+category = "cyber"
+desc = { fr = "Cassage de hash accéléré GPU", en = "GPU-accelerated hash cracking" }
+all = ["hashcat"]
+
+[apps.aircrack-ng]
+name = "Aircrack-ng"
+category = "cyber"
+desc = { fr = "Audit des réseaux Wi-Fi", en = "Wi-Fi network auditing" }
+all = ["aircrack-ng"]
+
+[apps.metasploit]
+name = "Metasploit"
+category = "cyber"
+desc = { fr = "Framework d'exploitation", en = "Exploitation framework" }
+arch = ["metasploit"]
+debian = "script"
+ubuntu = "script"
+fedora = "script"
+script = "metasploit"
+
+[apps.exegol]
+name = "Exegol"
+category = "cyber"
+desc = { fr = "Environnements offensifs complets en conteneurs (alternative propre à Kali)", en = "Full offensive environments in containers (a clean Kali alternative)" }
+pipx = "exegol"
+all = "pipx"
+
+[apps.impacket]
+name = "Impacket"
+category = "cyber"
+desc = { fr = "Outils et bibliothèque pour protocoles Windows", en = "Windows protocols tooling" }
+all = "pipx"
+pipx = "impacket"
+
+[apps.ghidra]
+name = "Ghidra"
+category = "cyber"
+desc = { fr = "Rétro-ingénierie (NSA)", en = "Reverse engineering suite (NSA)" }
+arch = ["ghidra"]
+debian = "flatpak"
+ubuntu = "flatpak"
+fedora = "flatpak"
+flatpak = "org.ghidra_sre.Ghidra"
+command = "ghidra"
+
+[apps.radare2]
+name = "radare2"
+category = "cyber"
+desc = { fr = "Framework de rétro-ingénierie", en = "Reverse engineering framework" }
+all = ["radare2"]
+
+[apps.binwalk]
+name = "binwalk"
+category = "cyber"
+desc = { fr = "Analyse de firmwares", en = "Firmware analysis" }
+all = ["binwalk"]
+
+[apps.sleuthkit]
+name = "The Sleuth Kit"
+category = "cyber"
+desc = { fr = "Investigation numérique (forensic)", en = "Digital forensics" }
+all = ["sleuthkit"]
+
+[apps.foremost]
+name = "foremost"
+category = "cyber"
+desc = { fr = "Récupération de fichiers", en = "File carving" }
+arch = "aur:foremost"
+debian = ["foremost"]
+ubuntu = ["foremost"]
+fedora = ["foremost"]
+
+[apps.volatility3]
+name = "Volatility 3"
+category = "cyber"
+desc = { fr = "Analyse de la mémoire vive", en = "Memory forensics" }
+all = "pipx"
+pipx = "volatility3"
+
+[apps.lynis]
+name = "Lynis"
+category = "cyber"
+desc = { fr = "Audit de sécurité du système", en = "System security audit" }
+all = ["lynis"]
+
+[apps.rkhunter]
+name = "rkhunter"
+category = "cyber"
+desc = { fr = "Détection de rootkits", en = "Rootkit detection" }
+all = ["rkhunter"]
+
+[apps.clamav]
+name = "ClamAV"
+category = "cyber"
+desc = { fr = "Antivirus libre", en = "Open-source antivirus" }
+arch = ["clamav"]
+debian = ["clamav", "clamav-daemon"]
+ubuntu = ["clamav", "clamav-daemon"]
+fedora = ["clamav", "clamav-update"]
+
+[apps.keepassxc]
+name = "KeePassXC"
+category = "cyber"
+desc = { fr = "Gestionnaire de mots de passe", en = "Password manager" }
+all = ["keepassxc"]
+command = "keepassxc"
+icon = "org.keepassxc.KeePassXC"
+
+[apps.proxychains]
+name = "proxychains"
+category = "cyber"
+desc = { fr = "Forcer une app à passer par un proxy (Tor…)", en = "Force apps through a proxy (Tor…)" }
+arch = ["proxychains-ng"]
+debian = ["proxychains4"]
+ubuntu = ["proxychains4"]
+fedora = ["proxychains-ng"]
+
+[apps.openvpn]
+name = "OpenVPN"
+category = "cyber"
+desc = { fr = "Client VPN OpenVPN", en = "OpenVPN client" }
+arch = ["openvpn", "networkmanager-openvpn"]
+debian = ["openvpn", "network-manager-openvpn"]
+ubuntu = ["openvpn", "network-manager-openvpn"]
+fedora = ["openvpn", "NetworkManager-openvpn"]
+
+# ───────────────────────── Multimédia / multimedia ─────────────────────────
+
+[apps.vlc]
+name = "VLC"
+category = "multimedia"
+desc = { fr = "Lecteur multimédia universel", en = "Universal media player" }
+all = ["vlc"]
+command = "vlc"
+icon = "vlc"
+
+[apps.mpv]
+name = "mpv"
+category = "multimedia"
+desc = { fr = "Lecteur vidéo minimaliste", en = "Minimalist video player" }
+all = ["mpv"]
+command = "mpv"
+icon = "mpv"
+
+[apps.spotify]
+name = "Spotify"
+category = "multimedia"
+desc = { fr = "Streaming musical", en = "Music streaming" }
+flatpak = "com.spotify.Client"
+command = "flatpak run com.spotify.Client"
+icon = "com.spotify.Client"
+
+[apps.obs]
+name = "OBS Studio"
+category = "multimedia"
+desc = { fr = "Enregistrement et streaming", en = "Recording and streaming" }
+all = ["obs-studio"]
+command = "obs"
+icon = "com.obsproject.Studio"
+
+[apps.kdenlive]
+name = "Kdenlive"
+category = "multimedia"
+desc = { fr = "Montage vidéo", en = "Video editor" }
+all = ["kdenlive"]
+command = "kdenlive"
+icon = "org.kde.kdenlive"
+
+[apps.audacity]
+name = "Audacity"
+category = "multimedia"
+desc = { fr = "Édition audio", en = "Audio editor" }
+all = ["audacity"]
+command = "audacity"
+icon = "audacity"
+
+[apps.handbrake]
+name = "HandBrake"
+category = "multimedia"
+desc = { fr = "Conversion vidéo", en = "Video transcoder" }
+arch = ["handbrake"]
+debian = ["handbrake"]
+ubuntu = ["handbrake"]
+fedora = "flatpak"
+flatpak = "fr.handbrake.ghb"
+command = "ghb"
+
+[apps.easyeffects]
+name = "EasyEffects"
+category = "multimedia"
+desc = { fr = "Égaliseur et effets audio", en = "Audio equalizer & effects" }
+all = ["easyeffects"]
+command = "easyeffects"
+
+[apps.gimp]
+name = "GIMP"
+category = "creative"
+desc = { fr = "Retouche photo", en = "Photo editing" }
+all = ["gimp"]
+command = "gimp"
+icon = "gimp"
+
+[apps.inkscape]
+name = "Inkscape"
+category = "creative"
+desc = { fr = "Dessin vectoriel", en = "Vector graphics" }
+all = ["inkscape"]
+command = "inkscape"
+icon = "org.inkscape.Inkscape"
+
+[apps.krita]
+name = "Krita"
+category = "creative"
+desc = { fr = "Peinture numérique", en = "Digital painting" }
+all = ["krita"]
+command = "krita"
+icon = "krita"
+
+[apps.blender]
+name = "Blender"
+category = "creative"
+desc = { fr = "3D, animation, rendu", en = "3D, animation, rendering" }
+all = ["blender"]
+command = "blender"
+icon = "blender"
+
+# ───────────────────────── Jeu / gaming ─────────────────────────
+
+[apps.steam]
+name = "Steam"
+category = "gaming"
+desc = { fr = "Plateforme de jeux (Proton inclus)", en = "Game platform (with Proton)" }
+arch = ["steam"]
+debian = "flatpak"
+ubuntu = "flatpak"
+fedora = "flatpak"
+flatpak = "com.valvesoftware.Steam"
+command = "steam"
+icon = "steam"
+multilib = true
+
+[apps.lutris]
+name = "Lutris"
+category = "gaming"
+desc = { fr = "Lanceur de jeux universel", en = "Universal game launcher" }
+all = ["lutris"]
+command = "lutris"
+icon = "lutris"
+
+[apps.heroic]
+name = "Heroic"
+category = "gaming"
+desc = { fr = "Epic Games et GOG", en = "Epic Games and GOG" }
+flatpak = "com.heroicgameslauncher.hgl"
+command = "flatpak run com.heroicgameslauncher.hgl"
+
+[apps.gamemode]
+name = "GameMode + MangoHud"
+category = "gaming"
+desc = { fr = "Optimisations et overlay de performances", en = "Performance tweaks and overlay" }
+all = ["gamemode", "mangohud"]
+
+[apps.wine]
+name = "Wine"
+category = "gaming"
+desc = { fr = "Lancer des applications Windows", en = "Run Windows applications" }
+arch = ["wine", "winetricks"]
+debian = ["wine", "winetricks"]
+ubuntu = ["wine", "winetricks"]
+fedora = ["wine", "winetricks"]
+multilib = true
+
+[apps.prismlauncher]
+name = "Prism Launcher"
+category = "gaming"
+desc = { fr = "Lanceur Minecraft", en = "Minecraft launcher" }
+flatpak = "org.prismlauncher.PrismLauncher"
+command = "flatpak run org.prismlauncher.PrismLauncher"
+
+# ───────────────────────── Bureautique & communication ─────────────────────────
+
+[apps.libreoffice]
+name = "LibreOffice"
+category = "office"
+desc = { fr = "Suite bureautique", en = "Office suite" }
+arch = ["libreoffice-fresh"]
+debian = ["libreoffice"]
+ubuntu = ["libreoffice"]
+fedora = ["libreoffice"]
+command = "libreoffice"
+icon = "libreoffice-startcenter"
+
+[apps.onlyoffice]
+name = "ONLYOFFICE"
+category = "office"
+desc = { fr = "Suite bureautique compatible MS Office", en = "MS Office compatible suite" }
+flatpak = "org.onlyoffice.desktopeditors"
+command = "flatpak run org.onlyoffice.desktopeditors"
+
+[apps.obsidian]
+name = "Obsidian"
+category = "office"
+desc = { fr = "Prise de notes en Markdown", en = "Markdown note-taking" }
+flatpak = "md.obsidian.Obsidian"
+command = "flatpak run md.obsidian.Obsidian"
+
+[apps.zathura]
+name = "Zathura"
+category = "office"
+desc = { fr = "Lecteur PDF minimaliste", en = "Minimal PDF reader" }
+arch = ["zathura", "zathura-pdf-mupdf"]
+debian = ["zathura"]
+ubuntu = ["zathura"]
+fedora = ["zathura", "zathura-pdf-mupdf"]
+
+[apps.discord]
+name = "Discord"
+category = "communication"
+desc = { fr = "Chat vocal et textuel", en = "Voice and text chat" }
+arch = ["discord"]
+debian = "flatpak"
+ubuntu = "flatpak"
+fedora = "flatpak"
+flatpak = "com.discordapp.Discord"
+command = "discord"
+icon = "discord"
+
+[apps.telegram]
+name = "Telegram"
+category = "communication"
+desc = { fr = "Messagerie", en = "Messaging" }
+arch = ["telegram-desktop"]
+debian = ["telegram-desktop"]
+ubuntu = ["telegram-desktop"]
+fedora = "flatpak"
+flatpak = "org.telegram.desktop"
+command = "telegram-desktop"
+icon = "org.telegram.desktop"
+
+[apps.signal]
+name = "Signal"
+category = "communication"
+desc = { fr = "Messagerie chiffrée", en = "Encrypted messaging" }
+flatpak = "org.signal.Signal"
+command = "flatpak run org.signal.Signal"
+
+# ───────────────────────── IA locale / local AI ─────────────────────────
+
+[apps.ollama]
+name = "Ollama"
+category = "ai"
+desc = { fr = "Faire tourner des modèles d'IA en local", en = "Run AI models locally" }
+arch = ["ollama"]
+debian = "script"
+ubuntu = "script"
+fedora = "script"
+script = "ollama"
+
+# ───────────────────────── Outils système / system tools ─────────────────────────
+
+[apps.gparted]
+name = "GParted"
+category = "system"
+desc = { fr = "Gestion des partitions", en = "Partition editor" }
+all = ["gparted"]
+command = "gparted"
+
+[apps.disks]
+name = "GNOME Disks"
+category = "system"
+desc = { fr = "Gestion des disques et images", en = "Disks and images manager" }
+all = ["gnome-disk-utility"]
+command = "gnome-disks"
+
+[apps.baobab]
+name = "Disk Usage Analyzer"
+category = "system"
+desc = { fr = "Analyse de l'espace disque", en = "Disk usage analyzer" }
+all = ["baobab"]
+command = "baobab"
+
+[apps.htop]
+name = "htop"
+category = "system"
+desc = { fr = "Moniteur de processus", en = "Process viewer" }
+all = ["htop"]
+terminal = true
