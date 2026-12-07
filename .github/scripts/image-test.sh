@@ -64,6 +64,11 @@ echo "encryption: $LUKS"
 # systemd-boot enrolls the keys the image carries, then reboots.
 SB=$("$LF" get "$RECIPE" disk.secure_boot)
 echo "secure boot: $SB"
+if [ "$SB" = true ]; then
+  # The kernel reports the Secure Boot state at info level, below the
+  # console's default level on some distributions (Arch).
+  "$LF" set "$RECIPE" system.kernel.cmdline+=loglevel=7
+fi
 if [ "$ARCH" = aarch64 ]; then
   # ARM firmware checks signatures without SMM.
   FW_MACHINE=(-machine virt -no-reboot)
