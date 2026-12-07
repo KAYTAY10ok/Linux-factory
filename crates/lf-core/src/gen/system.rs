@@ -510,7 +510,7 @@ fn fedora_hyprland_repo() -> String {
 fn backports(ctx: &Ctx) -> (String, String) {
     let sources = "Types: deb\nURIs: http://deb.debian.org/debian\nSuites: trixie-backports\nComponents: main contrib non-free non-free-firmware\nSigned-By: /usr/share/keyrings/debian-archive-keyring.gpg\n".to_string();
     let mut pkgs: Vec<String> = ctx.res.backports.iter().cloned().collect();
-    for extra in ["hypr*", "libhypr*", "aquamarine*", "libaquamarine*"] {
+    for extra in ["hypr*", "libhypr*", "aquamarine*", "libaquamarine*", "libxkbcommon*"] {
         pkgs.push(extra.into());
     }
     let pin = format!("Package: {}\nPin: release n=trixie-backports\nPin-Priority: 990\n", pkgs.join(" "));

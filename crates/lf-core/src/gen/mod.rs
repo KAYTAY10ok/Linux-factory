@@ -442,6 +442,13 @@ mod tests {
         assert!(conf.contains("opendoas") && !conf.contains("    sudo\n") && !conf.contains("networkmanager"));
         assert!(conf.contains("    iwd\n") && !conf.contains("bluez"));
         assert!(text("mkosi.repart/10-root.conf").contains("ExcludeFilesTarget=/home/"));
+        for part in ["10-root", "30-home"] {
+            let conf = text(&format!("mkosi.repart/{part}.conf"));
+            assert!(
+                conf.contains("Minimize=guess") && conf.contains("GrowFileSystem=yes"),
+                "{part}: grows to fit its content"
+            );
+        }
         assert!(text("mkosi.repart/05-swap.conf").contains("SizeMinBytes=2G"));
         assert!(text("mkosi.repart/30-home.conf").contains("Type=home"));
         assert!(!text("mkosi.repart/10-root.conf").contains("Subvolumes=/home"));

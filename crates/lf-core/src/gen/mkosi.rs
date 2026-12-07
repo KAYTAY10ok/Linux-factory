@@ -102,7 +102,12 @@ pub fn repart(ctx: &Ctx) -> Vec<(String, String)> {
     let (_, root_gb, swap_gb, home_gb) = layout(d);
     // LUKS2 with the passphrase given at build time (mkosi --passphrase).
     let encrypt = if super::live::encrypted_image(ctx.recipe) { "Encrypt=key-file\n" } else { "" };
-    let mut root = format!("[Partition]\nType=root\nFormat={fs}\nCopyFiles=/\nSizeMinBytes={root_gb}G\n{encrypt}");
+    // `Minimize=guess`: the partition is at least SizeMinBytes, and larger when
+    // the system does not fit (a full Arch install with every firmware, on a
+    // small disk size, needs more than the size asked for). The file system is
+    // then sized to its content: `GrowFileSystem=yes` has it fill its partition
+    // at first boot.
+    let mut root = format!("[Partition]\nType=root\nFormat={fs}\nCopyFiles=/\nSizeMinBytes={root_gb}G\nMinimize=guess\nGrowFileSystem=yes\n{encrypt}");
     if d.home_partition {
         root.push_str("ExcludeFilesTarget=/home/\n");
     }
@@ -129,7 +134,7 @@ pub fn repart(ctx: &Ctx) -> Vec<(String, String)> {
     if home_gb > 0 {
         out.push((
             "mkosi.repart/30-home.conf".into(),
-            format!("[Partition]\nType=home\nFormat={fs}\nCopyFiles=/home:/\nSizeMinBytes={home_gb}G\n{encrypt}"),
+            format!("[Partition]\nType=home\nFormat={fs}\nCopyFiles=/home:/\nSizeMinBytes={home_gb}G\nMinimize=guess\nGrowFileSystem=yes\n{encrypt}"),
         ));
     }
     out
