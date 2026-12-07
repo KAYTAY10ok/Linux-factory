@@ -55,9 +55,12 @@ jobs:
           df -h /
       - name: KVM, QEMU, UEFI firmware, ISO tools
         run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
+          # The ARM runners have no KVM: their VMs are emulated (slower).
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          fi
           if [ "$(uname -m)" = aarch64 ]; then vm="qemu-system-arm qemu-efi-aarch64"; else vm="qemu-system-x86 ovmf"; fi
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \

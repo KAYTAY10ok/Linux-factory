@@ -31,6 +31,11 @@ fi
 if [ -w /dev/kvm ]; then
   ACCEL=(-accel kvm -cpu host)
   SLOW=1
+elif [ "$ARCH" = aarch64 ]; then
+  # Pointer authentication with QEMU's own algorithm: the architected one is
+  # much slower to emulate.
+  ACCEL=(-accel tcg,thread=multi -cpu max,pauth-impdef=on)
+  SLOW=4
 else
   ACCEL=(-accel tcg,thread=multi -cpu max)
   SLOW=4
