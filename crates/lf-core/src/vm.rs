@@ -212,7 +212,10 @@ pub fn qemu_command(image: &Path, opts: &VmOptions) -> Result<Step, String> {
         let f = if d.extension().and_then(|e| e.to_str()) == Some("qcow2") { "qcow2" } else { "raw" };
         push(&["-drive", &format!("file={},if=virtio,format={f}", d.display())]);
     }
-    push(&["-nic", "user,model=virtio-net-pci", "-device", "qemu-xhci", "-device", "usb-tablet"]);
+    // No option ROM: the UEFI firmware has its own virtio-net driver, and the
+    // ROM (iPXE) is often not installed (an optional package on Debian/Ubuntu).
+    push(&["-netdev", "user,id=net0", "-device", "virtio-net-pci,netdev=net0,romfile="]);
+    push(&["-device", "qemu-xhci", "-device", "usb-tablet"]);
     if arm {
         // No VGA nor PS/2 on `virt`: a virtio GPU and a USB keyboard.
         push(&["-device", "usb-kbd"]);

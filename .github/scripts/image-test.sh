@@ -93,7 +93,7 @@ vm() { # serial log, then QEMU arguments (a -machine of their own, or the plain 
   if [ "$1" = -machine ]; then machine=(); fi
   "$QEMU" "${machine[@]}" "${ACCEL[@]}" -m 4096 -smp 4 \
     -display none -monitor none -serial "file:$log" \
-    -nic user,model=virtio-net-pci "$@" &
+    -netdev user,id=net0 -device virtio-net-pci,netdev=net0,romfile= "$@" &
   QPID=$!
 }
 secure_boot_on() { # serial log
