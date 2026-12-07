@@ -42,7 +42,7 @@
 </Section>
 
 <Section title="sysctl" count={Object.keys(k.sysctl).length} hint={tr('Paramètres du noyau au démarrage (/etc/sysctl.d/80-linux-factory.conf).', 'Kernel parameters at boot (/etc/sysctl.d/80-linux-factory.conf).')}>
-  <KeyValue bind:map={k.sysctl} keyPlaceholder="vm.swappiness" valuePlaceholder="10" />
+  <KeyValue bind:map={k.sysctl} keyPlaceholder={tr('clé (ex. kernel.sysrq)', 'key (e.g. kernel.sysrq)')} valuePlaceholder={tr('valeur', 'value')} />
   {#if missing.length}
     <div class="presets">
       {#each missing as [key, val, fr, en]}

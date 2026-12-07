@@ -13,7 +13,11 @@ theme = "catppuccin"
 
 The editor and `lf` only ever read and write this file. Values below show the
 defaults. `lf get <recipe> [key]` prints any value as JSON; `lf set <recipe>
-key=value` changes it (`list+=item` / `list-=item` for lists).
+key=value` changes it (`list+=a,b` appends, `list-=a` removes). Keys of
+free-form tables keep their dots: `lf set my.lf.toml
+system.kernel.sysctl.vm.swappiness=10 system.environment.EDITOR=nvim`. The
+editor's terminal accepts the same commands and prints every change made with
+the mouse as the equivalent `lf set` line.
 
 *Une recette décrit tout le système ; chaque champ a une valeur par défaut. Les
 noms de champs sont en anglais, les messages de validation en français et en
@@ -52,9 +56,88 @@ anglais.*
 
 ## `[disk]`
 
-`filesystem` (`btrfs`, `ext4`, `xfs`), `encryption` (LUKS), `bootloader`
-(`systemd-boot`, `grub`), `secure_boot`, `snapshots` (snapper, Btrfs only),
-`swap` (`zram`, `file`, `none`), `swap_size_gb`, `size_gb` (image size).
+The image is a GPT disk laid out by systemd-repart: ESP, root, then an optional
+swap partition and an optional `/home`. `lf stack` and the editor's partition
+bar show the result.
+
+| Key | Default | |
+| --- | --- | --- |
+| `size_gb` | `24` | Image size (grows to fill the real disk on first boot) |
+| `filesystem` | `"btrfs"` | `btrfs`, `ext4`, `xfs` |
+| `subvolumes` | `["/home", "/var/log", "/var/cache"]` | Btrfs subvolumes created next to `@` |
+| `mount_options` | `""` | Root mount options; empty = `compress=zstd:1,noatime` (Btrfs) or `noatime` |
+| `snapshots` | `true` | snapper (Btrfs only) |
+| `encryption` | `false` | LUKS2 on root, swap and `/home` |
+| `esp_size_mb` | `1024` | EFI system partition, 256–4096 |
+| `home_partition`, `home_size_gb` | `false`, `8` | Separate `/home` partition |
+| `swap`, `swap_size_gb` | `"zram"`, `4` | `zram`, `file` (created on first boot), `partition`, `none` |
+| `bootloader` | `"systemd-boot"` | `systemd-boot`, `grub` |
+| `secure_boot` | `false` | |
+
+## `[system]`
+
+The architecture of the image below the desktop. Every key is optional.
+*L'architecture du système sous le bureau : noyau, démarrage, réseau, audio,
+services… tout est modifiable ici, dans l'éditeur ou avec `lf set`.*
+
+```toml
+[system]
+privilege = "sudo"          # sudo, doas, run0 (systemd ≥ 256)
+ntp = true                  # systemd-timesyncd (chrony on Fedora)
+oomd = true                 # systemd-oomd
+
+[system.kernel]
+initramfs = "auto"          # auto, mkinitcpio, dracut, booster, initramfs-tools
+cmdline = ["nowatchdog"]    # added to the kernel command line
+modules = ["i2c-dev"]       # /etc/modules-load.d
+blacklist = ["pcspkr"]      # /etc/modprobe.d (blacklist + install /bin/false)
+
+[system.kernel.sysctl]      # /etc/sysctl.d/80-linux-factory.conf
+"vm.swappiness" = "10"
+
+[system.boot]
+timeout = 3                 # boot menu, seconds
+
+[system.network]
+manager = "networkmanager"  # networkmanager, networkd, none
+wifi = "wpa_supplicant"     # wpa_supplicant, iwd, none
+ipv6 = true
+hosts = ["192.168.1.10 nas nas.lan"]   # appended to /etc/hosts
+
+[system.audio]
+server = "pipewire"         # pipewire, pulseaudio, none
+low_latency = false         # PipeWire quantum 64
+bluetooth = true            # BlueZ + applet
+
+[system.graphics]
+drivers = ["amd", "intel", "vm"]       # amd, intel, nvidia, vm
+
+[system.services]           # on top of what the components enable
+enable = ["sshd.service"]
+disable = []
+mask = []
+
+[system.journal]
+persistent = true
+max_use_mb = 256
+
+[system.environment]        # environment.d, profile.d and Hyprland `env`
+EDITOR = "nvim"
+
+[system.package_manager]
+parallel_downloads = 5      # pacman / dnf, 1–20
+nonfree = true              # Debian contrib/non-free(-firmware), Ubuntu restricted/multiverse, Fedora RPM Fusion
+multilib = false            # Arch only
+aur_helper = "none"         # Arch only: none, paru, yay
+```
+
+Validation checks what each choice implies: an initramfs generator or `doas`
+missing on the distribution, `run0` on Debian 12 / Ubuntu 24.04, NVIDIA without
+non-free repositories, a critical unit masked, unsafe kernel parameters or module
+names, a root partition left under 8 GB…
+
+`lf stack <recipe>` prints the resulting architecture layer by layer (`-v` adds
+packages, units and files for each component; `--json` for scripts).
 
 ## `[desktop]`
 

@@ -20,7 +20,7 @@
   </button>
   {#if t}
     <button class="seg" onclick={() => { app.view = 'software'; app.sideOpen = true; }}>
-      <Icon name="package" size={12} /> {t.packages} {tr('paquets', 'packages')}{#if t.first_boot} · {t.first_boot} {tr('au 1er démarrage', 'at first boot')}{/if}
+      <Icon name="package" size={12} /> {`${t.packages} ${tr('paquets', 'packages')}${t.first_boot ? ` · ${t.first_boot} ${tr('au 1er démarrage', 'at first boot')}` : ''}`}
     </button>
     <span class="seg"><Icon name="gear" size={12} /> {t.units} units</span>
     <button class="seg" onclick={() => { app.view = 'files'; app.sideOpen = true; }}><Icon name="files" size={12} /> {t.files} {tr('fichiers', 'files')}</button>

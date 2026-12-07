@@ -97,7 +97,7 @@
   .ic:disabled { opacity: 0.35; cursor: default; }
   .fields { gap: 10px; border-right: 0; min-width: 0; }
   .fld { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); white-space: nowrap; }
-  .fld select { width: auto; max-width: 150px; height: 22px; font-size: 11.5px; padding-top: 0; padding-bottom: 0; background-color: var(--bg-2); border-color: var(--line); }
+  .fld select { width: auto; max-width: 180px; height: 22px; font-size: 11.5px; padding-top: 0; padding-bottom: 0; background-color: var(--bg-2); border-color: var(--line); }
   .fld.narrow select { max-width: 90px; }
   .grow { flex: 1; }
   .check { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border: 1px solid var(--line-2); background: transparent; color: var(--ok); font-size: 11.5px; cursor: pointer; white-space: nowrap; }

@@ -2,23 +2,26 @@
 
 **Construis ta propre distribution Linux, visuellement.** · *Build your own Linux, visually.* — [English below](#english)
 
-Linux Factory est un constructeur de systèmes Linux : tu pars d'une distribution existante (Arch, Debian, Ubuntu, Fedora), tu la personnalises « jusqu'à la moelle » — bureau, barre, widgets, animations, couleurs, outils, sécurité, disque — puis Linux Factory produit une **image disque amorçable** que tu testes tout de suite dans une machine virtuelle.
+Linux Factory est un constructeur de systèmes Linux : tu pars d'une distribution existante (Arch, Debian, Ubuntu, Fedora) et tu modèles **toute son architecture** — partitions, démarrage, initramfs, noyau, modules, services systemd, réseau, audio, pilotes, sécurité, utilisateurs — puis le bureau « jusqu'à la moelle » : barre, widgets, animations, couleurs, outils. Linux Factory produit ensuite une **image disque amorçable** que tu testes tout de suite dans une machine virtuelle.
 
 Deux façons de l'utiliser, qui produisent exactement le même résultat :
 
-- **l'éditeur visuel** (Windows, macOS, Linux) : un « Photoshop du système d'exploitation », avec un aperçu en direct du bureau, du glisser-déposer pour les widgets, la barre, le dock et les fenêtres de démarrage ;
+- **l'éditeur visuel** (Windows, macOS, Linux) : un atelier entre l'éditeur de code et la suite créative. Le système y apparaît en **schéma d'architecture** couche par couche (matériel → démarrage → noyau → services → session → applications), le bureau en **aperçu en direct** avec calques et glisser-déposer, la recette et chaque fichier généré en **code**, et un **terminal intégré** exécute les commandes `lf` ;
 - **la ligne de commande `lf`** : un assistant interactif pas à pas, ou un mode script pour tout automatiser.
 
-![Éditeur Linux Factory — thème « Verre façon macOS »](docs/screenshots/editor-glass.jpg)
+Chaque changement fait à la souris s'affiche dans le terminal sous forme de commande `lf set …` : tout ce qui se fait graphiquement se fait aussi en ligne de commande.
 
-| ![Thème Crimson](docs/screenshots/editor-crimson.jpg) | ![Thème Monochrome Hacker](docs/screenshots/editor-mono.jpg) |
+![Atelier Linux Factory — l'architecture du système, couche par couche](docs/screenshots/workbench-architecture.jpg)
+
+| ![Bureau en direct, calques et apparence](docs/screenshots/workbench-desktop.jpg) | ![Fichiers générés, terminal lf et noyau](docs/screenshots/workbench-code.jpg) |
 | --- | --- |
 
 ## Ce que tu peux personnaliser
 
 | Domaine | Options |
 | --- | --- |
-| **Base** | Arch (rolling), Debian 12/13/sid, Ubuntu 24.04/26.04, Fedora 43/44/45/rawhide · noyau (LTS, durci, zen…) · langue, clavier, fuseau · utilisateurs |
+| **Base** | Arch (rolling), Debian 12/13/sid, Ubuntu 24.04/26.04, Fedora 43/44/45/rawhide · langue, clavier, fuseau · utilisateurs |
+| **Architecture** | **démarrage** : systemd-boot ou GRUB, délai du menu, Secure Boot, initramfs (mkinitcpio, dracut, booster, initramfs-tools), ligne de commande du noyau, Plymouth · **noyau** : variante (LTS, durci, zen…), modules chargés ou bloqués, sysctl · **services** : chaque unit systemd activée, désactivée ou masquée, journal, NTP, systemd-oomd, variables d'environnement · **réseau** : NetworkManager ou systemd-networkd, wpa_supplicant ou iwd, IPv6, `/etc/hosts` · **audio** : PipeWire (basse latence) ou PulseAudio, Bluetooth · **matériel** : pilotes AMD, Intel, NVIDIA, VM, microcode, firmware non libre · **accès** : sudo, doas ou run0 · **paquets** : téléchargements parallèles, dépôts non libres, multilib, assistant AUR |
 | **Bureau** | Hyprland (mosaïque animée), écran de connexion, terminal (kitty, alacritty, foot, wezterm), shell (zsh, fish, bash) + Starship, lanceur, notifications, verrouillage, mise en veille, raccourcis |
 | **Apparence** | 9 thèmes inspirés des « rices » populaires · fond d'écran (9 originaux ou ton image) · **palette générée depuis le fond d'écran** (style pywal) · coins ronds ou carrés, bordures en dégradé, flou, ombres, opacité, espaces · animations (douces, vives, rebond, glissement…) · polices, icônes, curseur · fastfetch (logo, image, styles) · Plymouth |
 | **Barre** | Waybar (léger) ou Quickshell (riche) · 21 modules à glisser-déposer · styles pastilles, pleine, flottante, minimale |
@@ -27,7 +30,7 @@ Deux façons de l'utiliser, qui produisent exactement le même résultat :
 | **Scène de démarrage** | les fenêtres ouvertes à la connexion (fastfetch, btop, cava, cmatrix, horloge, nvim…), en mosaïque ou flottantes, par espace de travail |
 | **Logiciels** | ~100 applications et 25 packs : web, dev (Python, web, systèmes, Java, conteneurs), **cybersécurité** (reconnaissance, web, mots de passe, Wi-Fi, rétro-ingénierie, forensique, offensif, défense), multimédia, création, jeux, bureautique, IA locale… Chaque outil est installé depuis la **meilleure source** de la distribution : paquet natif, backports, Flatpak, pipx, AUR, COPR ou script officiel |
 | **Sécurité** | profils standard / renforcé / paranoïaque / sur mesure · pare-feu (nftables, ufw, firewalld) · **DNS chiffré** (Cloudflare, Quad9, AdGuard, Mullvad, NextDNS… en DoT ou DoH) · DNSSEC · AppArmor · fail2ban · MAC aléatoire · noyau durci · USBGuard · Firejail · WireGuard · Tor · SSH durci |
-| **Disque** | Btrfs + instantanés snapper, ext4, XFS · chiffrement LUKS · systemd-boot ou GRUB · zram |
+| **Disque** | table GPT : partition EFI, racine, swap et `/home` séparés · Btrfs (sous-volumes, instantanés snapper), ext4, XFS · options de montage · chiffrement LUKS2 · swap zram, fichier ou partition |
 | **Sortie** | image VM (qcow2, raw, vmdk, vdi) — ISO, clé USB et installateur arrivent ensuite |
 
 Les outils de cybersécurité viennent des dépôts de chaque distribution, de pipx ou de conteneurs (Exegol) : **pas de mélange avec les dépôts Kali**, qui casse les systèmes.
@@ -67,16 +70,28 @@ lf build mon-os.lf.toml --run    # construit l'image puis la démarre en VM
 lf init --theme crimson --distro arch --pack cyber-recon --pack dev-base \
         --security hardened --dns cloudflare --user alice -o red.lf.toml
 lf set red.lf.toml appearance.windows.rounding=0 bar.position=bottom packages.packs+=gaming
+lf set red.lf.toml system.network.manager=networkd system.kernel.cmdline+=nowatchdog \
+                   system.kernel.sysctl.vm.swappiness=10 disk.home_partition=true
+lf stack red.lf.toml             # l'architecture obtenue, couche par couche (-v : paquets, units, fichiers)
 lf validate red.lf.toml
 lf build red.lf.toml
 lf run red.lf.toml
 ```
 
-Autres commandes : `lf list themes|distros|packs|apps|wallpapers`, `lf packages <recette>` (paquets résolus), `lf render` (projet mkosi seul), `lf palette <fond>`, `lf images`, `lf serve`, `lf gui`. Aide complète : `lf --help`.
+`lf init` accepte aussi les choix d'architecture : `--kernel lts --initramfs dracut --bootloader grub --network networkd --wifi iwd --audio pipewire --gpu nvidia --privilege doas --swap partition --size 64 --home-partition 40 --kernel-param nowatchdog --module i2c-dev`. L'assistant (`lf wizard`, mode complet) pose les mêmes questions.
+
+Autres commandes : `lf get <recette> [clé]`, `lf list themes|distros|packs|apps|wallpapers|options`, `lf packages <recette>` (paquets résolus), `lf render` (projet mkosi seul), `lf palette <fond>`, `lf images`, `lf serve`, `lf gui`. Aide complète : `lf --help`.
 
 ### Avec l'éditeur visuel
 
-`lf gui` (ou l'application *Linux Factory*). Choisis un thème, puis affine chaque section ; l'aperçu se met à jour en direct, le panneau **Code** montre les fichiers générés et **Vérifications** signale ce qui ne marchera pas sur la distribution choisie. **Construire** lance la construction et **Démarrer la VM** l'ouvre dans QEMU.
+`lf gui` (ou l'application *Linux Factory*) ouvre l'atelier :
+
+- à gauche, l'**explorateur** du système (chaque section et chaque composant), les **calques** du bureau, la **bibliothèque** (thèmes, fonds d'écran, widgets, modules de barre), les **paquets** résolus et les **fichiers générés** ;
+- au centre, des onglets : **Architecture** (le schéma du système, clique un bloc pour voir ses clés, paquets, units et fichiers), **Bureau** (aperçu en direct, glisser-déposer), la **recette** TOML modifiable et n'importe quel fichier généré ;
+- à droite, l'**inspecteur** avec les propriétés de la section choisie ;
+- en bas, **Problèmes** (ce qui ne marchera pas sur la distribution choisie), **Sortie** (journal de construction) et **Terminal** (`set`, `get`, `stack`, `validate`, `packages`, `cat`, `build`… avec complétion et historique).
+
+`Ctrl+Shift+P` ouvre la palette de commandes, `F5` construit l'image, `F6` démarre la VM.
 
 ## Comment ça marche
 
@@ -96,7 +111,8 @@ Les mots de passe sont chiffrés (SHA-512 crypt) avant d'être écrits : jamais 
 
 - ✅ Moteur, catalogue, 9 thèmes, générateurs, validation bilingue
 - ✅ CLI : assistant, mode script, construction, VM, serveur local
-- ✅ Éditeur visuel : aperçu en direct, glisser-déposer, annuler/rétablir, code généré, construction
+- ✅ Architecture complète du système modifiable (démarrage, noyau, services, réseau, audio, pilotes, partitions) — graphiquement et en ligne de commande
+- ✅ Éditeur visuel : atelier avec schéma d'architecture, aperçu en direct, calques, terminal `lf`, recette TOML, palette de commandes, annuler/rétablir
 - 🔜 Sorties ISO live, clé USB et installateur guidé (partitions, réseau, utilisateur)
 - 🔜 Architecture ARM (aarch64)
 - 🔜 Galerie communautaire de thèmes et import de dotfiles existants
@@ -111,12 +127,12 @@ Les mots de passe sont chiffrés (SHA-512 crypt) avant d'être écrits : jamais 
 
 ## English
 
-Linux Factory builds customized Linux systems. Start from an existing distribution (Arch, Debian, Ubuntu, Fedora), customize it down to the bone — desktop, bar, widgets, animations, colors, tools, security, disk — and get a **bootable disk image** you can test right away in a virtual machine.
+Linux Factory builds customized Linux systems. Start from an existing distribution (Arch, Debian, Ubuntu, Fedora), shape its **whole architecture** — partitions, boot loader, initramfs, kernel, modules, sysctl, systemd units, network stack, audio, drivers, privilege escalation — then the desktop down to the bone, and get a **bootable disk image** you can test right away in a virtual machine.
 
 Two front ends, same result:
 
-- **the visual editor** (Windows, macOS, Linux): a "Photoshop for your OS" with a live desktop preview and drag and drop for widgets, bar modules, dock apps and startup windows;
-- **the `lf` command line**: an interactive step-by-step wizard, or a script mode for automation.
+- **the visual editor** (Windows, macOS, Linux): a workbench between a code editor and a creative suite — a layered **architecture diagram** of the system, a live desktop with layers and drag and drop, the recipe and every generated file as code, and a built-in terminal running `lf` commands; every mouse change is echoed there as an `lf set` line;
+- **the `lf` command line**: an interactive step-by-step wizard, or a script mode for automation (`lf set`, `lf get`, `lf stack`…).
 
 **Highlights:** Hyprland with Waybar or Quickshell, 9 themes inspired by popular rices, palette generated from the wallpaper (pywal style), round or square corners, gradient borders, blur and animations, desktop widgets, macOS-like dock, startup scene (fastfetch, btop, cava…), ~100 apps in 25 packs including cybersecurity (from distro repos, pipx or containers — never Kali repos), security profiles with firewall, encrypted DNS (Cloudflare, Quad9… over DoT/DoH), hardening, Btrfs snapshots, LUKS.
 

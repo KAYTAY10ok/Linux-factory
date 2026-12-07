@@ -64,7 +64,7 @@
 </Section>
 
 <Section title={tr('Variables d’environnement', 'Environment variables')} count={Object.keys(s.environment).length} hint={tr('Pour toutes les sessions (environment.d, profile.d et Hyprland).', 'For every session (environment.d, profile.d and Hyprland).')}>
-  <KeyValue bind:map={s.environment} keyPlaceholder="EDITOR" valuePlaceholder="nvim" />
+  <KeyValue bind:map={s.environment} keyPlaceholder={tr('NOM (ex. EDITOR)', 'NAME (e.g. EDITOR)')} valuePlaceholder={tr('valeur', 'value')} />
 </Section>
 
 <style>
