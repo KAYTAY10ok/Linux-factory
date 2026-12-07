@@ -16,6 +16,8 @@ builder/Dockerfile  container used to run mkosi (and assemble ISOs) on Windows/m
    declares a source per distribution: a package list, or `flatpak`, `pipx`,
    `script`, `aur:<pkg>`, `copr:<owner/project>:<pkg>`,
    `backports:<pkgs>`, `none`. Missing entries fall back to `all`, then Flatpak.
+   A distribution's `[distros.<id>.aarch64]` table renames and drops packages
+   for ARM; apps marked `x86_only` are skipped there.
 3. **Validation** (`validate.rs`) — bilingual errors, warnings and infos (for
    example Hyprland unavailable on Debian 12, Quickshell missing on Debian/Ubuntu,
    AppArmor vs SELinux on Fedora).
@@ -41,6 +43,11 @@ builder/Dockerfile  container used to run mkosi (and assemble ISOs) on Windows/m
    El Torito UEFI pointing at an appended FAT ESP (systemd-boot + loader
    entries), GPT for USB. With the installer, the raw disk is compressed into
    `install/system.raw.zst` and `lf-install` (bash) is added to the live system.
+   Boot file names and the root partition type follow `base.arch`
+   (`BOOTX64.EFI` or `BOOTAA64.EFI`; on ARM a gzip-compressed kernel is
+   unpacked so that systemd-boot can start it).
+   Imported dotfiles (`[[dotfiles]]`) are written to `/etc/skel` last, over the
+   generated files.
 6. **Build** (`build.rs`) — runs mkosi natively (Linux, with sudo or pkexec)
    or in the `linux-factory-builder` container (Docker/Podman, privileged, with
    a persistent package cache volume), then converts the raw disk with
@@ -49,9 +56,12 @@ builder/Dockerfile  container used to run mkosi (and assemble ISOs) on Windows/m
 7. **First boot** — `linux-factory-firstboot.service` installs what needs the
    network (Flatpak, pipx, AUR through a temporary build user, COPR, vendor
    scripts), enables the firewall and snapshots, then disables itself.
-8. **VM** (`vm.rs`) — QEMU with UEFI firmware (OVMF/edk2), KVM/HVF/WHPX
-   acceleration when available, virtio GPU with OpenGL for Hyprland. An ISO
-   boots as a CD-ROM with a blank 64 GB disk to try the installer.
+   Building for the other processor needs QEMU user emulation (binfmt_misc),
+   checked before the build (`build::check_arch`).
+8. **VM** (`vm.rs`) — QEMU with UEFI firmware (OVMF/edk2, or AAVMF on the ARM
+   `virt` machine), KVM/HVF/WHPX acceleration when the image matches the
+   host's processor, else emulation; virtio GPU with OpenGL for Hyprland. An
+   ISO boots as a CD-ROM with a blank 64 GB disk to try the installer.
 9. **USB** (`usb.rs`) — lists disks (`lsblk`, `diskutil`, PowerShell
    `Get-Disk`), refuses the system disk, internal disks, read-only media and
    sticks smaller than the image, and needs the device name typed again. The
@@ -59,6 +69,20 @@ builder/Dockerfile  container used to run mkosi (and assemble ISOs) on Windows/m
    writing: `dd` with sudo or pkexec (Linux), `diskutil` + `dd` with sudo or
    an administrator prompt (macOS), diskpart + a raw write through an elevated
    PowerShell (Windows, partition table written last).
+   The same module installs on another disk of this PC (`Purpose::Install`):
+   internal disks are allowed, the running system's disk and mounted disks are
+   not, the image must match the PC's processor (read from the root partition
+   type in its GPT), the backup GPT is moved to the end of the disk and a UEFI
+   entry is added with `efibootmgr` (Linux).
+10. **Themes and dotfiles** — `gallery.rs`: the user's theme library
+   (`~/LinuxFactory/themes`), export of a recipe's look, import from a file or
+   an https address, and the community index (`gallery/index.toml` in this
+   repository, `LF_GALLERY_INDEX` to use another). A shared theme is checked
+   before it is saved: startup commands must start with a catalog app, no image
+   path, the wallpaper is built in or sits next to the theme, and the look must
+   pass validation. `dotfiles.rs`: scans the home folder for the configuration
+   of known apps (private files are never read), with size limits, and turns it
+   into `[[dotfiles]]` entries.
 
 ## The system as layers
 
@@ -140,3 +164,6 @@ when a recipe is saved, exported or autosaved, and only hashes reach the image
   distribution.
 - **A wallpaper**: add an SVG to `catalog/wallpapers/` and to
   `embedded_wallpapers!`.
+- **A community theme**: add its file to `gallery/themes/` and an entry to
+  `gallery/index.toml` (see [gallery/README.md](../gallery/README.md)). A test
+  checks that every gallery theme passes the import checks.

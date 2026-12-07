@@ -28,10 +28,7 @@ pub fn mkosi_conf(ctx: &Ctx) -> String {
             repos.push(m.clone());
         }
     }
-    let arch = match r.base.arch {
-        CpuArch::X86_64 => "x86-64",
-        CpuArch::Aarch64 => "arm64",
-    };
+    let arch = r.base.arch.mkosi();
     let _ = writeln!(s, "[Distribution]\nDistribution={}\nRelease={}\nArchitecture={arch}", info.mkosi, ctx.release);
     if !repos.is_empty() {
         let _ = writeln!(s, "Repositories={}", repos.join(","));

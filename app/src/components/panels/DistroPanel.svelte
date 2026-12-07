@@ -10,6 +10,8 @@
   function setDistro(d: string) {
     r.base.distro = d;
     r.base.release = '';
+    // Arch Linux has no ARM build: back to x86_64.
+    if (r.base.arch === 'aarch64' && !app.catalog?.distros[d]?.aarch64) r.base.arch = 'x86_64';
     if (!Object.keys(app.catalog?.distros[d]?.kernels ?? {}).includes(r.base.kernel)) r.base.kernel = 'default';
   }
 </script>
@@ -19,7 +21,7 @@
     {#each Object.entries(app.catalog?.distros ?? {}) as [id, d]}
       <button class="distro" class:on={r.base.distro === id} onclick={() => setDistro(id)} title={i18n(d.desc)}>
         <span class="logo" style="background:{LOGO[id] ?? '#888'}">{d.name.slice(0, 1)}</span>
-        <span class="t"><b>{d.name}</b><small class="mono">{d.package_manager}</small></span>
+        <span class="t"><b>{d.name}</b><small class="mono">{d.package_manager}{r.base.arch === 'aarch64' && !d.aarch64 ? ' · x86_64' : ''}</small></span>
       </button>
     {/each}
   </div>
@@ -30,7 +32,10 @@
     </select>
   </Row>
   <Row label={tr('Architecture', 'Architecture')} path="base.arch">
-    <select bind:value={r.base.arch}><option value="x86_64">x86_64</option><option value="aarch64" disabled>aarch64 — {tr('bientôt', 'soon')}</option></select>
+    <select bind:value={r.base.arch}>
+      <option value="x86_64">x86_64 (Intel, AMD)</option>
+      <option value="aarch64" disabled={!distro?.aarch64}>aarch64 (ARM64){distro?.aarch64 ? '' : ` — ${tr('x86_64 seulement', 'x86_64 only')}`}</option>
+    </select>
   </Row>
 </Section>
 

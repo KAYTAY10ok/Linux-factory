@@ -21,18 +21,18 @@ Chaque changement fait à la souris s'affiche dans le terminal sous forme de com
 
 | Domaine | Options |
 | --- | --- |
-| **Base** | Arch (rolling), Debian 12/13/sid, Ubuntu 24.04/26.04, Fedora 43/44/45/rawhide · langue, clavier, fuseau · utilisateurs |
+| **Base** | Arch (rolling), Debian 12/13/sid, Ubuntu 24.04/26.04, Fedora 43/44/45/rawhide · processeur x86_64 ou **ARM (aarch64)** (Debian, Ubuntu, Fedora) · langue, clavier, fuseau · utilisateurs · **tes dotfiles** importés depuis ton dossier personnel |
 | **Architecture** | **démarrage** : systemd-boot ou GRUB, délai du menu, Secure Boot, initramfs (mkinitcpio, dracut, booster, initramfs-tools), ligne de commande du noyau, Plymouth · **noyau** : variante (LTS, durci, zen…), modules chargés ou bloqués, sysctl · **services** : chaque unit systemd activée, désactivée ou masquée, journal, NTP, systemd-oomd, variables d'environnement · **réseau** : NetworkManager ou systemd-networkd, wpa_supplicant ou iwd, IPv6, `/etc/hosts` · **audio** : PipeWire (basse latence) ou PulseAudio, Bluetooth · **matériel** : pilotes AMD, Intel, NVIDIA, VM, microcode, firmware non libre · **accès** : sudo, doas ou run0 · **paquets** : téléchargements parallèles, dépôts non libres, multilib, assistant AUR |
 | **Bureau** | Hyprland (mosaïque animée), écran de connexion, terminal (kitty, alacritty, foot, wezterm), shell (zsh, fish, bash) + Starship, lanceur, notifications, verrouillage, mise en veille, raccourcis |
-| **Apparence** | 9 thèmes inspirés des « rices » populaires · fond d'écran (9 originaux ou ton image) · **palette générée depuis le fond d'écran** (style pywal) · coins ronds ou carrés, bordures en dégradé, flou, ombres, opacité, espaces · animations (douces, vives, rebond, glissement…) · polices, icônes, curseur · fastfetch (logo, image, styles) · Plymouth |
+| **Apparence** | 9 thèmes inspirés des « rices » populaires · **galerie communautaire** et tes propres thèmes (enregistrer ton look, le partager, l'importer) · fond d'écran (9 originaux ou ton image) · **palette générée depuis le fond d'écran** (style pywal) · coins ronds ou carrés, bordures en dégradé, flou, ombres, opacité, espaces · animations (douces, vives, rebond, glissement…) · polices, icônes, curseur · fastfetch (logo, image, styles) · Plymouth |
 | **Barre** | Waybar (léger) ou Quickshell (riche) · 21 modules à glisser-déposer · styles pastilles, pleine, flottante, minimale |
 | **Widgets** | horloge, météo, musique (MPRIS), moniteur système, calendrier, visualiseur audio (cava), notes, citation, image — placés à la souris (Quickshell) |
 | **Dock** | façon macOS, icônes réordonnables |
 | **Scène de démarrage** | les fenêtres ouvertes à la connexion (fastfetch, btop, cava, cmatrix, horloge, nvim…), en mosaïque ou flottantes, par espace de travail |
 | **Logiciels** | ~100 applications et 25 packs : web, dev (Python, web, systèmes, Java, conteneurs), **cybersécurité** (reconnaissance, web, mots de passe, Wi-Fi, rétro-ingénierie, forensique, offensif, défense), multimédia, création, jeux, bureautique, IA locale… Chaque outil est installé depuis la **meilleure source** de la distribution : paquet natif, backports, Flatpak, pipx, AUR, COPR ou script officiel |
 | **Sécurité** | profils standard / renforcé / paranoïaque / sur mesure · pare-feu (nftables, ufw, firewalld) · **DNS chiffré** (Cloudflare, Quad9, AdGuard, Mullvad, NextDNS… en DoT ou DoH) · DNSSEC · AppArmor · fail2ban · MAC aléatoire · noyau durci · USBGuard · Firejail · WireGuard · Tor · SSH durci |
-| **Disque** | table GPT : partition EFI, racine, swap et `/home` séparés · Btrfs (sous-volumes, instantanés snapper), ext4, XFS · options de montage · chiffrement LUKS2 · swap zram, fichier ou partition |
-| **Sortie** | **image VM** (qcow2, raw, vmdk, vdi) · **ISO live hybride UEFI** (DVD, clé USB, Ventoy, VM) avec entrée « en mémoire », mode graphique de secours et **installeur** `lf-install` (choix du disque, nom de machine, mot de passe, fuseau, Wi-Fi) · **clé USB** persistante (le système complet, qui s'agrandit au premier démarrage) ou live, écrite par Linux Factory avec garde-fous |
+| **Disque** | table GPT : partition EFI, racine, swap et `/home` séparés · Btrfs (sous-volumes, instantanés snapper), ext4, XFS · options de montage · **chiffrement LUKS2** · **Secure Boot** signé avec tes propres clés · swap zram, fichier ou partition |
+| **Sortie** | **image VM** (qcow2, raw, vmdk, vdi) · **ISO live hybride UEFI** (DVD, clé USB, Ventoy, VM) avec entrée « en mémoire », mode graphique de secours et **installeur** `lf-install` (choix du disque, nom de machine, mot de passe, fuseau, Wi-Fi) · **clé USB** persistante (le système complet, qui s'agrandit au premier démarrage) ou live, écrite par Linux Factory avec garde-fous · **installation sur un autre disque de ce PC**, avec son entrée de démarrage UEFI |
 
 ### Jusqu'au noyau, avec les risques affichés
 
@@ -50,7 +50,8 @@ Les outils de cybersécurité viennent des dépôts de chaque distribution, de p
 
 ### Prérequis
 
-- Pour **construire** une image : [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows, macOS, Linux) **ou** [mkosi](https://github.com/systemd/mkosi) ≥ 25 (Linux).
+- Pour **construire** une image : [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows, macOS, Linux) **ou** [mkosi](https://github.com/systemd/mkosi) ≥ 26 (Linux).
+- Pour construire une image **ARM** depuis un PC x86_64 (ou l'inverse) : l'émulation QEMU `qemu-user-static`. Une machine ARM construit ses images sans émulation.
 - Pour **tester** en VM : [QEMU](https://www.qemu.org/) avec le firmware UEFI (Linux : `qemu` + `ovmf`/`edk2` ; macOS : `brew install qemu` ; Windows : installeur de qemu.org).
 - Pour une **ISO** construite nativement sous Linux : `xorriso`, `mtools`, `dosfstools` et `zstd`. Le conteneur Docker de Linux Factory les contient déjà.
 - `lf doctor` vérifie tout ça pour toi.
@@ -94,9 +95,24 @@ lf build red.lf.toml --target iso --run
 # Clé USB : liste les clés (le disque système et les disques internes sont refusés), puis écrit
 lf usb list
 lf usb write red.lf.toml /dev/sdb          # demande de retaper « sdb » avant d'effacer la clé
+# Installer sur un autre disque de ce PC (jamais celui du système en marche)
+lf install red.lf.toml                      # liste les disques utilisables
+lf install red.lf.toml /dev/nvme1n1 --boot-entry next
+
+# Thèmes : galerie de la communauté, ton look enregistré et partagé
+lf gallery                                  # thèmes de la communauté
+lf gallery install aurora-violet
+lf gallery export red.lf.toml --name "Mon look" -o .   # mon-look.toml, à partager
+lf gallery import https://exemple.org/theme.toml
+# Dotfiles : la configuration de tes applications, copiée dans chaque nouveau compte
+lf dotfiles scan
+lf dotfiles import red.lf.toml kitty nvim waybar
+
+# ARM (aarch64)
+lf init --distro fedora --arch aarch64 -o arm.lf.toml
 ```
 
-`lf init --target iso|usb --usb-mode persistent|live --no-installer` choisit la sortie. `lf init` accepte aussi les choix d'architecture : `--kernel lts --initramfs dracut --bootloader grub --network networkd --wifi iwd --audio pipewire --gpu nvidia --privilege doas --swap partition --size 64 --home-partition 40 --kernel-param nowatchdog --module i2c-dev`. L'assistant (`lf wizard`, mode complet) pose les mêmes questions.
+`lf init --target iso|usb|install --usb-mode persistent|live --no-installer` choisit la sortie, `--arch aarch64` le processeur. `lf init` accepte aussi les choix d'architecture : `--kernel lts --initramfs dracut --bootloader grub --network networkd --wifi iwd --audio pipewire --gpu nvidia --privilege doas --swap partition --size 64 --home-partition 40 --kernel-param nowatchdog --module i2c-dev`. L'assistant (`lf wizard`, mode complet) pose les mêmes questions.
 
 Autres commandes : `lf get <recette> [clé]`, `lf list themes|distros|packs|apps|wallpapers|options`, `lf packages <recette>` (paquets résolus), `lf render` (projet mkosi seul), `lf palette <fond>`, `lf images`, `lf serve`, `lf gui`. Aide complète : `lf --help`.
 
@@ -109,7 +125,9 @@ Autres commandes : `lf get <recette> [clé]`, `lf list themes|distros|packs|apps
 - à droite, l'**inspecteur** avec les propriétés de la section choisie ;
 - en bas, **Problèmes** (ce qui ne marchera pas sur la distribution choisie), **Sortie** (journal de construction) et **Terminal** (`set`, `get`, `stack`, `validate`, `packages`, `cat`, `build`… avec complétion et historique).
 
-`Ctrl+Shift+P` ouvre la palette de commandes, `F5` construit l'image, `F6` démarre la VM. Le panneau **Sortie : VM, ISO, USB** choisit la cible, règle l'ISO et l'installeur, et ouvre la fenêtre **Écrire sur une clé USB**. Celle-ci ne propose que les clés amovibles, explique chaque refus, demande de retaper le nom de la clé et affiche la progression.
+`Ctrl+Shift+P` ouvre la palette de commandes, `F5` construit l'image, `F6` démarre la VM. Le panneau **Sortie : VM, ISO, USB** choisit la cible, règle l'ISO et l'installeur, et ouvre la fenêtre **Écrire sur une clé USB**. Celle-ci ne propose que les clés amovibles, explique chaque refus, demande de retaper le nom de la clé et affiche la progression. **Installer sur ce PC…** fait de même avec les disques internes : le disque du système en marche est toujours refusé, et une image faite pour un autre processeur aussi.
+
+La **bibliothèque** ouvre la **galerie de thèmes** (appliquer ou ajouter un thème de la communauté, enregistrer ton look, importer un fichier ou une adresse) et l'**import de dotfiles**. Un thème partagé est vérifié à l'import : il ne peut lancer que des applications du catalogue et ne lit aucun fichier de ton ordinateur.
 
 ## Comment ça marche
 
@@ -133,11 +151,12 @@ Les mots de passe sont chiffrés (SHA-512 crypt) avant d'être écrits : jamais 
 - ✅ Architecture complète du système modifiable (démarrage, noyau, services, réseau, audio, pilotes, partitions) — graphiquement et en ligne de commande
 - ✅ Éditeur visuel : atelier avec schéma d'architecture, aperçu en direct, calques, terminal `lf`, recette TOML, palette de commandes, annuler/rétablir
 - ✅ Schéma jusqu'au noyau, niveaux de risque, couches basses verrouillées, confirmation des valeurs risquées
-- 🧪 ISO live + installeur, clé USB (écriture sous Linux, macOS, Windows). Plusieurs parties ont été testées en VM UEFI : l'assemblage de l'ISO, son démarrage par systemd-boot et l'agrandissement de partition. Une construction complète avec mkosi doit encore être essayée, puis un démarrage live et une installation réelle.
-- 🔜 Chiffrement LUKS appliqué à l'image, Secure Boot signé
-- 🔜 Installer directement sur ce PC depuis l'éditeur
-- 🔜 Architecture ARM (aarch64)
-- 🔜 Galerie communautaire de thèmes et import de dotfiles existants
+- ✅ ISO live + installeur, clé USB (écriture sous Linux, macOS, Windows). La CI GitHub Actions construit de vraies images avec mkosi pour chaque distribution, démarre l'ISO dans une VM UEFI, installe le système sur un disque vierge avec `lf-install`, puis démarre le système installé (onglet *Actions*, workflow *Image*).
+- ✅ Chiffrement LUKS2 : image VM ou clé chiffrée à la construction, disque chiffré par l'installeur ; déverrouillé au démarrage par systemd-cryptsetup
+- ✅ Secure Boot signé avec tes propres clés (créées une fois, enrôlées par systemd-boot)
+- ✅ Installer directement sur un autre disque de ce PC, depuis l'éditeur ou `lf install`, avec entrée de démarrage UEFI (prochain démarrage seulement, ou en premier)
+- ✅ Architecture ARM (aarch64) pour Debian, Ubuntu et Fedora, VM ARM comprise (Arch Linux n'existe qu'en x86_64)
+- ✅ Galerie communautaire de thèmes ([gallery/](gallery/)), thèmes personnels, import de dotfiles existants
 
 ## Licence
 
@@ -170,10 +189,12 @@ lf usb list && lf usb write my-os.lf.toml /dev/sdb   # bootable stick (asks to t
 lf gui                          # visual editor
 ```
 
-Building needs Docker Desktop (any OS) or mkosi ≥ 25 (Linux); testing needs QEMU with UEFI firmware. See [docs/recipe.md](docs/recipe.md) for the recipe format and [docs/architecture.md](docs/architecture.md) for internals.
+Building needs Docker Desktop (any OS) or mkosi ≥ 26 (Linux), plus `qemu-user-static` to build an ARM image on an x86_64 PC; testing needs QEMU with UEFI firmware. See [docs/recipe.md](docs/recipe.md) for the recipe format and [docs/architecture.md](docs/architecture.md) for internals.
 
-**Outputs:** VM images (qcow2, raw, vmdk, vdi); a hybrid UEFI live ISO (DVD, USB, Ventoy) with an in-RAM entry, safe graphics and the `lf-install` installer; a persistent USB stick (the whole system, grown on first boot) or a live one. The stick writer only offers removable drives, refuses the system disk, and asks you to type the device name again. ISO assembly, its systemd-boot boot and partition growth were tested in UEFI VMs; a full mkosi build, a live boot and a real install still need a first run on real machines.
+**Outputs:** VM images (qcow2, raw, vmdk, vdi); a hybrid UEFI live ISO (DVD, USB, Ventoy) with an in-RAM entry, safe graphics and the `lf-install` installer; a persistent USB stick (the whole system, grown on first boot) or a live one; or an install on another disk of this PC (`lf install`, or *Install on this PC…* in the editor) with its UEFI boot entry. The writers refuse the running system's disk, and the stick writer only offers removable drives; both ask you to type the device name again. x86_64 and ARM (aarch64: Debian, Ubuntu, Fedora).
 
-**Roadmap:** LUKS applied to the image, signed Secure Boot, install on this PC from the editor, ARM, community theme gallery and dotfiles import.
+**Also:** LUKS2 encryption (image, or the disk the installer writes), Secure Boot signed with your own keys, a community theme gallery ([gallery/](gallery/), `lf gallery`) with your own saved themes, and dotfiles import (`lf dotfiles`).
+
+**Tested in CI:** GitHub Actions builds real images with mkosi for each distribution, boots the ISO in a UEFI VM, installs it on a blank disk with `lf-install` and boots the installed system (workflow *Image*).
 
 License: [GPL-3.0-or-later](LICENSE). Bundled wallpapers are original works released under CC0.

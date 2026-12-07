@@ -970,9 +970,9 @@ pub fn knobs(node: &str, r: &Recipe, catalog: &Catalog) -> Vec<Knob> {
                 vec![
                     c("x86_64", "x86_64 (PC Intel, AMD)", "x86_64 (Intel, AMD PCs)"),
                     c("aarch64", "aarch64 (ARM)", "aarch64 (ARM)").risk(
-                        Critical,
-                        "Pas encore pris en charge : la construction n’est pas testée, et l’image ne démarre pas sur un PC Intel ou AMD.",
-                        "Not supported yet: the build is untested, and the image does not boot on an Intel or AMD PC.",
+                        High,
+                        "L’image ne démarre que sur une machine ARM avec UEFI (serveur, PC portable ARM, VM), pas sur un PC Intel ou AMD. Arch Linux n’a pas de version ARM.",
+                        "The image only starts on an ARM machine with UEFI (server, ARM laptop, VM), not on an Intel or AMD PC. Arch Linux has no ARM build.",
                     ),
                 ],
             ),
@@ -1191,7 +1191,7 @@ mod tests {
 
     #[test]
     fn set_warnings() {
-        assert_eq!(key_warning("base.arch", "aarch64").unwrap().0, Level::Critical);
+        assert_eq!(key_warning("base.arch", "aarch64").unwrap().0, Level::High);
         assert!(key_warning("base.arch", "x86_64").is_none());
         assert_eq!(key_warning("system.kernel.cmdline", "quiet,mitigations=off").unwrap().0, Level::High);
         assert!(key_warning("system.kernel.cmdline", "quiet").is_none());

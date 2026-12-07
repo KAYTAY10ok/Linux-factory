@@ -12,6 +12,7 @@
 #   "copr:owner/proj:pkg"      COPR (Fedora, installé au premier démarrage)
 #   "backports:pkg pkg2"       debian backports (épinglé / pinned)
 #   "none"                     indisponible / unavailable
+# x86_only = true : pas de version ARM (aarch64) / no ARM (aarch64) build.
 # Si une distribution n'est pas listée : `all`, sinon `flatpak`, sinon indisponible.
 
 # ───────────────────────── Bureau / desktop components (hidden) ─────────────────────────
@@ -1019,6 +1020,7 @@ name = "Spotify"
 category = "multimedia"
 desc = { fr = "Streaming musical", en = "Music streaming" }
 flatpak = "com.spotify.Client"
+x86_only = true
 command = "flatpak run com.spotify.Client"
 icon = "com.spotify.Client"
 
@@ -1107,6 +1109,7 @@ debian = "flatpak"
 ubuntu = "flatpak"
 fedora = "flatpak"
 flatpak = "com.valvesoftware.Steam"
+x86_only = true
 command = "steam"
 icon = "steam"
 multilib = true
@@ -1194,6 +1197,7 @@ debian = "flatpak"
 ubuntu = "flatpak"
 fedora = "flatpak"
 flatpak = "com.discordapp.Discord"
+x86_only = true
 command = "discord"
 icon = "discord"
 

@@ -575,7 +575,7 @@ fn usb_write_start(args: &Value) -> ApiResult {
     let boot = (purpose == crate::usb::Purpose::Install).then(|| crate::usb::Boot {
         label: crate::usb::boot_label(str_arg(args, "label").unwrap_or("")),
         entry: str_arg(args, "boot_entry").and_then(|e| e.parse().ok()).unwrap_or_default(),
-        loader: crate::usb::efi_loader().into(),
+        loader: crate::usb::image_loader(&image),
     });
     let steps = crate::usb::write_plan(&dev, &image, boot.as_ref())?;
     let id = start_job(dev.path.clone(), move |log| {
@@ -641,6 +641,7 @@ fn vm_start(args: &Value) -> ApiResult {
     }
     opts.snapshot = args.get("snapshot").and_then(Value::as_bool).unwrap_or(false);
     opts.secure_boot = vm::built_for_secure_boot(&path);
+    opts.arch = vm::image_arch(&path);
     if vm::is_iso(&path) {
         opts.disks.extend(vm::install_test_disk(&path));
     }

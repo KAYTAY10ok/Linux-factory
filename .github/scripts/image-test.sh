@@ -4,7 +4,8 @@
 #   2. boot the ISO in a UEFI VM (systemd-boot, live root) up to the login prompt,
 #   3. install it on a blank disk with `lf-install` (unattended),
 #   4. boot the installed disk up to the login prompt.
-# Needs root (mkosi), KVM, qemu-system-x86_64 and OVMF.
+# Needs root (mkosi), KVM, qemu-system-x86_64 and OVMF; for an ARM image
+# (base.arch=aarch64, on an ARM runner) qemu-system-aarch64 and AAVMF.
 # Usage: sudo image-test.sh <lf binary> <distro> <work dir> [lf set assignments...]
 set -euo pipefail
 
@@ -12,8 +13,28 @@ LF=$(realpath "$1")
 DISTRO=$2
 WORK=$(realpath -m "$3")
 shift 3
-OVMF_CODE=${OVMF_CODE:-/usr/share/OVMF/OVMF_CODE_4M.fd}
-OVMF_VARS=${OVMF_VARS:-/usr/share/OVMF/OVMF_VARS_4M.fd}
+ARCH=x86_64
+for a in "$@"; do [ "$a" = base.arch=aarch64 ] && ARCH=aarch64; done
+if [ "$ARCH" = aarch64 ]; then
+  QEMU=qemu-system-aarch64
+  CONSOLE=ttyAMA0
+  OVMF_CODE=${OVMF_CODE:-/usr/share/AAVMF/AAVMF_CODE.fd}
+  OVMF_VARS=${OVMF_VARS:-/usr/share/AAVMF/AAVMF_VARS.fd}
+else
+  QEMU=qemu-system-x86_64
+  CONSOLE=ttyS0
+  OVMF_CODE=${OVMF_CODE:-/usr/share/OVMF/OVMF_CODE_4M.fd}
+  OVMF_VARS=${OVMF_VARS:-/usr/share/OVMF/OVMF_VARS_4M.fd}
+fi
+# Hardware virtualization when the runner offers it, else emulation (slower:
+# longer waits).
+if [ -w /dev/kvm ]; then
+  ACCEL=(-accel kvm -cpu host)
+  SLOW=1
+else
+  ACCEL=(-accel tcg,thread=multi -cpu max)
+  SLOW=4
+fi
 LOGS=$WORK/logs
 mkdir -p "$WORK" "$LOGS"
 cd "$WORK"
@@ -24,7 +45,7 @@ step "recipe ($DISTRO)"
 RECIPE=$WORK/ci-$DISTRO.lf.toml
 "$LF" init --force --lang en -o "$RECIPE" --name "ci-$DISTRO" --distro "$DISTRO" \
   --user ci --password ci-password --no-suggested --target iso --size 12 \
-  --kernel-param console=ttyS0,115200
+  --kernel-param "console=$CONSOLE,115200"
 # Boot messages on the serial console, to see what failed.
 "$LF" set "$RECIPE" appearance.boot.quiet=false appearance.boot.plymouth=false
 if [ $# -gt 0 ]; then "$LF" set "$RECIPE" "$@"; fi
@@ -38,11 +59,14 @@ echo "encryption: $LUKS"
 # systemd-boot enrolls the keys the image carries, then reboots.
 SB=$("$LF" get "$RECIPE" disk.secure_boot)
 echo "secure boot: $SB"
-if [ "$SB" = true ]; then
+if [ "$ARCH" = aarch64 ]; then
+  # ARM firmware checks signatures without SMM.
+  FW_MACHINE=(-machine virt -no-reboot)
+elif [ "$SB" = true ]; then
   OVMF_CODE=${OVMF_SECBOOT_CODE:-/usr/share/OVMF/OVMF_CODE_4M.secboot.fd}
-  FW_MACHINE=(-machine q35,smm=on,accel=kvm -global driver=cfi.pflash01,property=secure,value=on)
+  FW_MACHINE=(-machine q35,smm=on -global driver=cfi.pflash01,property=secure,value=on)
 else
-  FW_MACHINE=(-machine q35,accel=kvm -no-reboot)
+  FW_MACHINE=(-machine q35 -no-reboot)
 fi
 
 step "build (mkosi + ISO)"
@@ -59,9 +83,10 @@ vm() { # serial log, then QEMU arguments (a -machine of their own, or the plain 
   local log=$1
   shift
   : >"$log"
-  local machine=(-machine q35,accel=kvm -no-reboot)
+  local machine=(-machine q35 -no-reboot)
+  [ "$ARCH" = aarch64 ] && machine=(-machine virt -no-reboot)
   if [ "$1" = -machine ]; then machine=(); fi
-  qemu-system-x86_64 "${machine[@]}" -cpu host -m 4096 -smp 2 \
+  "$QEMU" "${machine[@]}" "${ACCEL[@]}" -m 4096 -smp 4 \
     -display none -monitor none -serial "file:$log" \
     -nic user,model=virtio-net-pci "$@" &
   QPID=$!
@@ -75,6 +100,14 @@ secure_boot_on() { # serial log
   fi
   echo "secure boot: enforced"
 }
+dvd() { # the ISO as a DVD (the ARM `virt` machine has no IDE: SCSI)
+  if [ "$ARCH" = aarch64 ]; then
+    printf '%s\n' -device virtio-scsi-pci,id=scsi -drive "if=none,id=dvd,file=$ISO,media=cdrom,readonly=on,format=raw" -device scsi-cd,drive=dvd,bus=scsi.0
+  else
+    printf '%s\n' -drive "file=$ISO,media=cdrom,readonly=on"
+  fi
+}
+mapfile -t DVD < <(dvd)
 uefi() { # vars file → firmware arguments
   cp "$OVMF_VARS" "$1"
   printf '%s\n' -drive "if=pflash,format=raw,readonly=on,file=$OVMF_CODE" -drive "if=pflash,format=raw,file=$1"
@@ -95,8 +128,8 @@ show() { echo "---- last lines of $1"; tail -n 80 "$1" | tr -d '\r'; echo "----"
 
 step "boot the ISO (UEFI, systemd-boot, live root)"
 mapfile -t FW < <(uefi "$WORK/vars-live.fd")
-vm "$LOGS/live.log" "${FW_MACHINE[@]}" "${FW[@]}" -drive "file=$ISO,media=cdrom,readonly=on"
-if ! wait_for "$LOGS/live.log" ' login: ' 900; then
+vm "$LOGS/live.log" "${FW_MACHINE[@]}" "${FW[@]}" "${DVD[@]}"
+if ! wait_for "$LOGS/live.log" ' login: ' $((900 * SLOW)); then
   show "$LOGS/live.log"
   echo "!! the live system did not reach the login prompt" >&2
   exit 1
@@ -124,10 +157,10 @@ if [ "$LUKS" = true ]; then
 fi
 RUN="systemd.run=\"/bin/sh -c 'lf-install --disk /dev/vda --yes$EXTRA && echo LF_INSTALL_OK | tr A-Z a-z || echo LF_INSTALL_FAILED | tr A-Z a-z'\""
 vm "$LOGS/install.log" -kernel "$WORK/live/vmlinuz" -initrd "$WORK/live/initrd" \
-  -append "root=live:CDLABEL=$LABEL rd.live.image rd.live.overlay.overlayfs=1 console=ttyS0,115200 systemd.journald.forward_to_console=1 $RUN systemd.run_success_action=poweroff systemd.run_failure_action=poweroff" \
-  -drive "file=$ISO,media=cdrom,readonly=on" \
+  -append "root=live:CDLABEL=$LABEL rd.live.image rd.live.overlay.overlayfs=1 console=$CONSOLE,115200 systemd.journald.forward_to_console=1 $RUN systemd.run_success_action=poweroff systemd.run_failure_action=poweroff" \
+  "${DVD[@]}" \
   -drive "file=$WORK/disk.qcow2,if=virtio,format=qcow2,detect-zeroes=on" "${CRED[@]}"
-wait_for "$LOGS/install.log" 'lf_install_(ok|failed)' 1800 || true
+wait_for "$LOGS/install.log" 'lf_install_(ok|failed)' $((1800 * SLOW)) || true
 wait "$QPID" 2>/dev/null || true
 QPID=
 if ! grep -aq 'lf_install_ok' "$LOGS/install.log"; then
@@ -142,7 +175,7 @@ mapfile -t FW < <(uefi "$WORK/vars-disk.fd")
 CRED=()
 [ "$LUKS" = true ] && CRED=(-smbios "type=11,value=io.systemd.credential:cryptsetup.passphrase=$PASS")
 vm "$LOGS/installed.log" "${FW_MACHINE[@]}" "${FW[@]}" -drive "file=$WORK/disk.qcow2,if=virtio,format=qcow2" "${CRED[@]}"
-if ! wait_for "$LOGS/installed.log" ' login: ' 900; then
+if ! wait_for "$LOGS/installed.log" ' login: ' $((900 * SLOW)); then
   show "$LOGS/installed.log"
   echo "!! the installed system did not reach the login prompt" >&2
   exit 1

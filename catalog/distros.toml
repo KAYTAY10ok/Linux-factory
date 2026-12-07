@@ -40,6 +40,9 @@ packages = ["dracut", "zstd"]
 [distros.arch.luks]
 initrd = ["cryptsetup"]
 
+# No [distros.arch.aarch64]: Arch Linux itself is x86_64 only; Arch Linux ARM
+# is a separate project, with its own mirrors and signing keys.
+
 
 [distros.debian]
 name = "Debian"
@@ -77,6 +80,12 @@ packages = ["dracut-live", "dmsetup", "systemd-boot-efi", "zstd"]
 # Encrypted disk (LUKS2): what the boot initrd needs to unlock it.
 [distros.debian.luks]
 initrd = ["systemd-cryptsetup"]
+
+# ARM (aarch64): package names that differ from x86_64, and x86-only packages
+# left out (microcode, Intel media driver).
+[distros.debian.aarch64]
+rename = { "linux-image-amd64" = "linux-image-arm64", "linux-headers-amd64" = "linux-headers-arm64", "grub-efi-amd64" = "grub-efi-arm64" }
+drop = ["amd64-microcode", "intel-microcode", "intel-media-va-driver"]
 
 
 [distros.ubuntu]
@@ -116,6 +125,11 @@ packages = ["dracut-live", "dmsetup", "systemd-boot-efi", "zstd"]
 [distros.ubuntu.luks]
 initrd = ["systemd-cryptsetup"]
 
+# ARM (aarch64): served from ports.ubuntu.com.
+[distros.ubuntu.aarch64]
+rename = { "grub-efi-amd64" = "grub-efi-arm64" }
+drop = ["amd64-microcode", "intel-microcode", "intel-media-va-driver"]
+
 
 [distros.fedora]
 name = "Fedora"
@@ -154,3 +168,8 @@ packages = ["dracut-live", "systemd-boot-unsigned", "zstd"]
 # Encrypted disk (LUKS2): what the boot initrd needs to unlock it.
 [distros.fedora.luks]
 initrd = ["cryptsetup"]
+
+# ARM (aarch64).
+[distros.fedora.aarch64]
+rename = { "grub2-efi-x64" = "grub2-efi-aa64", "shim-x64" = "shim-aa64" }
+drop = ["microcode_ctl", "libva-intel-media-driver"]

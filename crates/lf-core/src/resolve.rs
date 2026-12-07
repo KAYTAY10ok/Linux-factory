@@ -77,6 +77,9 @@ pub struct Resolved {
     /// Where each requested app comes from (for UI badges).
     pub sources: BTreeMap<String, Source>,
     pub multilib: bool,
+    /// Processor architecture the packages are resolved for.
+    #[serde(skip)]
+    pub arch: CpuArch,
 }
 
 impl Resolved {
@@ -120,7 +123,7 @@ impl Resolved {
             self.add_source(id, &s);
             return s;
         };
-        let src = app.source(distro);
+        let src = if app.x86_only && self.arch != CpuArch::X86_64 { Source::Unavailable } else { app.source(distro) };
         if app.multilib && distro == Distro::Arch && src.is_build_time() {
             self.multilib = true;
         }
@@ -235,7 +238,7 @@ pub fn resolve(recipe: &Recipe, catalog: &Catalog) -> Resolved {
     let d = recipe.base.distro;
     let info = catalog.distro(d);
     let comps = components(recipe, catalog);
-    let mut r = Resolved::default();
+    let mut r = Resolved { arch: recipe.base.arch, ..Default::default() };
 
     // Base system, kernel, bootloader, microcode.
     r.native.extend(info.base.iter().cloned());
@@ -506,6 +509,19 @@ pub fn resolve(recipe: &Recipe, catalog: &Catalog) -> Resolved {
     }
     if d == Distro::Fedora && !r.copr.is_empty() {
         r.native.insert("dnf-plugins-core".into());
+    }
+    // Another processor: renamed packages, x86-only ones left out. The user's
+    // own extra packages are kept as written.
+    if recipe.base.arch != CpuArch::X86_64 {
+        let user: BTreeSet<&String> = recipe.packages.extra.get(d.as_str()).into_iter().flatten().collect();
+        r.native = std::mem::take(&mut r.native)
+            .into_iter()
+            .filter_map(|p| if user.contains(&p) { Some(p) } else { info.package_for(recipe.base.arch, &p) })
+            .collect();
+        r.backports = std::mem::take(&mut r.backports)
+            .into_iter()
+            .filter_map(|p| info.package_for(recipe.base.arch, &p))
+            .collect();
     }
     r
 }

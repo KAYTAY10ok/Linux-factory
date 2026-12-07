@@ -86,8 +86,43 @@ pub struct DistroInfo {
     /// Encrypted disk (LUKS2).
     #[serde(default)]
     pub luks: LuksInfo,
+    /// ARM (aarch64) builds; `None` when the distribution has none.
+    #[serde(default)]
+    pub aarch64: Option<ArchVariant>,
     #[serde(default)]
     pub desc: I18n,
+}
+
+/// What changes in the package list on another processor architecture.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct ArchVariant {
+    /// x86_64 package name → its name on this architecture.
+    #[serde(default)]
+    pub rename: BTreeMap<String, String>,
+    /// Packages that do not exist on this architecture.
+    #[serde(default)]
+    pub drop: Vec<String>,
+}
+
+impl DistroInfo {
+    /// Whether images of this distribution can be built for `arch`.
+    pub fn supports(&self, arch: CpuArch) -> bool {
+        arch == CpuArch::X86_64 || self.aarch64.is_some()
+    }
+
+    /// The name of an (x86_64) package on `arch`, `None` when it does not exist there.
+    pub fn package_for(&self, arch: CpuArch, name: &str) -> Option<String> {
+        match (arch, &self.aarch64) {
+            (CpuArch::Aarch64, Some(v)) => {
+                if v.drop.iter().any(|d| d == name) {
+                    None
+                } else {
+                    Some(v.rename.get(name).cloned().unwrap_or_else(|| name.to_string()))
+                }
+            }
+            _ => Some(name.to_string()),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -130,6 +165,8 @@ pub struct AppInfo {
     pub icon: Option<String>,
     pub terminal: bool,
     pub multilib: bool,
+    /// No ARM (aarch64) build exists.
+    pub x86_only: bool,
 }
 
 /// Concrete provisioning method for an app on a given distro.

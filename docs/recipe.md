@@ -37,7 +37,7 @@ anglais.*
 | --- | --- | --- |
 | `distro` | `"arch"` | `arch`, `debian`, `ubuntu`, `fedora` |
 | `release` | distro default | arch: `rolling` · debian: `bookworm`, `trixie`, `sid` · ubuntu: `noble`, `resolute` · fedora: `43`, `44`, `45`, `rawhide` |
-| `arch` | `"x86_64"` | `aarch64` is planned |
+| `arch` | `"x86_64"` | `x86_64`, `aarch64` (ARM with UEFI: Debian, Ubuntu, Fedora; Arch Linux is x86_64 only). Package names follow (`linux-image-arm64`, `grub-efi-arm64`…) and x86-only packages (microcode, Intel media driver, Steam, Discord, Spotify) are left out. Building on a PC of the other processor needs `qemu-user-static`. |
 | `kernel` | `"default"` | `default`, `lts`, `hardened`, `zen`, `lowlatency` (depending on the distribution) |
 | `hostname` | `"factory"` | |
 | `locale`, `keymap`, `timezone` | `fr_FR.UTF-8`, `fr`, `Europe/Paris` | |
@@ -62,17 +62,17 @@ bar show the result.
 
 | Key | Default | |
 | --- | --- | --- |
-| `size_gb` | `24` | Image size (grows to fill the real disk on first boot) |
+| `size_gb` | `24` | Image size, at least: the root partition grows past it when the system does not fit, and fills the real disk on first boot |
 | `filesystem` | `"btrfs"` | `btrfs`, `ext4`, `xfs` |
 | `subvolumes` | `["/home", "/var/log", "/var/cache"]` | Btrfs subvolumes created next to `@` |
 | `mount_options` | `""` | Root mount options; empty = `compress=zstd:1,noatime` (Btrfs) or `noatime` |
 | `snapshots` | `true` | snapper (Btrfs only) |
-| `encryption` | `false` | LUKS2 on root, swap and `/home` |
+| `encryption` | `false` | LUKS2 on root and `/home`. VM and persistent stick: encrypted at build time (`lf build` asks the passphrase); ISO: the installer encrypts the disk it writes. Unlocked at boot by systemd-cryptsetup |
 | `esp_size_mb` | `1024` | EFI system partition, 256–4096 |
 | `home_partition`, `home_size_gb` | `false`, `8` | Separate `/home` partition |
 | `swap`, `swap_size_gb` | `"zram"`, `4` | `zram`, `file` (created on first boot), `partition`, `none` |
 | `bootloader` | `"systemd-boot"` | `systemd-boot`, `grub` |
-| `secure_boot` | `false` | |
+| `secure_boot` | `false` | Sign the boot loader and kernels with your own keys (`~/LinuxFactory/secureboot`, created once). systemd-boot enrolls them by itself in a VM, and offers it from its menu on a PC whose firmware is in Setup Mode |
 
 ## `[system]`
 
@@ -246,7 +246,7 @@ syntax.
 
 ```toml
 [output]
-target = "iso"              # vm, iso, usb (install: planned, use the ISO's installer)
+target = "iso"              # vm, iso, usb, install (another disk of this PC)
 image_format = "qcow2"      # vm only: qcow2, raw, vmdk, vdi
 
 [output.vm]                 # test VM (also used to boot an ISO)
@@ -261,6 +261,9 @@ ram_entry = true            # extra boot entry that copies everything to RAM
 [output.usb]
 mode = "persistent"         # persistent (the whole system on the stick) or live (the ISO)
 grow = true                 # persistent: grow the last partition to fill the stick on first boot
+
+[output.install]            # target install: `lf install`, or "Install on this PC…"
+boot_entry = "next"         # UEFI entry: next (start it once, this system stays the default), first, none
 
 [installer]                 # lf-install, on live media
 enabled = true              # put the installer and the compressed disk image on the ISO
@@ -280,9 +283,25 @@ ask_locale = true           # time zone
   last partition and applies hostname, password and time zone. UEFI only.
 - **usb** → `persistent`: `mkosi.output/<id>.raw`, written as is (`lf usb write`);
   `live`: the ISO above. A persistent stick must be at least `disk.size_gb`.
+- **install** → `mkosi.output/<id>.raw`, written to another disk of this PC
+  (`lf install <recipe> <disk>`, or *Install on this PC…* in the editor). The
+  running system's disk, mounted disks and an image built for another processor
+  are refused; the backup GPT moves to the end of the disk, a UEFI entry is
+  added as asked, and the system grows to fill the disk on first boot.
 - The installer always erases the whole target disk: dual boot is not handled.
 - Low-layer settings have risk levels and quick options: see `lf stack -v`
   and the editor's Architecture tab. `lf set` warns about risky values
   (`mitigations=off`, `base.arch=aarch64`, NVIDIA…).
+- `[[dotfiles]]`: files copied into the home folder of every new user
+  (`/etc/skel`), over the generated configuration. `lf dotfiles import` (or
+  *Import my dotfiles…* in the editor) fills them from your own home folder;
+  private files (keys, tokens, history, caches) are never read.
+
+  ```toml
+  [[dotfiles]]
+  path = ".config/kitty/kitty.conf"   # relative to the home folder
+  text = "font_size 12\n"             # or base64 = "…" for a binary file
+  executable = false
+  ```
 - `extras`: `factory_tool` (install the recipe and the `lf-info` helper in the
   system), `firstboot_commands` (run once as root at the end of the first boot).

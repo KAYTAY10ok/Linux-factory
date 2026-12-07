@@ -17,7 +17,7 @@
 use crate::build::Step;
 use crate::catalog::I18n;
 use crate::host::{self, which};
-use crate::recipe::BootEntry;
+use crate::recipe::{BootEntry, CpuArch};
 use serde::Serialize;
 use serde_json::Value;
 use std::io::IsTerminal;
@@ -312,10 +312,70 @@ pub fn writable_image(image: &Path, purpose: Purpose) -> Result<u64, I18n> {
         }
         _ => {}
     }
-    match std::fs::metadata(image) {
-        Ok(m) if m.is_file() => Ok(m.len()),
-        _ => Err(i18n("image introuvable : construis-la d'abord", "image not found: build it first")),
+    let size = match std::fs::metadata(image) {
+        Ok(m) if m.is_file() => m.len(),
+        _ => return Err(i18n("image introuvable : construis-la d'abord", "image not found: build it first")),
+    };
+    // Installing on this PC: the image must be built for its processor.
+    if purpose == Purpose::Install {
+        if let (Some(img), Some(host)) = (image_arch(image), CpuArch::host()) {
+            if img != host {
+                return Err(I18n {
+                    fr: format!(
+                        "cette image est faite pour un processeur {} et ce PC est en {} : elle n'y démarrerait pas",
+                        img.label(),
+                        host.label()
+                    ),
+                    en: format!(
+                        "this image is built for a {} processor and this PC is {}: it would not start on it",
+                        img.label(),
+                        host.label()
+                    ),
+                });
+            }
+        }
     }
+    Ok(size)
+}
+
+/// Processor architecture of a disk image, read from the type of its root
+/// partition in the GPT. `None` when the image has no GPT or no root partition.
+pub fn image_arch(image: &Path) -> Option<CpuArch> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open(image).ok()?;
+    for sector in [512u64, 4096] {
+        let mut hdr = [0u8; 92];
+        f.seek(SeekFrom::Start(sector)).ok()?;
+        if f.read_exact(&mut hdr).is_err() || &hdr[..8] != b"EFI PART" {
+            continue;
+        }
+        let le64 = |b: &[u8]| u64::from_le_bytes(b.try_into().unwrap_or([0; 8]));
+        let le32 = |b: &[u8]| u32::from_le_bytes(b.try_into().unwrap_or([0; 4]));
+        let (start, count, size) = (le64(&hdr[72..80]), le32(&hdr[80..84]).min(256), le32(&hdr[84..88]));
+        if !(16..=4096).contains(&size) {
+            return None;
+        }
+        let mut entries = vec![0u8; (count * size) as usize];
+        f.seek(SeekFrom::Start(start.checked_mul(sector)?)).ok()?;
+        f.read_exact(&mut entries).ok()?;
+        for e in entries.chunks(size as usize) {
+            let g = &e[..16];
+            let guid = format!(
+                "{:08x}-{:04x}-{:04x}-{:02x}{:02x}-{}",
+                le32(&g[0..4]),
+                u16::from_le_bytes([g[4], g[5]]),
+                u16::from_le_bytes([g[6], g[7]]),
+                g[8],
+                g[9],
+                g[10..16].iter().map(|b| format!("{b:02x}")).collect::<String>()
+            );
+            if let Some(a) = [CpuArch::X86_64, CpuArch::Aarch64].into_iter().find(|a| a.root_gpt_type() == guid) {
+                return Some(a);
+            }
+        }
+        return None;
+    }
+    None
 }
 
 /// Every rule, checked against a fresh listing. Returns the device to write.
@@ -414,19 +474,24 @@ pub struct Boot {
     /// Label of the UEFI boot entry.
     pub label: String,
     pub entry: BootEntry,
-    /// Fallback loader on the ESP: `\EFI\BOOT\BOOTX64.EFI`.
+    /// Fallback loader on the ESP: `\EFI\BOOT\BOOTX64.EFI` (x86-64).
     pub loader: String,
 }
 
 impl Boot {
     pub fn for_recipe(r: &crate::Recipe) -> Boot {
-        Boot { label: boot_label(&r.meta.name), entry: r.output.install.boot_entry, loader: efi_loader().into() }
+        Boot { label: boot_label(&r.meta.name), entry: r.output.install.boot_entry, loader: efi_loader(r.base.arch) }
     }
 }
 
 /// Removable-media loader path every image carries (UEFI fallback path).
-pub fn efi_loader() -> &'static str {
-    r"\EFI\BOOT\BOOTX64.EFI"
+pub fn efi_loader(arch: CpuArch) -> String {
+    format!(r"\EFI\BOOT\{}", arch.efi_fallback())
+}
+
+/// The loader of an image written to this PC: its own architecture, else this PC's.
+pub fn image_loader(image: &Path) -> String {
+    efi_loader(image_arch(image).or_else(CpuArch::host).unwrap_or_default())
 }
 
 /// Boot entry label: printable, at most 36 characters.
@@ -572,6 +637,41 @@ pub fn recipe_image(r: &crate::Recipe, workdir: &Path) -> PathBuf {
 mod tests {
     use super::*;
 
+    /// A disk image with a GPT whose only partition has `type_guid` (on-disk order).
+    fn gpt_image(path: &Path, type_guid: [u8; 16]) {
+        let mut img = vec![0u8; 512 * 40];
+        img[512..520].copy_from_slice(b"EFI PART");
+        img[512 + 72..512 + 80].copy_from_slice(&2u64.to_le_bytes());
+        img[512 + 80..512 + 84].copy_from_slice(&128u32.to_le_bytes());
+        img[512 + 84..512 + 88].copy_from_slice(&128u32.to_le_bytes());
+        img[1024..1040].copy_from_slice(&type_guid);
+        std::fs::write(path, img).unwrap();
+    }
+
+    #[test]
+    fn image_arch_from_the_root_partition_type() {
+        let dir = std::env::temp_dir().join(format!("lf-arch-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // b921b045-1df0-41c3-af44-4c6f280d3fae (root, arm64), mixed-endian on disk.
+        let arm = [0x45, 0xb0, 0x21, 0xb9, 0xf0, 0x1d, 0xc3, 0x41, 0xaf, 0x44, 0x4c, 0x6f, 0x28, 0x0d, 0x3f, 0xae];
+        // 4f68bce3-e8cd-4db1-96e7-fbcaf984b709 (root, x86-64).
+        let x86 = [0xe3, 0xbc, 0x68, 0x4f, 0xcd, 0xe8, 0xb1, 0x4d, 0x96, 0xe7, 0xfb, 0xca, 0xf9, 0x84, 0xb7, 0x09];
+        gpt_image(&dir.join("arm.raw"), arm);
+        gpt_image(&dir.join("x86.raw"), x86);
+        std::fs::write(dir.join("none.raw"), vec![0u8; 4096]).unwrap();
+        assert_eq!(image_arch(&dir.join("arm.raw")), Some(CpuArch::Aarch64));
+        assert_eq!(image_arch(&dir.join("x86.raw")), Some(CpuArch::X86_64));
+        assert_eq!(image_arch(&dir.join("none.raw")), None);
+        assert_eq!(efi_loader(CpuArch::Aarch64), r"\EFI\BOOT\BOOTAA64.EFI");
+        // Installing an image of another processor on this PC is refused.
+        let other = if CpuArch::host() == Some(CpuArch::Aarch64) { "x86.raw" } else { "arm.raw" };
+        if CpuArch::host().is_some() {
+            assert!(writable_image(&dir.join(other), Purpose::Install).is_err());
+            assert!(writable_image(&dir.join(other), Purpose::Stick).is_ok(), "a stick is for another machine");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn lsblk_keeps_only_safe_sticks() {
         let json = r#"{"blockdevices":[
@@ -660,7 +760,7 @@ mod tests {
             mounts: vec![],
             refused: None,
         };
-        let boot = Boot { label: boot_label("My\nOS"), entry: BootEntry::Next, loader: efi_loader().into() };
+        let boot = Boot { label: boot_label("My\nOS"), entry: BootEntry::Next, loader: efi_loader(CpuArch::X86_64) };
         assert_eq!(boot.label, "MyOS");
         let steps = write_plan(&dev, Path::new("/tmp/os.raw"), Some(&boot)).unwrap();
         if std::env::consts::OS == "linux" {

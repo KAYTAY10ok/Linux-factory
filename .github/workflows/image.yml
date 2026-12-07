@@ -30,8 +30,8 @@ permissions:
 jobs:
   image:
     name: ISO → live → install → boot (${{ matrix.name }})
-    runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    runs-on: ${{ matrix.runner || 'ubuntu-24.04' }}
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
@@ -44,20 +44,25 @@ jobs:
           - { name: debian-luks, distro: debian, set: "disk.encryption=true" }
           # Signed with fresh keys, enrolled by systemd-boot, booted with Secure Boot enforced.
           - { name: arch-secureboot, distro: arch, set: "disk.secure_boot=true" }
+          # ARM (aarch64), built natively on an ARM runner.
+          - { name: fedora-arm64, distro: fedora, set: "base.arch=aarch64", runner: ubuntu-24.04-arm }
+          - { name: debian-arm64, distro: debian, set: "base.arch=aarch64", runner: ubuntu-24.04-arm }
     steps:
       - uses: actions/checkout@v4
       - name: Free disk space
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
           df -h /
-      - name: KVM, QEMU, OVMF, ISO tools
+      - name: KVM, QEMU, UEFI firmware, ISO tools
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+          if [ "$(uname -m)" = aarch64 ]; then vm="qemu-system-arm qemu-efi-aarch64"; else vm="qemu-system-x86 ovmf"; fi
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
-            qemu-system-x86 qemu-utils ovmf xorriso mtools dosfstools zstd sbsigntool openssl
+            $vm qemu-utils xorriso mtools dosfstools zstd sbsigntool openssl
+          ls -l /dev/kvm || echo "no KVM: the VMs are emulated"
           # mkosi sandboxes its tools with user namespaces.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - uses: systemd/mkosi@v26

@@ -84,13 +84,34 @@ pub fn validate(recipe: &Recipe, catalog: &Catalog) -> Vec<Issue> {
             format!("Unknown release “{release}” for {}. Choices: {list}.", info.name),
         );
     }
-    if recipe.base.arch == CpuArch::Aarch64 {
+    if !info.supports(recipe.base.arch) {
         r.error(
+            "arch.unsupported",
+            "base.arch",
+            format!(
+                "{} n'existe qu'en x86_64 (Arch Linux ARM est un projet à part, non pris en charge). Pour ARM, choisis Debian, Ubuntu ou Fedora.",
+                info.name
+            ),
+            format!(
+                "{} only exists for x86_64 (Arch Linux ARM is a separate project, not supported). For ARM, pick Debian, Ubuntu or Fedora.",
+                info.name
+            ),
+        );
+    } else if recipe.base.arch == CpuArch::Aarch64 {
+        r.info(
             "arch.aarch64",
             "base.arch",
-            "ARM (aarch64) arrivera quand la version x86_64 sera stable.",
-            "ARM (aarch64) will come once the x86_64 version is stable.",
+            "Image ARM (aarch64) pour les machines ARM qui démarrent en UEFI : serveurs, VM, PC portables ARM. Un Raspberry Pi a besoin d'un firmware UEFI. Depuis un PC x86_64, la construction passe par l'émulation (qemu-user-static) : plus lente.",
+            "ARM (aarch64) image for ARM machines that boot with UEFI: servers, VMs, ARM laptops. A Raspberry Pi needs a UEFI firmware. From an x86_64 PC, the build goes through emulation (qemu-user-static): slower.",
         );
+        if recipe.base.microcode {
+            r.info(
+                "arch.microcode",
+                "base.microcode",
+                "Les mises à jour de microcode Intel/AMD ne concernent pas ARM : ignorées.",
+                "Intel/AMD microcode updates do not apply to ARM: skipped.",
+            );
+        }
     }
     if !info.kernels.contains_key(recipe.base.kernel.as_str()) {
         let list = info.kernels.keys().cloned().collect::<Vec<_>>().join(", ");
@@ -407,7 +428,17 @@ pub fn validate(recipe: &Recipe, catalog: &Catalog) -> Vec<Issue> {
     }
     let res = resolve(recipe, catalog);
     for id in &res.unavailable {
-        let name = catalog.app(id).map(|a| a.name.as_str()).unwrap_or(id);
+        let app = catalog.app(id);
+        let name = app.map(|a| a.name.as_str()).unwrap_or(id);
+        if app.is_some_and(|a| a.x86_only) && recipe.base.arch != CpuArch::X86_64 {
+            r.warn(
+                "app.x86_only",
+                "packages",
+                format!("{name} n'existe pas pour ARM (aarch64) et sera ignoré."),
+                format!("{name} has no ARM (aarch64) build and will be skipped."),
+            );
+            continue;
+        }
         r.warn(
             "app.unavailable",
             "packages",
@@ -740,17 +771,27 @@ fn validate_output(recipe: &Recipe, res: &Resolved, r: &mut Report) {
         _ => {}
     }
     if o.is_live() {
-        let (fr, en) = if recipe.disk.secure_boot {
-            (
-                "ISO hybride UEFI x86-64, signée avec tes clés : démarre depuis un DVD, une VM ou une clé USB. Les PC en BIOS ancien ne sont pas pris en charge ; avec Secure Boot actif, enrôle d'abord tes clés (mode Setup).",
-                "Hybrid UEFI x86-64 ISO, signed with your keys: boots from a DVD, a VM or a USB stick. Legacy BIOS PCs are not supported; with Secure Boot on, enroll your keys first (Setup Mode).",
-            )
-        } else {
-            (
-                "ISO hybride UEFI x86-64 : démarre depuis un DVD, une VM ou une clé USB. Les PC en BIOS ancien ne sont pas pris en charge ; désactive Secure Boot.",
-                "Hybrid UEFI x86-64 ISO: boots from a DVD, a VM or a USB stick. Legacy BIOS PCs are not supported; disable Secure Boot.",
-            )
+        let a = recipe.base.arch.label();
+        let x86 = recipe.base.arch == CpuArch::X86_64;
+        let (tail_fr, tail_en) = match (recipe.disk.secure_boot, x86) {
+            (true, true) => (
+                "Les PC en BIOS ancien ne sont pas pris en charge ; avec Secure Boot actif, enrôle d'abord tes clés (mode Setup).",
+                "Legacy BIOS PCs are not supported; with Secure Boot on, enroll your keys first (Setup Mode).",
+            ),
+            (true, false) => (
+                "Avec Secure Boot actif, enrôle d'abord tes clés (mode Setup).",
+                "With Secure Boot on, enroll your keys first (Setup Mode).",
+            ),
+            (false, true) => (
+                "Les PC en BIOS ancien ne sont pas pris en charge ; désactive Secure Boot.",
+                "Legacy BIOS PCs are not supported; disable Secure Boot.",
+            ),
+            (false, false) => ("Désactive Secure Boot.", "Disable Secure Boot."),
         };
+        let signed =
+            if recipe.disk.secure_boot { (", signée avec tes clés", ", signed with your keys") } else { ("", "") };
+        let fr = format!("ISO hybride UEFI {a}{} : démarre depuis un DVD, une VM ou une clé USB. {tail_fr}", signed.0);
+        let en = format!("Hybrid UEFI {a} ISO{}: boots from a DVD, a VM or a USB stick. {tail_en}", signed.1);
         r.info("iso.uefi", "output.target", fr, en);
         if res.needs_firstboot_network() {
             r.warn(

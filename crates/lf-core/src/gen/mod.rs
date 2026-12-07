@@ -588,7 +588,7 @@ mod tests {
             let iso = ctx.file("build-iso.sh").and_then(|f| f.text()).unwrap().to_string();
             assert!(iso.contains("SB=${1:?"), "the keys folder is required");
             assert!(iso.contains("sbsign --key \"$SB/db.key\""));
-            assert!(iso.contains("sbvarsign --key") && iso.contains("::/loader/keys/linux-factory"));
+            assert!(iso.contains("sbvarsign --key") && iso.contains("::/loader/keys/auto/"));
             assert!(iso.contains("secure-boot-enroll if-safe"));
             assert!(iso.contains(crate::secureboot::OWNER_GUID));
             assert!(ctx.files.iter().all(|f| !f.path.ends_with(".key")), "no private key in a build context");
@@ -601,6 +601,49 @@ mod tests {
         let iso = ctx.file("build-iso.sh").and_then(|f| f.text()).unwrap().to_string();
         assert!(!iso.contains("sbsign") && !iso.contains("secure-boot-enroll"));
         assert!(!ctx.file("mkosi.conf").unwrap().text().unwrap().contains("SecureBoot"));
+    }
+
+    #[test]
+    fn aarch64_images() {
+        let c = Catalog::get();
+        for d in [Distro::Debian, Distro::Ubuntu, Distro::Fedora] {
+            let mut r = rec("nord", d);
+            r.base.arch = CpuArch::Aarch64;
+            r.output.target = OutputTarget::Iso;
+            r.system.graphics.drivers = vec![GpuDriver::Intel, GpuDriver::Amd, GpuDriver::Vm];
+            r.packages.apps.push("steam".into());
+            let issues = crate::validate::validate(&r, c);
+            assert!(!crate::validate::has_errors(&issues), "{d}: {issues:?}");
+            assert!(issues.iter().any(|i| i.code == "app.x86_only"), "{d}: Steam has no ARM build");
+            let ctx = render(&r, c, &RenderOptions::default()).unwrap_or_else(|e| panic!("{d}: {e:?}"));
+            let text = |p: &str| ctx.file(p).and_then(|f| f.text()).unwrap().to_string();
+            let conf = text("mkosi.conf");
+            assert!(conf.contains("Architecture=arm64"), "{d}");
+            for x86 in ["microcode", "intel-media", "linux-image-amd64", "grub-efi-amd64"] {
+                assert!(!conf.contains(x86), "{d}: {x86} in an ARM image");
+            }
+            assert!(!ctx.resolved.flatpak.contains("com.valvesoftware.Steam"), "{d}");
+            if d == Distro::Debian {
+                assert!(conf.contains("linux-image-arm64"));
+            }
+            let post = text("mkosi.postinst.chroot");
+            assert!(
+                post.contains("systemd-bootaa64.efi") && post.contains("BOOTAA64.EFI") && post.contains("gzip -dc")
+            );
+            assert!(text("mkosi.finalize").contains("BOOTAA64.EFI"));
+            let iso = text("build-iso.sh");
+            assert!(iso.contains("::/EFI/BOOT/BOOTAA64.EFI") && !iso.contains("X64"), "{d}");
+            let inst = text(&format!("{ROOT}{}", live::INSTALLER));
+            assert!(inst.contains("ROOT_TYPE=b921b045-1df0-41c3-af44-4c6f280d3fae"), "{d}");
+            syntax_ok(&ctx);
+        }
+        // x86_64 keeps its own names.
+        let ctx = render(&rec("nord", Distro::Debian), c, &RenderOptions::default()).unwrap();
+        assert!(ctx.file("mkosi.conf").unwrap().text().unwrap().contains("Architecture=x86-64"));
+        // Arch Linux has no ARM build.
+        let mut r = rec("nord", Distro::Arch);
+        r.base.arch = CpuArch::Aarch64;
+        assert!(crate::validate::validate(&r, c).iter().any(|i| i.code == "arch.unsupported"));
     }
 
     #[test]

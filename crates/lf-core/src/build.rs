@@ -146,6 +146,34 @@ pub fn choose_runner(pref: Runner, host: &HostReport, live: bool, secure_boot: b
     }
 }
 
+/// Building for another processor runs the image's own programs (package
+/// scripts, the system set-up) through QEMU user emulation.
+pub fn check_arch(arch: crate::recipe::CpuArch, runner: Runner, host: &HostReport) -> Result<(), BuildError> {
+    if crate::recipe::CpuArch::host() == Some(arch) || host.emulates.iter().any(|a| a == arch.as_str()) {
+        return Ok(());
+    }
+    // Docker Desktop and podman machine (macOS, Windows) emulate other processors.
+    if host.os != "linux" && matches!(runner, Runner::Docker | Runner::Podman) {
+        return Ok(());
+    }
+    Err(BuildError::NoRunner(format!(
+        "building a {a} image on this computer needs QEMU user emulation: install qemu-user-static \
+         (Debian/Ubuntu: sudo apt install qemu-user-static binfmt-support; Fedora: sudo dnf install qemu-user-static; \
+         Arch: sudo pacman -S qemu-user-static qemu-user-static-binfmt), then build again / \
+         construire une image {a} sur cet ordinateur demande l'émulation QEMU : installe qemu-user-static, puis relance",
+        a = arch.label()
+    )))
+}
+
+/// Processor architecture of a build context (from the recipe it keeps).
+pub fn context_arch(dir: &Path) -> crate::recipe::CpuArch {
+    std::fs::read_to_string(dir.join("recipe.lf.toml"))
+        .ok()
+        .and_then(|t| crate::recipe::Recipe::from_toml(&t).ok())
+        .map(|r| r.base.arch)
+        .unwrap_or_default()
+}
+
 /// Final artifact: the converted VM image, the raw disk image (USB, install)
 /// or the ISO.
 pub fn artifact_path(dir: &Path, image_id: &str, output: &Output) -> PathBuf {
@@ -432,6 +460,7 @@ pub fn build_context_dir(
 ) -> Result<PathBuf, BuildError> {
     let host = host::detect();
     let runner = choose_runner(pref, &host, output.is_live(), secure_boot)?;
+    check_arch(context_arch(dir), runner, &host)?;
     let prot = Protection { encrypted: passphrase.is_some(), secure_boot };
     let steps = plan(dir, image_id, output, runner, &host, prot)?;
     with_passphrase(dir, passphrase, || run_plan(&steps, on_line))?;
@@ -502,6 +531,7 @@ mod tests {
             is_root: true,
             iso_tools_missing: vec![],
             signing_tools_missing: vec![],
+            emulates: vec![],
         }
     }
 

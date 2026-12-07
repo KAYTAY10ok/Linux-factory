@@ -107,6 +107,14 @@ fn architecture(r: &mut Recipe, cat: &Catalog) -> Result<()> {
     let available = |id: &str| cat.app(id).is_some_and(|a| a.source(d).is_available());
     ui::title(t("Architecture du système", "System architecture"));
 
+    if info.supports(CpuArch::Aarch64) {
+        r.base.arch = pick(t("Processeur", "Processor"), CpuArch::ALL, r.base.arch, |a| match a {
+            CpuArch::X86_64 => t("PC Intel ou AMD", "Intel or AMD PC"),
+            CpuArch::Aarch64 => {
+                t("ARM avec UEFI : serveurs, PC portables ARM, VM", "ARM with UEFI: servers, ARM laptops, VMs")
+            }
+        })?;
+    }
     let kernels: Vec<Kernel> = Kernel::ALL.iter().copied().filter(|k| info.kernels.contains_key(k.as_str())).collect();
     if kernels.len() > 1 {
         r.base.kernel = pick(t("Noyau", "Kernel"), &kernels, r.base.kernel, |k| match k {

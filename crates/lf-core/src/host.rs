@@ -21,6 +21,9 @@ pub struct HostReport {
     pub iso_tools_missing: Vec<String>,
     /// Secure Boot: openssl (keys) and sbsigntools (signed ISO).
     pub signing_tools_missing: Vec<String>,
+    /// Other processors whose programs this Linux host runs through QEMU
+    /// user emulation (binfmt_misc): needed to build an image for them.
+    pub emulates: Vec<String>,
 }
 
 /// Find an executable in PATH.
@@ -81,7 +84,7 @@ pub fn detect() -> HostReport {
         docker: s(docker),
         docker_running,
         podman: s(which("podman")),
-        qemu: s(which("qemu-system-x86_64")),
+        qemu: s(crate::recipe::CpuArch::host().and_then(|a| which(a.qemu())).or_else(|| which("qemu-system-x86_64"))),
         qemu_img: s(which("qemu-img")),
         ovmf: crate::vm::find_ovmf().map(|(c, _)| c.display().to_string()),
         kvm: std::path::Path::new("/dev/kvm").exists(),
@@ -96,7 +99,25 @@ pub fn detect() -> HostReport {
             .filter(|t| which(t).is_none())
             .map(String::from)
             .collect(),
+        emulates: binfmt_arches(),
     }
+}
+
+/// Processors whose programs run here through QEMU user emulation: the
+/// enabled `qemu-<arch>` entries of binfmt_misc (qemu-user-static).
+pub fn binfmt_arches() -> Vec<String> {
+    let Ok(dir) = std::fs::read_dir("/proc/sys/fs/binfmt_misc") else { return vec![] };
+    let mut out: Vec<String> = Vec::new();
+    for e in dir.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        for arch in ["aarch64", "x86_64"] {
+            let enabled = || std::fs::read_to_string(e.path()).is_ok_and(|t| t.starts_with("enabled"));
+            if name.starts_with(&format!("qemu-{arch}")) && !out.iter().any(|a| a == arch) && enabled() {
+                out.push(arch.to_string());
+            }
+        }
+    }
+    out
 }
 
 /// Default directory for builds: `~/LinuxFactory`.

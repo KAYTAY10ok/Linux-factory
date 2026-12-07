@@ -9,6 +9,8 @@
   const g = $derived(r.system.graphics);
   const pm = $derived(r.system.package_manager);
   const isArch = $derived(r.base.distro === 'arch');
+  const armOk = $derived(!!app.catalog?.distros[r.base.distro]?.aarch64);
+  const arm = $derived(r.base.arch === 'aarch64');
   const DESC: Record<string, [string, string]> = {
     amd: ['Mesa + Vulkan RADV', 'Mesa + Vulkan RADV'],
     intel: ['Mesa + Vulkan ANV, VA-API', 'Mesa + Vulkan ANV, VA-API'],
@@ -27,9 +29,16 @@
 
 <Section title={tr('Processeur', 'Processor')}>
   <Row label={tr('Architecture', 'Architecture')} path="base.arch">
-    <select bind:value={r.base.arch}><option value="x86_64">x86_64 (amd64)</option><option value="aarch64" disabled>aarch64 (ARM64) — {tr('bientôt', 'soon')}</option></select>
+    <select bind:value={r.base.arch}>
+      <option value="x86_64">x86_64 (amd64)</option>
+      <option value="aarch64" disabled={!armOk}>aarch64 (ARM64){armOk ? '' : ` — ${tr('pas avec Arch Linux', 'not with Arch Linux')}`}</option>
+    </select>
   </Row>
-  <Toggle bind:checked={r.base.microcode} label={tr('Microcode Intel / AMD (correctifs du processeur)', 'Intel / AMD microcode (CPU fixes)')} />
+  {#if arm}
+    <p class="desc">{tr('Pour les machines ARM qui démarrent en UEFI (serveurs, PC portables ARM, VM). Depuis un PC x86_64, la construction et la VM passent par l’émulation : plus lentes.', 'For ARM machines that boot with UEFI (servers, ARM laptops, VMs). From an x86_64 PC, the build and the VM go through emulation: slower.')}</p>
+  {:else}
+    <Toggle bind:checked={r.base.microcode} label={tr('Microcode Intel / AMD (correctifs du processeur)', 'Intel / AMD microcode (CPU fixes)')} />
+  {/if}
 </Section>
 
 <Section title={tr('Pilotes graphiques', 'Graphics drivers')} hint={tr('Coche les GPU que le système doit gérer. Plusieurs choix possibles : l’image reste portable.', 'Tick the GPUs the system must handle. Several choices: the image stays portable.')}>
@@ -53,6 +62,7 @@
 </Section>
 
 <style>
+  .desc { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
   .gpus { display: flex; flex-direction: column; border: 1px solid var(--line-2); }
   .gpu { display: flex; align-items: center; gap: 9px; padding: 6px 8px; border: 0; border-bottom: 1px solid var(--line); background: var(--bg-0); color: var(--fg); cursor: pointer; text-align: left; }
   .gpu:last-child { border-bottom: 0; }

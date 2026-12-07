@@ -299,6 +299,9 @@ struct InitArgs {
     distro: Option<Distro>,
     #[arg(long)]
     release: Option<String>,
+    /// Processor: x86_64 (Intel, AMD) or aarch64 (ARM)
+    #[arg(long)]
+    arch: Option<CpuArch>,
     #[arg(long)]
     hostname: Option<String>,
     #[arg(long)]
@@ -564,6 +567,9 @@ fn init(a: InitArgs) -> Result<()> {
     }
     if let Some(v) = a.release {
         r.base.release = v;
+    }
+    if let Some(v) = a.arch {
+        r.base.arch = v;
     }
     if let Some(v) = a.hostname {
         r.base.hostname = v;
@@ -921,6 +927,12 @@ fn build_cmd(
         }
         Err(e) => return Err(e.into()),
     };
+    if let Err(e) = build::check_arch(r.base.arch, runner, &host) {
+        if !dry_run {
+            return Err(e.into());
+        }
+        println!("{} {e}", ui::yellow("!"));
+    }
     let prot = build::Protection::of(&r);
     let encrypted = prot.encrypted;
     let steps = build::plan(&dir, &ctx.image_id, &r.output, runner, &host, prot)?;
@@ -1047,7 +1059,20 @@ fn run_vm(
         bail!("{} {} — lf build", t("image introuvable :", "image not found:"), image.display());
     }
     opts.secure_boot = vm::built_for_secure_boot(&image);
-    if opts.secure_boot {
+    opts.arch = vm::image_arch(&image);
+    let host_arch = CpuArch::host().unwrap_or_default();
+    if opts.arch != host_arch {
+        let (img, pc) = (opts.arch.label(), host_arch.label());
+        println!(
+            "{}",
+            ui::dim(&if ui::lang() == Lang::Fr {
+                format!("Image {img} sur un PC {pc} : la VM émule le processeur, elle est plus lente.")
+            } else {
+                format!("{img} image on a {pc} PC: the VM emulates the processor, it is slower.")
+            })
+        );
+    }
+    if opts.secure_boot && opts.arch == CpuArch::X86_64 {
         if vm::find_ovmf_secboot().is_some() {
             println!(
                 "{}",
@@ -1329,7 +1354,7 @@ fn usb_write(
         let boot = lf_core::usb::Boot {
             label: lf_core::usb::boot_label(&name),
             entry: BootEntry::default(),
-            loader: lf_core::usb::efi_loader().into(),
+            loader: lf_core::usb::image_loader(source),
         };
         (source.to_path_buf(), boot)
     };
@@ -1534,6 +1559,25 @@ fn doctor() -> Result<()> {
     if h.os == "linux" {
         line(h.kvm, "KVM", if h.kvm { "/dev/kvm" } else { t("absent : VM lente", "missing: slow VM") });
     }
+    // The other processor: building through QEMU user emulation, testing in an emulated VM.
+    let other = match CpuArch::host() {
+        Some(CpuArch::Aarch64) => CpuArch::X86_64,
+        _ => CpuArch::Aarch64,
+    };
+    let emulated = h.os != "linux" || h.emulates.iter().any(|a| a == other.as_str());
+    let vm_other = host::which(other.qemu()).is_some() && vm::find_firmware(other).is_some();
+    let detail = match (emulated, vm_other) {
+        (true, true) => t("construction et VM émulées (plus lentes)", "emulated build and VM (slower)").to_string(),
+        (true, false) => {
+            format!("{} {}", t("construction émulée ; VM :", "emulated build; VM:"), other.qemu())
+        }
+        (false, _) => t(
+            "installe qemu-user-static pour construire des images pour ce processeur",
+            "install qemu-user-static to build images for this processor",
+        )
+        .to_string(),
+    };
+    line(emulated, &format!("images {}", other.label()), &detail);
     println!();
     line(
         h.iso_tools_missing.is_empty(),

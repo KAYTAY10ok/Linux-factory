@@ -21,8 +21,6 @@ pub const LIVE_DIR: &str = "/usr/lib/linux-factory/live";
 pub const INSTALLER: &str = "/usr/local/sbin/lf-install";
 const INSTALLER_DESKTOP: &str = "/usr/share/applications/lf-install.desktop";
 const LIVE_ISSUE: &str = "/etc/issue.d/linux-factory-live.issue";
-/// GPT type of an x86-64 root partition.
-pub const ROOT_X86_64: &str = "4f68bce3-e8cd-4db1-96e7-fbcaf984b709";
 /// GPT type of a /home partition.
 pub const HOME_TYPE: &str = "933ac7e1-2eb4-4f13-b844-0e14e2aef915";
 
@@ -117,6 +115,16 @@ pub fn postinst_block(ctx: &Ctx) -> String {
     if !ctx.recipe.output.is_live() {
         return String::new();
     }
+    let arch = ctx.recipe.base.arch;
+    let efi = arch.efi_fallback();
+    let sfx = arch.efi_suffix();
+    // systemd-boot starts the kernel as an EFI program: on ARM, a
+    // gzip-compressed Image (Debian, Ubuntu) is unpacked first.
+    let unpack = if arch == CpuArch::Aarch64 {
+        "if [ \"$(od -An -tx1 -N2 \"$LIVE/vmlinuz\" | tr -d ' ')\" = 1f8b ]; then\n  gzip -dc <\"$LIVE/vmlinuz\" >\"$LIVE/vmlinuz.efi\" && mv \"$LIVE/vmlinuz.efi\" \"$LIVE/vmlinuz\"\nfi\n"
+    } else {
+        ""
+    };
     format!(
         r#"
 # ── Live media: initrd that boots from the ISO (dracut dmsquash-live) ──
@@ -129,12 +137,12 @@ for d in /usr/lib/modules/*/; do
 done
 [ -n "$KVER" ] || {{ echo "linux-factory: no kernel found for the live system" >&2; exit 1; }}
 if [ -f "/usr/lib/modules/$KVER/vmlinuz" ]; then cp "/usr/lib/modules/$KVER/vmlinuz" "$LIVE/vmlinuz"; else cp "/boot/vmlinuz-$KVER" "$LIVE/vmlinuz"; fi
-echo "linux-factory: live initrd for $KVER"
+{unpack}echo "linux-factory: live initrd for $KVER"
 dracut --force --no-hostonly --no-hostonly-cmdline --add dmsquash-live --compress zstd --kver "$KVER" "$LIVE/initrd.img"
-for f in /usr/lib/systemd/boot/efi/systemd-bootx64.efi /usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed; do
-  [ -f "$f" ] && cp "$f" "$LIVE/BOOTX64.EFI" && break
+for f in /usr/lib/systemd/boot/efi/systemd-boot{sfx}.efi /usr/lib/systemd/boot/efi/systemd-boot{sfx}.efi.signed; do
+  [ -f "$f" ] && cp "$f" "$LIVE/{efi}" && break
 done
-[ -f "$LIVE/BOOTX64.EFI" ] || {{ echo "linux-factory: systemd-boot EFI binary not found" >&2; exit 1; }}
+[ -f "$LIVE/{efi}" ] || {{ echo "linux-factory: systemd-boot EFI binary not found" >&2; exit 1; }}
 "#
     )
 }
@@ -153,12 +161,13 @@ rm -f "$OUTPUTDIR/$IMAGE_ID.live.squashfs"
 mksquashfs "$BUILDROOT" "$OUTPUTDIR/$IMAGE_ID.live.squashfs" -noappend -comp zstd -Xcompression-level 15 -b 1M -e {live_rel}
 cp "$LIVE/vmlinuz" "$OUTPUTDIR/$IMAGE_ID.live.vmlinuz"
 cp "$LIVE/initrd.img" "$OUTPUTDIR/$IMAGE_ID.live.initrd"
-cp "$LIVE/BOOTX64.EFI" "$OUTPUTDIR/$IMAGE_ID.live.efi"
+cp "$LIVE/{efi}" "$OUTPUTDIR/$IMAGE_ID.live.efi"
 # Live-only parts stay out of the installed system.
 rm -rf "$LIVE" "$BUILDROOT{INSTALLER}" "$BUILDROOT{INSTALLER_DESKTOP}" "$BUILDROOT{LIVE_ISSUE}"
 "#,
         header = ctx.header("#"),
         live_rel = LIVE_DIR.trim_start_matches('/'),
+        efi = ctx.recipe.base.arch.efi_fallback(),
     )
 }
 
@@ -174,7 +183,7 @@ for t in sbsign sbattach sbsiglist sbvarsign; do
 done"#;
 
 const SB_SIGN: &str = r#"echo "==> Secure Boot: signing the boot loader and the kernel"
-for f in "BOOTX64.EFI:$BOOT_EFI" "vmlinuz:$KERNEL"; do
+for f in "{efi}:$BOOT_EFI" "vmlinuz:$KERNEL"; do
   name=${f%%:*}
   cp "${f#*:}" "$TMP/$name.unsigned"
   # Distribution signatures make way for the user's own.
@@ -182,7 +191,7 @@ for f in "BOOTX64.EFI:$BOOT_EFI" "vmlinuz:$KERNEL"; do
   sbsign --key "$SB/db.key" --cert "$SB/db.crt" --output "$TMP/$name" "$TMP/$name.unsigned" >/dev/null
   rm -f "$TMP/$name.unsigned"
 done
-BOOT_EFI=$TMP/BOOTX64.EFI
+BOOT_EFI=$TMP/{efi}
 KERNEL=$TMP/vmlinuz
 # Enrollment files: the user's certificate as platform key, key exchange key and db.
 sbsiglist --owner {owner} --type x509 --output "$TMP/db.esl" "$SB/db.cer"
@@ -234,7 +243,7 @@ stat -c %s "$OUT/{id}.raw" > "$STAGE/install/system.size"
     format!(
         r#"#!/bin/sh
 {header}# Assembles the bootable ISO from the mkosi output (run `mkosi build` first).
-# UEFI x86-64; the same file boots from a DVD, a VM or a USB stick.
+# UEFI {arch_label}; the same file boots from a DVD, a VM or a USB stick.
 # Needs: xorriso, mtools, dosfstools (mkfs.fat){zstd_note}{sb_note}. `lf build` runs it for you.
 set -eu
 cd "$(dirname "$0")"
@@ -265,7 +274,7 @@ KB=$(du -kc "$KERNEL" "$OUT/$ID.live.initrd" "$BOOT_EFI" | tail -n1 | cut -f1)
 mkfs.fat -C -n LF_BOOT "$EFI" $((KB + KB / 8 + 8192)) >/dev/null
 export MTOOLS_SKIP_CHECK=1
 mmd -i "$EFI" ::/EFI ::/EFI/BOOT ::/loader ::/loader/entries ::/live
-mcopy -i "$EFI" "$BOOT_EFI" ::/EFI/BOOT/BOOTX64.EFI
+mcopy -i "$EFI" "$BOOT_EFI" ::/EFI/BOOT/{efi}
 mcopy -i "$EFI" "$KERNEL" ::/live/vmlinuz
 mcopy -i "$EFI" "$OUT/$ID.live.initrd" ::/live/initrd.img
 printf 'timeout {timeout}\ndefault 01-live.conf\n{sb_loader}' > "$TMP/loader.conf"
@@ -291,12 +300,18 @@ echo "==> $OUT/$ID.iso"
         zstd_tool = if has_installer(r) { " zstd" } else { "" },
         sb_note = if sb { ", sbsigntools" } else { "" },
         sb_check = if sb { SB_CHECK } else { "" },
-        sb_sign = if sb { SB_SIGN.replace("{owner}", crate::secureboot::OWNER_GUID) } else { String::new() },
-        // systemd-boot enrolls the keys by itself in a VM, and offers it from
-        // its menu on a PC whose firmware is in Setup Mode.
+        sb_sign = if sb {
+            SB_SIGN.replace("{owner}", crate::secureboot::OWNER_GUID).replace("{efi}", r.base.arch.efi_fallback())
+        } else {
+            String::new()
+        },
+        efi = r.base.arch.efi_fallback(),
+        arch_label = r.base.arch.label(),
+        // systemd-boot enrolls the keys of `/loader/keys/auto` by itself in a
+        // VM, and offers it from its menu on a PC whose firmware is in Setup Mode.
         sb_loader = if sb { "secure-boot-enroll if-safe\\n" } else { "" },
         sb_keys = if sb {
-            "mmd -i \"$EFI\" ::/loader/keys ::/loader/keys/linux-factory\nfor v in PK KEK db; do mcopy -i \"$EFI\" \"$TMP/$v.auth\" \"::/loader/keys/linux-factory/$v.auth\"; done"
+            "mmd -i \"$EFI\" ::/loader/keys ::/loader/keys/auto\nfor v in PK KEK db; do mcopy -i \"$EFI\" \"$TMP/$v.auth\" \"::/loader/keys/auto/$v.auth\"; done"
         } else {
             ""
         },
@@ -331,7 +346,7 @@ HOST_DEFAULT={host}
 TZ_DEFAULT={tz}
 # systemd-boot finds the root partition by its type; GRUB entries name its PARTUUID.
 NEW_PARTUUIDS={partuuids}
-ROOT_TYPE={ROOT_X86_64}
+ROOT_TYPE={root_type}
 HOME_TYPE={HOME_TYPE}
 # Encrypt root and /home (LUKS2) with a passphrase typed now.
 ENCRYPT={encrypt}
@@ -638,6 +653,7 @@ fi
         tz = sh_quote(&r.base.timezone),
         partuuids = b(r.disk.bootloader != Bootloader::Grub),
         encrypt = b(r.disk.encryption),
+        root_type = r.base.arch.root_gpt_type(),
     )
 }
 

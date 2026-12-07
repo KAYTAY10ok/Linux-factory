@@ -33,6 +33,73 @@ macro_rules! string_enum {
 
 string_enum!(Distro { Arch = "arch", Debian = "debian", Ubuntu = "ubuntu", Fedora = "fedora" } default Arch);
 string_enum!(CpuArch { X86_64 = "x86_64", Aarch64 = "aarch64" } default X86_64);
+impl CpuArch {
+    /// The architecture this program runs on, when images can be built for it.
+    pub fn host() -> Option<CpuArch> {
+        match std::env::consts::ARCH {
+            "x86_64" => Some(CpuArch::X86_64),
+            "aarch64" => Some(CpuArch::Aarch64),
+            _ => None,
+        }
+    }
+    /// mkosi's name (`Architecture=`).
+    pub fn mkosi(self) -> &'static str {
+        match self {
+            CpuArch::X86_64 => "x86-64",
+            CpuArch::Aarch64 => "arm64",
+        }
+    }
+    /// EFI file name suffix: `systemd-boot<x64>.efi`.
+    pub fn efi_suffix(self) -> &'static str {
+        match self {
+            CpuArch::X86_64 => "x64",
+            CpuArch::Aarch64 => "aa64",
+        }
+    }
+    /// The firmware's fallback boot loader on removable media and disks: `\EFI\BOOT\<name>`.
+    pub fn efi_fallback(self) -> &'static str {
+        match self {
+            CpuArch::X86_64 => "BOOTX64.EFI",
+            CpuArch::Aarch64 => "BOOTAA64.EFI",
+        }
+    }
+    /// GPT type of a root partition (Discoverable Partitions Specification).
+    pub fn root_gpt_type(self) -> &'static str {
+        match self {
+            CpuArch::X86_64 => "4f68bce3-e8cd-4db1-96e7-fbcaf984b709",
+            CpuArch::Aarch64 => "b921b045-1df0-41c3-af44-4c6f280d3fae",
+        }
+    }
+    /// QEMU system emulator.
+    pub fn qemu(self) -> &'static str {
+        match self {
+            CpuArch::X86_64 => "qemu-system-x86_64",
+            CpuArch::Aarch64 => "qemu-system-aarch64",
+        }
+    }
+    /// The first serial port, as the kernel names it.
+    pub fn serial_console(self) -> &'static str {
+        match self {
+            CpuArch::X86_64 => "ttyS0",
+            CpuArch::Aarch64 => "ttyAMA0",
+        }
+    }
+    /// Debian multiarch triplet (`/usr/lib/<triplet>`).
+    pub fn triplet(self) -> &'static str {
+        match self {
+            CpuArch::X86_64 => "x86_64-linux-gnu",
+            CpuArch::Aarch64 => "aarch64-linux-gnu",
+        }
+    }
+    /// Human name.
+    pub fn label(self) -> &'static str {
+        match self {
+            CpuArch::X86_64 => "x86-64",
+            CpuArch::Aarch64 => "ARM64",
+        }
+    }
+}
+
 string_enum!(Kernel { Default = "default", Lts = "lts", Hardened = "hardened", Zen = "zen", Lowlatency = "lowlatency" } default Default);
 string_enum!(Environment { Hyprland = "hyprland", Plasma = "plasma", Gnome = "gnome", None = "none" } default Hyprland);
 string_enum!(DisplayManager { Auto = "auto", Sddm = "sddm", Gdm = "gdm", Greetd = "greetd", Ly = "ly", None = "none" } default Auto);

@@ -52,7 +52,7 @@
       <span>{tr('Cible', 'Target')}</span>
       <select bind:value={r.base.arch}>
         <option value="x86_64">x86_64</option>
-        <option value="aarch64" disabled>aarch64</option>
+        <option value="aarch64" disabled={!distro?.aarch64}>aarch64</option>
       </select>
     </label>
     <label class="fld">

@@ -62,6 +62,7 @@ for agent in \
     /usr/lib/polkit-kde-authentication-agent-1 \
     /usr/libexec/polkit-kde-authentication-agent-1 \
     /usr/lib/x86_64-linux-gnu/libexec/polkit-kde-authentication-agent-1 \
+    /usr/lib/aarch64-linux-gnu/libexec/polkit-kde-authentication-agent-1 \
     /usr/libexec/polkit-mate-authentication-agent-1 \
     /usr/lib/mate-polkit/polkit-mate-authentication-agent-1 \
     /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 \

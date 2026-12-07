@@ -137,6 +137,8 @@ export interface DistroInfo {
   name: string; logo: string; package_manager: string; default_release: string;
   releases: { id: string; name: string }[]; desc: I18n; kernels: Record<string, string[]>;
   admin_group: string; bootloaders: Record<string, string[]>; base: string[];
+  /** ARM (aarch64) builds: renamed and x86-only packages; absent when the distribution has none. */
+  aarch64?: { rename: Record<string, string>; drop: string[] } | null;
 }
 export interface Catalog {
   distros: Record<string, DistroInfo>;
