@@ -51,6 +51,6 @@
 
 <style>
   .kb { display: grid; grid-template-columns: 1fr 1.3fr auto; gap: 6px; }
-  .add { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 7px; border-radius: 8px; border: 1px dashed var(--line-2); background: transparent; color: var(--fg-2); cursor: pointer; }
+  .add { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 7px; border-radius: var(--r); border: 1px dashed var(--line-2); background: transparent; color: var(--fg-2); cursor: pointer; }
   .icon-btn { border: 0; background: transparent; color: var(--muted); cursor: pointer; display: flex; align-items: center; }
 </style>

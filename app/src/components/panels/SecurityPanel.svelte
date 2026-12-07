@@ -29,7 +29,6 @@
   const TOGGLES: [string, string, string, string, string][] = [
     ['apparmor', 'AppArmor', 'AppArmor', 'Confinement des applications', 'Application confinement'],
     ['fail2ban', 'fail2ban', 'fail2ban', 'Bannit les IP qui forcent les connexions', 'Bans IPs that brute-force logins'],
-    ['mac_randomization', 'Adresse MAC aléatoire', 'Random MAC address', 'Plus difficile à pister sur les Wi-Fi publics', 'Harder to track on public Wi-Fi'],
     ['kernel_hardening', 'Noyau durci', 'Kernel hardening', 'sysctl et options de démarrage restrictives', 'Restrictive sysctl and boot options'],
     ['usbguard', 'USBGuard', 'USBGuard', 'Bloque les nouveaux périphériques USB', 'Blocks new USB devices'],
     ['firejail', 'Firejail', 'Firejail', 'Bac à sable pour navigateurs et lecteurs', 'Sandbox for browsers and players'],
@@ -59,19 +58,6 @@
   </Row>
 </Section>
 
-<Section title="DNS" hint={tr('Résolution des noms de domaine. Chiffrée (DoT/DoH), elle empêche ton fournisseur d’accès de voir les sites visités.', 'Domain name resolution. When encrypted (DoT/DoH), your ISP cannot see which sites you visit.')}>
-  <Row label={tr('Fournisseur', 'Provider')}><Choice bind:value={s.dns.provider} enumName="DnsProvider" /></Row>
-  {#if s.dns.provider !== 'system'}
-    <Row label={tr('Chiffrement', 'Encryption')}><Choice bind:value={s.dns.protocol} enumName="DnsProtocol" /></Row>
-    <Row label="DNSSEC"><Choice bind:value={s.dns.dnssec} enumName="Dnssec" /></Row>
-  {/if}
-  {#if s.dns.provider === 'custom'}
-    <Row label={tr('Serveurs', 'Servers')}><input value={s.dns.servers.join(' ')} placeholder="1.1.1.1 9.9.9.9" oninput={(e) => (s.dns.servers = (e.target as HTMLInputElement).value.split(/[\s,]+/).filter(Boolean))} /></Row>
-  {/if}
-  {#if s.dns.provider === 'nextdns'}
-    <Row label="NextDNS ID"><input bind:value={s.dns.nextdns_id} spellcheck="false" /></Row>
-  {/if}
-</Section>
 
 <Section title={tr('Protections', 'Protections')}>
   {#each TOGGLES as [key, fr, en, dfr, den]}
@@ -84,7 +70,7 @@
 
 <style>
   .profiles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .profile { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 9px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg-2); color: var(--fg); cursor: pointer; }
+  .profile { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 9px; border-radius: var(--r); border: 1px solid var(--line); background: var(--bg-2); color: var(--fg); cursor: pointer; }
   .profile b { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
   .profile span { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
   .profile.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }

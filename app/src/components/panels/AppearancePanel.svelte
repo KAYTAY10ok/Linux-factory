@@ -163,12 +163,12 @@
 
 <style>
   .walls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-  .wall { aspect-ratio: 16 / 10; border-radius: 8px; border: 2px solid transparent; background-size: cover; background-position: center; cursor: pointer; background-color: var(--bg-2); color: var(--fg-2); display: grid; place-items: center; }
+  .wall { aspect-ratio: 16 / 10; border-radius: var(--r); border: 2px solid transparent; background-size: cover; background-position: center; cursor: pointer; background-color: var(--bg-2); color: var(--fg-2); display: grid; place-items: center; }
   .wall.on { border-color: var(--accent); }
   .wall.add { border: 1px dashed var(--line-2); }
   .sw-row { display: flex; gap: 4px; }
-  .sw-row span { flex: 1; height: 22px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.1); }
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--bg-2); color: var(--fg); cursor: pointer; font-size: 12.5px; }
+  .sw-row span { flex: 1; height: 22px; border-radius: var(--r); border: 1px solid rgba(255, 255, 255, 0.1); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 10px; border-radius: var(--r); border: 1px solid var(--line-2); background: var(--bg-2); color: var(--fg); cursor: pointer; font-size: 12.5px; }
   .btn.small { padding: 4px 8px; font-size: 12px; }
   .grad { display: flex; flex-direction: column; gap: 6px; }
   .grad-item { display: flex; align-items: center; gap: 6px; }

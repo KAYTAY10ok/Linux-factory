@@ -15,7 +15,7 @@ releases = [{ id = "rolling", name = "Rolling release" }]
 repositories = ["core", "extra"]
 multilib_repository = "multilib"
 base = [
-  "base", "systemd", "sudo", "linux-firmware", "networkmanager", "nano", "less",
+  "base", "systemd", "linux-firmware", "nano", "less",
   "man-db", "git", "curl", "wget", "unzip", "kbd", "polkit", "xdg-user-dirs",
 ]
 microcode = ["amd-ucode", "intel-ucode"]
@@ -47,7 +47,7 @@ releases = [
 ]
 repositories = ["main", "contrib", "non-free", "non-free-firmware"]
 base = [
-  "systemd", "systemd-sysv", "udev", "dbus", "sudo", "network-manager", "nano", "less",
+  "systemd", "systemd-sysv", "udev", "dbus", "nano", "less",
   "man-db", "git", "curl", "wget", "unzip", "ca-certificates", "locales", "kbd",
   "firmware-linux-free", "policykit-1", "xdg-user-dirs",
 ]
@@ -76,7 +76,7 @@ releases = [
 ]
 repositories = ["main", "restricted", "universe", "multiverse"]
 base = [
-  "systemd", "systemd-sysv", "udev", "dbus", "sudo", "network-manager", "nano", "less",
+  "systemd", "systemd-sysv", "udev", "dbus", "nano", "less",
   "man-db", "git", "curl", "wget", "unzip", "ca-certificates", "locales", "kbd",
   "linux-firmware", "polkitd", "xdg-user-dirs",
 ]
@@ -108,7 +108,7 @@ releases = [
 ]
 repositories = []
 base = [
-  "systemd", "systemd-udev", "dbus", "sudo", "NetworkManager", "NetworkManager-wifi", "nano",
+  "systemd", "systemd-udev", "dbus", "nano",
   "less", "man-db", "git", "curl", "wget", "unzip", "kbd", "linux-firmware", "passwd",
   "shadow-utils", "util-linux", "polkit", "xdg-user-dirs",
 ]

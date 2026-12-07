@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from '../Icon.svelte';
-  import { app, now, palette, tr } from '../../lib/state.svelte';
+  import { app, goTo, now, palette, tr } from '../../lib/state.svelte';
   import { dropzone, dropIndex, startDrag, drag } from '../../lib/drag.svelte';
   import { MODULES, placeModule, type Zone } from '../../lib/modules';
   import { SONGS } from '../../lib/sim';
@@ -92,7 +92,7 @@
          --bg:{bar.style === 'solid' || bar.style === 'floating' ? p.background + 'e6' : 'transparent'}; --line:{p.accent}"
   onpointerdown={() => {
     app.selected = { kind: 'bar' };
-    app.section = 'bar';
+    goTo('bar');
   }}
   role="toolbar"
   tabindex="-1"

@@ -372,10 +372,22 @@ fedora = ["pipewire", "wireplumber", "pipewire-pulseaudio", "pipewire-alsa", "pa
 name = "Wayland utilities"
 category = "desktop"
 hidden = true
-arch = ["grim", "slurp", "wl-clipboard", "brightnessctl", "network-manager-applet", "blueman", "bluez", "bluez-utils", "jq", "libnotify", "hyprpolkitagent"]
-debian = ["grim", "slurp", "wl-clipboard", "brightnessctl", "network-manager-applet", "blueman", "bluez", "jq", "libnotify-bin", "mate-polkit"]
-ubuntu = ["grim", "slurp", "wl-clipboard", "brightnessctl", "network-manager-applet", "blueman", "bluez", "jq", "libnotify-bin", "mate-polkit"]
-fedora = ["grim", "slurp", "wl-clipboard", "brightnessctl", "network-manager-applet", "blueman", "bluez", "jq", "libnotify", "mate-polkit"]
+arch = ["grim", "slurp", "wl-clipboard", "brightnessctl", "jq", "libnotify", "hyprpolkitagent"]
+debian = ["grim", "slurp", "wl-clipboard", "brightnessctl", "jq", "libnotify-bin", "mate-polkit"]
+ubuntu = ["grim", "slurp", "wl-clipboard", "brightnessctl", "jq", "libnotify-bin", "mate-polkit"]
+fedora = ["grim", "slurp", "wl-clipboard", "brightnessctl", "jq", "libnotify", "mate-polkit"]
+
+[apps.nm-applet]
+name = "Network applet"
+category = "desktop"
+hidden = true
+all = ["network-manager-applet"]
+
+[apps.blueman]
+name = "Blueman"
+category = "desktop"
+hidden = true
+all = ["blueman"]
 
 [apps.fonts]
 name = "Fonts"
@@ -1242,3 +1254,155 @@ category = "system"
 desc = { fr = "Moniteur de processus", en = "Process viewer" }
 all = ["htop"]
 terminal = true
+
+# ── System architecture components (system.*) ──
+
+[apps.networkmanager]
+name = "NetworkManager"
+category = "system"
+hidden = true
+arch = ["networkmanager"]
+debian = ["network-manager"]
+ubuntu = ["network-manager"]
+fedora = ["NetworkManager", "NetworkManager-wifi"]
+
+[apps.networkd]
+name = "systemd-networkd"
+category = "system"
+hidden = true
+arch = []
+debian = []
+ubuntu = []
+fedora = ["systemd-networkd"]
+
+[apps.iwd]
+name = "iwd"
+category = "system"
+hidden = true
+all = ["iwd"]
+
+[apps.wpa-supplicant]
+name = "wpa_supplicant"
+category = "system"
+hidden = true
+arch = ["wpa_supplicant"]
+debian = ["wpasupplicant"]
+ubuntu = ["wpasupplicant"]
+fedora = ["wpa_supplicant"]
+
+[apps.pulseaudio]
+name = "PulseAudio"
+category = "desktop"
+hidden = true
+arch = ["pulseaudio", "pulseaudio-alsa", "pulseaudio-bluetooth", "pavucontrol", "playerctl"]
+debian = ["pulseaudio", "pulseaudio-module-bluetooth", "pavucontrol", "playerctl"]
+ubuntu = ["pulseaudio", "pulseaudio-module-bluetooth", "pavucontrol", "playerctl"]
+fedora = ["pulseaudio", "pulseaudio-module-bluetooth", "pavucontrol", "playerctl"]
+
+[apps.bluetooth]
+name = "BlueZ"
+category = "system"
+hidden = true
+arch = ["bluez", "bluez-utils"]
+debian = ["bluez"]
+ubuntu = ["bluez"]
+fedora = ["bluez"]
+
+[apps.sudo]
+name = "sudo"
+category = "system"
+hidden = true
+all = ["sudo"]
+
+[apps.doas]
+name = "doas"
+category = "system"
+hidden = true
+arch = ["opendoas"]
+debian = ["doas"]
+ubuntu = ["doas"]
+fedora = "none"
+
+[apps.mkinitcpio]
+name = "mkinitcpio"
+category = "system"
+hidden = true
+arch = ["mkinitcpio"]
+debian = "none"
+ubuntu = "none"
+fedora = "none"
+
+[apps.dracut]
+name = "dracut"
+category = "system"
+hidden = true
+all = ["dracut"]
+
+[apps.booster]
+name = "booster"
+category = "system"
+hidden = true
+arch = ["booster"]
+debian = "none"
+ubuntu = "none"
+fedora = "none"
+
+[apps.initramfs-tools]
+name = "initramfs-tools"
+category = "system"
+hidden = true
+arch = "none"
+debian = ["initramfs-tools"]
+ubuntu = ["initramfs-tools"]
+fedora = "none"
+
+[apps.timesync]
+name = "Time synchronization"
+category = "system"
+hidden = true
+arch = []
+debian = ["systemd-timesyncd"]
+ubuntu = ["systemd-timesyncd"]
+fedora = ["chrony"]
+
+[apps.oomd]
+name = "systemd-oomd"
+category = "system"
+hidden = true
+arch = []
+debian = ["systemd-oomd"]
+ubuntu = ["systemd-oomd"]
+fedora = ["systemd-oomd-defaults"]
+
+[apps.gpu-amd]
+name = "AMD graphics (Mesa, Vulkan)"
+category = "system"
+hidden = true
+arch = ["mesa", "vulkan-radeon"]
+debian = ["mesa-vulkan-drivers", "mesa-va-drivers"]
+ubuntu = ["mesa-vulkan-drivers", "mesa-va-drivers"]
+fedora = ["mesa-vulkan-drivers", "mesa-va-drivers"]
+
+[apps.gpu-intel]
+name = "Intel graphics (Mesa, Vulkan, VA-API)"
+category = "system"
+hidden = true
+arch = ["mesa", "vulkan-intel", "intel-media-driver"]
+debian = ["mesa-vulkan-drivers", "intel-media-va-driver"]
+ubuntu = ["mesa-vulkan-drivers", "intel-media-va-driver"]
+fedora = ["mesa-vulkan-drivers", "libva-intel-media-driver"]
+
+[apps.gpu-vm]
+name = "Virtual machine guest tools"
+category = "system"
+hidden = true
+all = ["qemu-guest-agent", "spice-vdagent"]
+
+[apps.firmware-nonfree]
+name = "Non-free firmware"
+category = "system"
+hidden = true
+arch = []
+debian = ["firmware-misc-nonfree", "firmware-amd-graphics", "firmware-iwlwifi", "firmware-realtek", "firmware-atheros"]
+ubuntu = []
+fedora = []

@@ -9,12 +9,13 @@
 </label>
 
 <style>
-  .toggle { display: inline-flex; align-items: center; gap: 9px; cursor: pointer; font-size: 12.5px; color: var(--fg); flex: 0 0 auto !important; }
+  .toggle { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12px; color: var(--fg); flex: 0 0 auto !important; min-height: 20px; }
   .toggle.disabled { opacity: 0.45; cursor: default; }
   input { position: absolute; opacity: 0; width: 0; height: 0; }
-  .track { width: 32px; height: 18px; border-radius: 99px; background: var(--line-2); position: relative; transition: background 0.15s; flex-shrink: 0; }
-  .knob { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 99px; background: #fff; transition: transform 0.15s; }
-  input:checked + .track { background: var(--accent); }
-  input:checked + .track .knob { transform: translateX(14px); }
-  input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .track { width: 28px; height: 14px; background: var(--bg-0); border: 1px solid var(--line-2); position: relative; flex-shrink: 0; transition: background 0.12s, border-color 0.12s; }
+  .knob { position: absolute; top: 2px; left: 2px; width: 8px; height: 8px; background: var(--muted); transition: transform 0.12s, background 0.12s; }
+  input:checked + .track { background: var(--accent-bg); border-color: var(--accent); }
+  input:checked + .track .knob { transform: translateX(14px); background: var(--accent-2); }
+  input:focus-visible + .track { outline: 1px solid var(--accent-2); outline-offset: 2px; }
+  .txt { line-height: 1.3; }
 </style>

@@ -68,7 +68,14 @@ string_enum!(WidgetStyle { Glass = "glass", Solid = "solid", Transparent = "tran
 string_enum!(Placement { Tile = "tile", Float = "float" } default Tile);
 string_enum!(Filesystem { Ext4 = "ext4", Btrfs = "btrfs", Xfs = "xfs" } default Btrfs);
 string_enum!(Bootloader { SystemdBoot = "systemd-boot", Grub = "grub", Limine = "limine" } default SystemdBoot);
-string_enum!(Swap { None = "none", Zram = "zram", File = "file" } default Zram);
+string_enum!(Swap { None = "none", Zram = "zram", File = "file", Partition = "partition" } default Zram);
+string_enum!(Initramfs { Auto = "auto", Mkinitcpio = "mkinitcpio", Dracut = "dracut", Booster = "booster", InitramfsTools = "initramfs-tools" } default Auto);
+string_enum!(NetManager { NetworkManager = "networkmanager", Networkd = "networkd", None = "none" } default NetworkManager);
+string_enum!(WifiBackend { WpaSupplicant = "wpa_supplicant", Iwd = "iwd", None = "none" } default WpaSupplicant);
+string_enum!(AudioServer { Pipewire = "pipewire", Pulseaudio = "pulseaudio", None = "none" } default Pipewire);
+string_enum!(GpuDriver { Amd = "amd", Intel = "intel", Nvidia = "nvidia", Vm = "vm" } default Amd);
+string_enum!(Privilege { Sudo = "sudo", Doas = "doas", Run0 = "run0" } default Sudo);
+string_enum!(AurHelper { None = "none", Paru = "paru", Yay = "yay" } default None);
 string_enum!(SecProfile { Standard = "standard", Hardened = "hardened", Paranoid = "paranoid", Custom = "custom" } default Standard);
 string_enum!(FirewallBackend { Nftables = "nftables", Ufw = "ufw", Firewalld = "firewalld", None = "none" } default Nftables);
 string_enum!(DnsProvider {
@@ -89,6 +96,8 @@ pub struct Recipe {
     pub base: Base,
     pub users: Vec<User>,
     pub disk: Disk,
+    /// Low-level architecture: kernel, boot, network, audio, drivers, services…
+    pub system: System,
     pub desktop: Desktop,
     pub appearance: Appearance,
     pub bar: Bar,
@@ -197,6 +206,15 @@ pub struct Disk {
     pub swap_size_gb: u32,
     /// Size of the generated disk image (VM).
     pub size_gb: u32,
+    /// EFI system partition size in MiB.
+    pub esp_size_mb: u32,
+    /// Separate `/home` partition.
+    pub home_partition: bool,
+    pub home_size_gb: u32,
+    /// Btrfs subvolumes created inside the root file system.
+    pub subvolumes: Vec<String>,
+    /// Root mount options. Empty = automatic (`compress=zstd:1,noatime` on Btrfs, `noatime` otherwise).
+    pub mount_options: String,
 }
 impl Default for Disk {
     fn default() -> Self {
@@ -209,7 +227,165 @@ impl Default for Disk {
             swap: Swap::Zram,
             swap_size_gb: 4,
             size_gb: 24,
+            esp_size_mb: 1024,
+            home_partition: false,
+            home_size_gb: 8,
+            subvolumes: vec!["/home".into(), "/var/log".into(), "/var/cache".into()],
+            mount_options: String::new(),
         }
+    }
+}
+
+/// Low-level architecture of the system, from drivers to services.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct System {
+    pub kernel: KernelConfig,
+    pub boot: BootConfig,
+    pub network: NetworkConfig,
+    pub audio: AudioConfig,
+    pub graphics: GraphicsConfig,
+    pub services: ServicesConfig,
+    pub journal: JournalConfig,
+    /// How administrators get root: `sudo`, `doas` or systemd's `run0`.
+    pub privilege: Privilege,
+    /// Network time synchronization (systemd-timesyncd, chrony on Fedora).
+    pub ntp: bool,
+    /// systemd-oomd: kills runaway processes before the system freezes.
+    pub oomd: bool,
+    /// Environment variables for every session (`/etc/environment.d`, Hyprland `env`).
+    pub environment: BTreeMap<String, String>,
+    pub package_manager: PackageManagerConfig,
+}
+impl Default for System {
+    fn default() -> Self {
+        System {
+            kernel: KernelConfig::default(),
+            boot: BootConfig::default(),
+            network: NetworkConfig::default(),
+            audio: AudioConfig::default(),
+            graphics: GraphicsConfig::default(),
+            services: ServicesConfig::default(),
+            journal: JournalConfig::default(),
+            privilege: Privilege::Sudo,
+            ntp: true,
+            oomd: true,
+            environment: BTreeMap::new(),
+            package_manager: PackageManagerConfig::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct KernelConfig {
+    /// Initramfs generator used by the installed system (`auto` = the distribution's default).
+    pub initramfs: Initramfs,
+    /// Extra kernel command line parameters.
+    pub cmdline: Vec<String>,
+    /// Modules loaded at boot (`/etc/modules-load.d`).
+    pub modules: Vec<String>,
+    /// Modules never loaded (`/etc/modprobe.d`, `module_blacklist=`).
+    pub blacklist: Vec<String>,
+    /// Extra sysctl settings (`/etc/sysctl.d`).
+    pub sysctl: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BootConfig {
+    /// Seconds the boot menu waits (0 = hidden).
+    pub timeout: u32,
+}
+impl Default for BootConfig {
+    fn default() -> Self {
+        BootConfig { timeout: 3 }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NetworkConfig {
+    pub manager: NetManager,
+    pub wifi: WifiBackend,
+    pub ipv6: bool,
+    /// Extra `/etc/hosts` lines (`10.0.0.2 nas`).
+    pub hosts: Vec<String>,
+}
+impl Default for NetworkConfig {
+    fn default() -> Self {
+        NetworkConfig {
+            manager: NetManager::NetworkManager,
+            wifi: WifiBackend::WpaSupplicant,
+            ipv6: true,
+            hosts: vec![],
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AudioConfig {
+    pub server: AudioServer,
+    /// Smaller PipeWire buffers for music production and live audio.
+    pub low_latency: bool,
+    pub bluetooth: bool,
+}
+impl Default for AudioConfig {
+    fn default() -> Self {
+        AudioConfig { server: AudioServer::Pipewire, low_latency: false, bluetooth: true }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GraphicsConfig {
+    /// GPU drivers to include. The default image runs on AMD, Intel and virtual machines.
+    pub drivers: Vec<GpuDriver>,
+}
+impl Default for GraphicsConfig {
+    fn default() -> Self {
+        GraphicsConfig { drivers: vec![GpuDriver::Amd, GpuDriver::Intel, GpuDriver::Vm] }
+    }
+}
+
+/// systemd units changed on top of what the recipe enables.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct ServicesConfig {
+    pub enable: Vec<String>,
+    pub disable: Vec<String>,
+    pub mask: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct JournalConfig {
+    /// Keep logs across reboots.
+    pub persistent: bool,
+    pub max_use_mb: u32,
+}
+impl Default for JournalConfig {
+    fn default() -> Self {
+        JournalConfig { persistent: true, max_use_mb: 256 }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PackageManagerConfig {
+    /// Parallel downloads (pacman, dnf).
+    pub parallel_downloads: u32,
+    /// Non-free components: Debian non-free firmware, Ubuntu restricted/multiverse, Fedora RPM Fusion.
+    pub nonfree: bool,
+    /// Arch multilib repository (32-bit libraries), also enabled automatically for Steam.
+    pub multilib: bool,
+    /// AUR helper installed at first boot (Arch).
+    pub aur_helper: AurHelper,
+}
+impl Default for PackageManagerConfig {
+    fn default() -> Self {
+        PackageManagerConfig { parallel_downloads: 5, nonfree: true, multilib: false, aur_helper: AurHelper::None }
     }
 }
 

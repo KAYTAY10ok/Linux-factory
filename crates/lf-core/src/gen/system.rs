@@ -10,8 +10,72 @@ pub fn generate(ctx: &Ctx, files: &mut Files) -> Result<(), RenderError> {
     let s = &r.security;
     let d = ctx.distro;
 
-    if matches!(d, Distro::Arch | Distro::Fedora) {
-        files.add_mode(format!("{}/etc/sudoers.d/10-linux-factory", super::ROOT), "%wheel ALL=(ALL:ALL) ALL\n", 0o440);
+    // ── Privilege ──
+    let admin_group = &ctx.catalog.distro(d).admin_group;
+    match r.system.privilege {
+        Privilege::Sudo if matches!(d, Distro::Arch | Distro::Fedora) => {
+            files.add_mode(
+                format!("{}/etc/sudoers.d/10-linux-factory", super::ROOT),
+                "%wheel ALL=(ALL:ALL) ALL\n",
+                0o440,
+            );
+        }
+        Privilege::Doas => {
+            files.add_mode(
+                format!("{}/etc/doas.conf", super::ROOT),
+                format!("# Linux Factory: administrators ({admin_group}) may run commands as root.\npermit persist :{admin_group}\n"),
+                0o400,
+            );
+        }
+        _ => {}
+    }
+
+    // ── Kernel ──
+    kernel_files(ctx, files);
+
+    // ── Network ──
+    network_files(ctx, files);
+
+    // ── Audio ──
+    if r.system.audio.server == AudioServer::Pipewire && r.system.audio.low_latency {
+        files.root(
+            "/etc/pipewire/pipewire.conf.d/90-linux-factory-lowlatency.conf",
+            "# Linux Factory: low latency (about 2.7 ms at 48 kHz)\ncontext.properties = {\n    default.clock.rate        = 48000\n    default.clock.quantum     = 128\n    default.clock.min-quantum = 32\n    default.clock.max-quantum = 1024\n}\n",
+        );
+    }
+
+    // ── Journal, environment ──
+    let j = &r.system.journal;
+    files.root(
+        "/etc/systemd/journald.conf.d/90-linux-factory.conf",
+        format!(
+            "[Journal]\nStorage={}\nSystemMaxUse={}M\n",
+            if j.persistent { "persistent" } else { "volatile" },
+            j.max_use_mb
+        ),
+    );
+    let env = environment(ctx);
+    if !env.is_empty() {
+        let mut d_conf = String::from("# Linux Factory: session environment\n");
+        let mut profile = String::from("# Linux Factory: login shell environment\n");
+        for (k, v) in &env {
+            let _ = writeln!(d_conf, "{k}={v}");
+            let _ = writeln!(profile, "export {k}={}", sh_quote(v));
+        }
+        files.root("/etc/environment.d/90-linux-factory.conf", d_conf);
+        files.root("/etc/profile.d/linux-factory-env.sh", profile);
+    }
+
+    // ── Boot menu ──
+    if r.disk.bootloader != Bootloader::Grub {
+        files.root(
+            "/efi/loader/loader.conf",
+            format!(
+                "timeout {}\nconsole-mode keep\neditor {}\n",
+                r.system.boot.timeout,
+                if r.security.kernel_hardening { "no" } else { "yes" }
+            ),
+        );
     }
 
     // ── Firewall ──
@@ -28,7 +92,9 @@ pub fn generate(ctx: &Ctx, files: &mut Files) -> Result<(), RenderError> {
     // ── DNS ──
     if s.dns.provider != DnsProvider::System {
         files.root("/etc/systemd/resolved.conf.d/90-linux-factory.conf", resolved_conf(ctx));
-        files.root("/etc/NetworkManager/conf.d/90-linux-factory-dns.conf", "[main]\ndns=systemd-resolved\n");
+        if r.system.network.manager == NetManager::NetworkManager {
+            files.root("/etc/NetworkManager/conf.d/90-linux-factory-dns.conf", "[main]\ndns=systemd-resolved\n");
+        }
         if s.dns.protocol == DnsProtocol::Doh {
             files.root("/etc/linux-factory/dnscrypt-proxy.toml", dnscrypt_conf(ctx));
             files.root("/etc/systemd/system/linux-factory-dnscrypt.service", DNSCRYPT_UNIT);
@@ -39,7 +105,14 @@ pub fn generate(ctx: &Ctx, files: &mut Files) -> Result<(), RenderError> {
     if s.kernel_hardening {
         files.root("/etc/sysctl.d/90-linux-factory-hardening.conf", sysctl(s.profile == SecProfile::Paranoid));
     }
-    if s.mac_randomization {
+    if s.mac_randomization && r.system.network.manager != NetManager::NetworkManager {
+        // systemd-networkd / iwd: random MAC addresses through udev link policy and iwd.
+        files.root(
+            "/etc/systemd/network/01-linux-factory-mac.link",
+            "[Match]\nOriginalName=*\n\n[Link]\nNamePolicy=keep kernel database onboard slot path\nAlternativeNamesPolicy=database onboard slot path\nMACAddressPolicy=random\n",
+        );
+    }
+    if s.mac_randomization && r.system.network.manager == NetManager::NetworkManager {
         let mode = if s.profile == SecProfile::Paranoid { "random" } else { "stable" };
         files.root(
             "/etc/NetworkManager/conf.d/90-linux-factory-mac.conf",
@@ -290,6 +363,119 @@ fn display_manager(ctx: &Ctx, files: &mut Files) {
     }
 }
 
+/// Kernel modules, blacklist, sysctl, initramfs configuration.
+fn kernel_files(ctx: &Ctx, files: &mut Files) {
+    let r = ctx.recipe;
+    let k = &r.system.kernel;
+    let nvidia = r.system.graphics.drivers.contains(&GpuDriver::Nvidia);
+    if !k.modules.is_empty() {
+        files.root(
+            "/etc/modules-load.d/linux-factory.conf",
+            format!("# Linux Factory: loaded at boot\n{}\n", k.modules.join("\n")),
+        );
+    }
+    if !k.blacklist.is_empty() {
+        let mut b = String::from("# Linux Factory: never loaded\n");
+        for m in &k.blacklist {
+            let _ = writeln!(b, "blacklist {m}\ninstall {m} /bin/false");
+        }
+        files.root("/etc/modprobe.d/linux-factory-blacklist.conf", b);
+    }
+    if nvidia {
+        files.root("/etc/modprobe.d/linux-factory-nvidia.conf", "options nvidia_drm modeset=1 fbdev=1\n");
+    }
+    if !k.sysctl.is_empty() {
+        let mut c = String::from("# Linux Factory: custom kernel settings\n");
+        for (key, v) in &k.sysctl {
+            let _ = writeln!(c, "{key} = {v}");
+        }
+        files.root("/etc/sysctl.d/80-linux-factory.conf", c);
+    }
+    let encrypt = r.disk.encryption;
+    match ctx.comps.initramfs {
+        Initramfs::Mkinitcpio => {
+            let mut modules = k.modules.clone();
+            if nvidia {
+                modules.extend(["nvidia", "nvidia_modeset", "nvidia_uvm", "nvidia_drm"].map(String::from));
+            }
+            let hooks = format!(
+                "base systemd autodetect microcode modconf kms keyboard sd-vconsole block{} filesystems fsck",
+                if encrypt { " sd-encrypt" } else { "" }
+            );
+            files.root(
+                "/etc/mkinitcpio.conf.d/90-linux-factory.conf",
+                format!("# Linux Factory\nMODULES=({})\nHOOKS=({hooks})\nCOMPRESSION=\"zstd\"\n", modules.join(" ")),
+            );
+        }
+        Initramfs::Dracut => {
+            let mut c = String::from("# Linux Factory\nhostonly=\"no\"\ncompress=\"zstd\"\n");
+            if encrypt {
+                c.push_str("add_dracutmodules+=\" crypt \"\n");
+            }
+            if !k.modules.is_empty() {
+                let _ = writeln!(c, "force_drivers+=\" {} \"", k.modules.join(" "));
+            }
+            files.root("/etc/dracut.conf.d/90-linux-factory.conf", c);
+        }
+        Initramfs::Booster => {
+            let mut c = String::from("# Linux Factory\nuniversal: true\ncompression: zstd\n");
+            if !k.modules.is_empty() {
+                let _ = writeln!(c, "modules_force_load: {}", k.modules.join(","));
+            }
+            files.root("/etc/booster.yaml", c);
+        }
+        Initramfs::InitramfsTools => {
+            files.root("/etc/initramfs-tools/conf.d/90-linux-factory", "COMPRESS=zstd\n");
+        }
+        Initramfs::Auto => {}
+    }
+}
+
+/// systemd-networkd and iwd configuration.
+fn network_files(ctx: &Ctx, files: &mut Files) {
+    let n = &ctx.recipe.system.network;
+    let ra = if n.ipv6 { "yes" } else { "no" };
+    if n.manager == NetManager::Networkd {
+        files.root(
+            "/etc/systemd/network/20-wired.network",
+            format!("[Match]\nName=en* eth*\nType=ether\n\n[Network]\nDHCP=yes\nIPv6AcceptRA={ra}\n\n[DHCPv4]\nRouteMetric=100\n"),
+        );
+        if n.wifi != WifiBackend::None {
+            files.root(
+                "/etc/systemd/network/25-wireless.network",
+                format!("[Match]\nName=wl*\nType=wlan\n\n[Network]\nDHCP=yes\nIPv6AcceptRA={ra}\nIgnoreCarrierLoss=3s\n\n[DHCPv4]\nRouteMetric=600\n"),
+            );
+        }
+    }
+    if n.wifi == WifiBackend::Iwd {
+        let random = if ctx.recipe.security.mac_randomization { "network" } else { "disabled" };
+        // iwd configures addresses itself only when no network manager does it.
+        let own = n.manager == NetManager::None;
+        files.root(
+            "/etc/iwd/main.conf",
+            format!("[General]\nEnableNetworkConfiguration={own}\nAddressRandomization={random}\n\n[Network]\nNameResolvingService=systemd\n"),
+        );
+        if n.manager == NetManager::NetworkManager {
+            files.root("/etc/NetworkManager/conf.d/90-linux-factory-iwd.conf", "[device]\nwifi.backend=iwd\n");
+        }
+    }
+}
+
+/// Session environment: the recipe's variables plus driver needs.
+pub fn environment(ctx: &Ctx) -> std::collections::BTreeMap<String, String> {
+    let r = ctx.recipe;
+    let mut env = std::collections::BTreeMap::new();
+    if r.system.graphics.drivers.contains(&GpuDriver::Nvidia) {
+        env.insert("LIBVA_DRIVER_NAME".to_string(), "nvidia".to_string());
+        env.insert("__GLX_VENDOR_LIBRARY_NAME".to_string(), "nvidia".to_string());
+        env.insert("NVD_BACKEND".to_string(), "direct".to_string());
+    }
+    for (k, v) in &r.system.environment {
+        env.insert(k.clone(), v.clone());
+    }
+    env
+}
+
 fn backports(ctx: &Ctx) -> (String, String) {
     let sources = "Types: deb\nURIs: http://deb.debian.org/debian\nSuites: trixie-backports\nComponents: main contrib non-free non-free-firmware\nSigned-By: /usr/share/keyrings/debian-archive-keyring.gpg\n".to_string();
     let mut pkgs: Vec<String> = ctx.res.backports.iter().cloned().collect();
@@ -304,6 +490,10 @@ fn backports(ctx: &Ctx) -> (String, String) {
 pub fn kernel_cmdline(ctx: &Ctx) -> Vec<String> {
     let r = ctx.recipe;
     let mut args = vec!["rw".to_string()];
+    let opts = root_mount_options(&r.disk);
+    if !opts.is_empty() {
+        args.push(format!("rootflags={opts}"));
+    }
     if r.appearance.boot.quiet {
         args.extend(["quiet", "loglevel=3", "rd.udev.log_level=3"].map(String::from));
     }
@@ -328,7 +518,33 @@ pub fn kernel_cmdline(ctx: &Ctx) -> Vec<String> {
         ),
         _ => {}
     }
+    let sys = &r.system;
+    if !sys.network.ipv6 {
+        args.push("ipv6.disable=1".into());
+    }
+    if sys.graphics.drivers.contains(&GpuDriver::Nvidia) {
+        args.extend(["nvidia_drm.modeset=1", "nvidia_drm.fbdev=1"].map(String::from));
+    }
+    if !sys.kernel.blacklist.is_empty() {
+        args.push(format!("module_blacklist={}", sys.kernel.blacklist.join(",")));
+    }
+    for a in &sys.kernel.cmdline {
+        if !args.contains(a) {
+            args.push(a.clone());
+        }
+    }
     args
+}
+
+/// Root file system mount options (`disk.mount_options`, or a sensible default).
+pub fn root_mount_options(d: &Disk) -> String {
+    if !d.mount_options.trim().is_empty() {
+        return d.mount_options.trim().to_string();
+    }
+    match d.filesystem {
+        Filesystem::Btrfs => "compress=zstd:1,noatime".into(),
+        _ => "noatime".into(),
+    }
 }
 
 pub fn hash_password(user: &User) -> Result<String, RenderError> {
@@ -348,10 +564,26 @@ pub fn services(ctx: &Ctx) -> Vec<&'static str> {
     let r = ctx.recipe;
     let s = &r.security;
     let d = ctx.distro;
-    let mut v = vec!["NetworkManager.service", "linux-factory-firstboot.service"];
-    if r.desktop.environment != Environment::None {
+    let sys = &r.system;
+    let mut v = vec!["linux-factory-firstboot.service"];
+    match sys.network.manager {
+        NetManager::NetworkManager => v.push("NetworkManager.service"),
+        NetManager::Networkd => v.extend(["systemd-networkd.service", "systemd-resolved.service"]),
+        NetManager::None => {}
+    }
+    if sys.network.wifi == WifiBackend::Iwd {
+        v.push("iwd.service");
+    }
+    if sys.audio.bluetooth {
         v.push("bluetooth.service");
     }
+    if sys.ntp {
+        v.push(if d == Distro::Fedora { "chronyd.service" } else { "systemd-timesyncd.service" });
+    }
+    if sys.oomd {
+        v.push("systemd-oomd.service");
+    }
+    v.push("fstrim.timer");
     match ctx.comps.display_manager {
         DisplayManager::Greetd => v.push("greetd.service"),
         DisplayManager::Sddm => v.push("sddm.service"),
@@ -366,7 +598,9 @@ pub fn services(ctx: &Ctx) -> Vec<&'static str> {
         FirewallBackend::None => {}
     }
     if s.dns.provider != DnsProvider::System {
-        v.push("systemd-resolved.service");
+        if !v.contains(&"systemd-resolved.service") {
+            v.push("systemd-resolved.service");
+        }
         if s.dns.protocol == DnsProtocol::Doh {
             v.push("linux-factory-dnscrypt.service");
         }
@@ -393,6 +627,18 @@ pub fn services(ctx: &Ctx) -> Vec<&'static str> {
     let apps = ctx.catalog.expand_apps(&r.packages);
     if apps.iter().any(|a| a == "docker") {
         v.push("docker.service");
+    }
+    v.retain(|u| !sys.services.disable.iter().any(|x| x == u) && !sys.services.mask.iter().any(|x| x == u));
+    v
+}
+
+/// Every unit enabled in the image, including the recipe's extra units.
+pub fn enabled_units(ctx: &Ctx) -> Vec<String> {
+    let mut v: Vec<String> = services(ctx).into_iter().map(String::from).collect();
+    for u in &ctx.recipe.system.services.enable {
+        if !v.contains(u) {
+            v.push(u.clone());
+        }
     }
     v
 }
@@ -440,8 +686,15 @@ pub fn postinst(ctx: &Ctx) -> Result<String, RenderError> {
 
     // Services.
     s.push_str("# Services\n");
-    for svc in services(ctx) {
-        let _ = writeln!(s, "systemctl enable {svc} 2>/dev/null || warn \"cannot enable {svc}\"");
+    for svc in enabled_units(ctx) {
+        let q = sh_quote(&svc);
+        let _ = writeln!(s, "systemctl enable {q} 2>/dev/null || warn \"cannot enable \"{q}");
+    }
+    for svc in &r.system.services.disable {
+        let _ = writeln!(s, "systemctl disable {} 2>/dev/null || true", sh_quote(svc));
+    }
+    for svc in &r.system.services.mask {
+        let _ = writeln!(s, "systemctl mask {} 2>/dev/null || true", sh_quote(svc));
     }
     if ctx.distro == Distro::Fedora && r.security.firewall.backend != FirewallBackend::Firewalld {
         s.push_str("systemctl disable firewalld.service 2>/dev/null || true\n");
@@ -460,6 +713,51 @@ pub fn postinst(ctx: &Ctx) -> Result<String, RenderError> {
             "command -v plymouth-set-default-theme >/dev/null && plymouth-set-default-theme {} 2>/dev/null || true",
             sh_quote(&r.appearance.boot.plymouth_theme)
         );
+    }
+    // Hosts.
+    if !r.system.network.hosts.is_empty() {
+        s.push_str("\n# /etc/hosts\n");
+        for h in &r.system.network.hosts {
+            let _ = writeln!(s, "printf '%s\\n' {} >> /etc/hosts", sh_quote(h));
+        }
+    }
+    // Package manager.
+    let pm = &r.system.package_manager;
+    match ctx.distro {
+        Distro::Arch => {
+            let _ = writeln!(
+                s,
+                "\n# pacman\nsed -i 's/^#\\?ParallelDownloads.*/ParallelDownloads = {}/' /etc/pacman.conf\nsed -i 's/^#Color/Color/' /etc/pacman.conf",
+                pm.parallel_downloads
+            );
+            if ctx.res.multilib {
+                s.push_str("sed -i '/^#\\[multilib\\]/{s/^#//;n;s/^#//}' /etc/pacman.conf\n");
+            }
+        }
+        Distro::Fedora => {
+            let _ = writeln!(
+                s,
+                "\n# dnf\ngrep -q '^max_parallel_downloads' /etc/dnf/dnf.conf 2>/dev/null || printf '%s\\n' '[main]' 'max_parallel_downloads={}' >> /etc/dnf/dnf.conf",
+                pm.parallel_downloads
+            );
+        }
+        _ => {}
+    }
+    if r.disk.bootloader == Bootloader::Grub {
+        let _ = writeln!(
+            s,
+            "[ -f /etc/default/grub ] && sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT={}/' /etc/default/grub || true",
+            r.system.boot.timeout
+        );
+    }
+    if ctx.comps.initramfs == Initramfs::InitramfsTools && !r.system.kernel.modules.is_empty() {
+        for m in &r.system.kernel.modules {
+            let _ = writeln!(
+                s,
+                "grep -qx {m} /etc/initramfs-tools/modules 2>/dev/null || echo {m} >> /etc/initramfs-tools/modules",
+                m = sh_quote(m)
+            );
+        }
     }
     s.push_str("command -v fc-cache >/dev/null && fc-cache -f >/dev/null 2>&1 || true\n");
     s.push_str("echo 'linux-factory: image configured'\n");
@@ -487,8 +785,32 @@ pub fn firstboot(ctx: &Ctx) -> String {
     out.push_str(
         "# First boot provisioning. Log: journalctl -u linux-factory-firstboot\nset -u\nDONE=/var/lib/linux-factory/firstboot.done\nmkdir -p /var/lib/linux-factory\nstep() { echo \"==> linux-factory: $*\"; }\nfail() { echo \"!! linux-factory: $*\" >&2; }\n\n",
     );
-    if res.needs_firstboot_network() {
-        out.push_str("step 'waiting for network'\nfor i in $(seq 1 60); do nm-online -q -t 2 && break; ping -c1 -W2 1.1.1.1 >/dev/null 2>&1 && break; sleep 2; done\n\n");
+    let nvidia = r.system.graphics.drivers.contains(&GpuDriver::Nvidia);
+    let rpmfusion = ctx.distro == Distro::Fedora && r.system.package_manager.nonfree;
+    let nvidia_firstboot = nvidia && matches!(ctx.distro, Distro::Fedora | Distro::Ubuntu);
+    if res.needs_firstboot_network() || rpmfusion || nvidia_firstboot {
+        out.push_str("step 'waiting for network'\nfor i in $(seq 1 60); do ping -c1 -W2 1.1.1.1 >/dev/null 2>&1 && break; sleep 2; done\n\n");
+    }
+    if r.disk.swap == Swap::File {
+        let size = r.disk.swap_size_gb.max(1);
+        let mk = if r.disk.filesystem == Filesystem::Btrfs {
+            format!("btrfs subvolume create /swap && btrfs filesystem mkswapfile --size {size}g /swap/swapfile")
+        } else {
+            format!("mkdir -p /swap && fallocate -l {size}G /swap/swapfile && chmod 600 /swap/swapfile && mkswap /swap/swapfile")
+        };
+        let _ = writeln!(
+            out,
+            "step 'swap file ({size} GiB)'\nif [ ! -f /swap/swapfile ]; then\n  ( {mk} ) && echo '/swap/swapfile none swap defaults 0 0' >> /etc/fstab && swapon /swap/swapfile || fail swapfile\nfi\n"
+        );
+    }
+    if rpmfusion {
+        out.push_str("step 'RPM Fusion (free + nonfree)'\nv=$(rpm -E %fedora)\ndnf -y install \"https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$v.noarch.rpm\" \"https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$v.noarch.rpm\" || fail rpmfusion\n\n");
+    }
+    if nvidia && ctx.distro == Distro::Fedora {
+        out.push_str("step 'NVIDIA driver (RPM Fusion akmod)'\ndnf -y install akmod-nvidia xorg-x11-drv-nvidia-cuda || fail nvidia\n\n");
+    }
+    if nvidia && ctx.distro == Distro::Ubuntu {
+        out.push_str("step 'NVIDIA driver (ubuntu-drivers)'\nubuntu-drivers install || fail nvidia\n\n");
     }
     for id in &res.scripts {
         if let Some(cmd) = script_install(id) {

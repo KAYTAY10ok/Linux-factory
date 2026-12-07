@@ -1,46 +1,99 @@
-/* Linux Factory editor — dark "studio" theme. */
+/* Linux Factory — workbench theme: purple-grey neutrals, violet accent, square corners.
+   Dense like an IDE (VS Code) and a creative suite (Photoshop, After Effects). */
 :root {
-  --bg: #0d0f14;
-  --bg-2: #171a22;
-  --panel: #12141b;
-  --line: #232734;
-  --line-2: #323849;
-  --chip: #232838;
-  --fg: #e8eaf2;
-  --fg-2: #b8bdcc;
-  --muted: #7c8397;
-  --accent: #8b7cf6;
-  --accent-fg: #0d0b1a;
-  --ok: #4ade80;
-  --warn: #fbbf24;
-  --err: #f87171;
-  --info: #60a5fa;
+  /* Neutrals: grey with a violet cast, from the deepest (chrome) to the lightest (hover). */
+  --bg-0: #121017;
+  --bg: #17151d;
+  --bg-1: #1c1a24;
+  --bg-2: #232030;
+  --bg-3: #2b2739;
+  --bg-4: #353046;
+  --panel: var(--bg-1);
+  --line: #2d2a3a;
+  --line-2: #3c3650;
+  --chip: #2e2a3d;
+  --fg: #e4dff0;
+  --fg-2: #b7afca;
+  --muted: #8a819f;
+  --dim: #625a76;
+  /* Violet. */
+  --accent: #8b5cf6;
+  --accent-2: #a78bfa;
+  --accent-3: #6a3fd8;
+  --accent-fg: #ffffff;
+  --accent-bg: rgba(139, 92, 246, 0.16);
+  --accent-line: rgba(167, 139, 250, 0.55);
+  /* States. */
+  --ok: #4fd1a5;
+  --warn: #e8b64c;
+  --err: #f2637e;
+  --info: #72a7ff;
+  /* Shape and type. */
+  --r: 0px;
+  --mono: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+  --row: 26px;
   color-scheme: dark;
   font-family: Inter, 'Segoe UI', system-ui, -apple-system, 'Noto Sans', sans-serif;
-  font-size: 13px;
+  font-size: 12px;
   color: var(--fg);
   background: var(--bg);
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; }
 body.dragging, body.dragging * { cursor: grabbing !important; user-select: none !important; }
-button { font: inherit; }
+body.resizing, body.resizing * { user-select: none !important; }
+button { font: inherit; border-radius: var(--r); }
 input, select, textarea {
   font: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--fg);
-  background: var(--bg-2);
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  padding: 5px 8px;
+  background: var(--bg-0);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  padding: 3px 7px;
+  height: 24px;
   min-width: 0;
   width: 100%;
   outline: none;
 }
-input:focus, select:focus, textarea:focus { border-color: var(--accent); }
-textarea { resize: vertical; }
-select { cursor: pointer; }
-input[type='checkbox'] { width: auto; }
+textarea { height: auto; resize: vertical; font-family: var(--mono); font-size: 11.5px; line-height: 1.5; }
+input:hover, select:hover, textarea:hover { border-color: var(--bg-4); }
+input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+select {
+  cursor: pointer;
+  appearance: none;
+  padding-right: 22px;
+  background: var(--bg-0) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0h8L4 5z' fill='%23857c9b'/%3E%3C/svg%3E") no-repeat right 8px center;
+}
+input[type='checkbox'] { width: auto; height: auto; }
+input[type='number'] { font-family: var(--mono); font-size: 11.5px; }
+::selection { background: rgba(139, 92, 246, 0.45); }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: #2a2f3d; border-radius: 10px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb { background: #34304280; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: #4a4460; background-clip: padding-box; border: 2px solid transparent; }
 ::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-corner { background: transparent; }
+
+/* Shared building blocks. */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 24px; padding: 0 10px; border: 1px solid var(--line-2); background: var(--bg-2);
+  color: var(--fg); cursor: pointer; font-size: 12px; white-space: nowrap;
+}
+.btn:hover:not(:disabled) { background: var(--bg-3); border-color: var(--bg-4); }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
+.btn.primary:hover:not(:disabled) { background: var(--accent-2); border-color: var(--accent-2); }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--fg-2); }
+.btn.ghost:hover:not(:disabled) { background: var(--bg-3); color: var(--fg); }
+.btn.danger { background: transparent; color: var(--err); border-color: color-mix(in srgb, var(--err) 45%, transparent); }
+.btn.block { width: 100%; }
+.mono { font-family: var(--mono); }
+.muted { color: var(--muted); }
+.kbd { font-family: var(--mono); font-size: 10.5px; color: var(--muted); padding: 0 4px; border: 1px solid var(--line-2); background: var(--bg-0); }
+.badge { display: inline-flex; align-items: center; height: 16px; padding: 0 5px; font-size: 10px; font-weight: 700; background: var(--bg-3); color: var(--fg-2); font-family: var(--mono); }
+.badge.err { background: color-mix(in srgb, var(--err) 22%, transparent); color: var(--err); }
+.badge.warn { background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); }
+.badge.ok { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+.badge.accent { background: var(--accent-bg); color: var(--accent-2); }
+.caps { text-transform: uppercase; letter-spacing: 0.06em; font-size: 10.5px; font-weight: 700; color: var(--muted); }

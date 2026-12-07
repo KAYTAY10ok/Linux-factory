@@ -4,6 +4,18 @@ import { call, pickFile, isTauri } from './api';
 import type { BuildState, Catalog, I18n, Issue, Lang, Palette, Preview, Recipe, Selection } from './types';
 
 interface Toast { id: number; text: string; kind: 'info' | 'ok' | 'error' }
+export type SideView = 'explorer' | 'layers' | 'library' | 'files' | 'software';
+export type BottomTab = '' | 'problems' | 'output' | 'terminal';
+export interface Tab { id: string; kind: 'architecture' | 'desktop' | 'recipe' | 'file'; path?: string }
+export interface ConsoleLine { kind: 'in' | 'out' | 'err' | 'gui' | 'ok'; text: string }
+
+const savedLayout = (() => {
+  try {
+    return JSON.parse(localStorage.getItem('lf.layout') ?? '{}');
+  } catch {
+    return {};
+  }
+})();
 
 export const app = $state({
   ready: false,
@@ -15,13 +27,28 @@ export const app = $state({
   recipe: null as unknown as Recipe,
   preview: null as Preview | null,
   previewing: false,
-  section: 'themes',
+  section: 'distro',
   selected: null as Selection,
+  /** Side bar view (activity bar). */
+  view: 'explorer' as SideView,
+  sideOpen: true,
+  inspectorOpen: true,
+  tabs: [
+    { id: 'architecture', kind: 'architecture' },
+    { id: 'desktop', kind: 'desktop' },
+    { id: 'recipe', kind: 'recipe' },
+  ] as Tab[],
+  tab: 'architecture',
+  /** Node selected in the architecture diagram. */
+  archNode: '' as string,
+  palette: false,
+  dialog: '' as '' | 'new' | 'about',
+  console: [] as ConsoleLine[],
+  layout: { side: savedLayout.side ?? 260, inspector: savedLayout.inspector ?? 340, bottom: savedLayout.bottom ?? 210 },
   workspace: 1,
   path: '' as string,
   savedJson: '' as string,
-  bottom: '' as '' | 'code' | 'issues' | 'build',
-  codeFile: 'mkosi.conf',
+  bottom: 'problems' as BottomTab,
   build: null as BuildState | null,
   host: null as any,
   workdir: '',
@@ -243,9 +270,14 @@ export async function applyTheme(id: string) {
   toast(tr('Thème appliqué', 'Theme applied'), 'ok');
 }
 
-export async function newRecipe(theme = 'catppuccin') {
+export async function newRecipe(theme = 'catppuccin', base?: { distro: string; release: string }) {
   if (dirty() && !confirm(tr('Abandonner les modifications non enregistrées ?', 'Discard unsaved changes?'))) return;
-  app.recipe = await call<Recipe>('default_recipe', { theme });
+  const r = await call<Recipe>('default_recipe', { theme });
+  if (base) {
+    r.base.distro = base.distro;
+    r.base.release = base.release;
+  }
+  app.recipe = r;
   app.path = '';
   app.savedJson = recipeJson();
   app.selected = null;
@@ -300,14 +332,14 @@ let pollTimer: ReturnType<typeof setTimeout> | undefined;
 export async function startBuild(runner = 'auto') {
   if (app.build?.state === 'running') return;
   if (issues().some((i) => i.level === 'error')) {
-    app.bottom = 'issues';
+    app.bottom = 'problems';
     toast(tr('Corrige les erreurs avant de construire', 'Fix the errors before building'), 'error');
     return;
   }
   try {
     const r = await call<{ id: number; dir: string }>('build_start', { recipe: clone(app.recipe), runner });
     app.build = { id: r.id, state: 'running', lines: [], next: 0, dir: r.dir, artifact: null, error: null };
-    app.bottom = 'build';
+    app.bottom = 'output';
     poll();
   } catch (e) {
     toast(String(e), 'error', 8000);
@@ -357,3 +389,109 @@ export async function exportContext() {
 }
 
 export { isTauri };
+
+// ------------------------------------------------------------ workbench
+
+export function saveLayout() {
+  localStorage.setItem('lf.layout', JSON.stringify(app.layout));
+}
+
+/** Open (or focus) an editor tab. */
+export function openTab(kind: Tab['kind'], path?: string) {
+  const id = kind === 'file' ? `file:${path}` : kind;
+  if (!app.tabs.some((t) => t.id === id)) app.tabs.push({ id, kind, path });
+  app.tab = id;
+}
+export function closeTab(id: string) {
+  const i = app.tabs.findIndex((t) => t.id === id);
+  if (i < 0 || app.tabs[i].kind !== 'file') return;
+  app.tabs.splice(i, 1);
+  if (app.tab === id) app.tab = app.tabs[Math.max(0, i - 1)]?.id ?? 'architecture';
+}
+
+/** Sections of the inspector, grouped like the explorer. */
+export const SECTIONS: { id: string; group: 'system' | 'session' | 'output'; icon: string; fr: string; en: string; keys: string[] }[] = [
+  { id: 'distro', group: 'system', icon: 'system', fr: 'Distribution', en: 'Distribution', keys: ['base.distro', 'base.release', 'meta', 'base.hostname'] },
+  { id: 'hardware', group: 'system', icon: 'cpu', fr: 'Matériel & pilotes', en: 'Hardware & drivers', keys: ['base.arch', 'base.microcode', 'system.graphics', 'system.package_manager.nonfree'] },
+  { id: 'storage', group: 'system', icon: 'disk', fr: 'Stockage & partitions', en: 'Storage & partitions', keys: ['disk.size_gb', 'disk.filesystem', 'disk.encryption', 'disk.snapshots', 'disk.swap', 'disk.esp_size_mb', 'disk.home', 'disk.subvolumes', 'disk.mount_options'] },
+  { id: 'boot', group: 'system', icon: 'power', fr: 'Démarrage', en: 'Boot', keys: ['disk.bootloader', 'disk.secure_boot', 'system.boot', 'system.kernel.initramfs', 'system.kernel.cmdline', 'appearance.boot'] },
+  { id: 'kernel', group: 'system', icon: 'chip', fr: 'Noyau', en: 'Kernel', keys: ['base.kernel', 'system.kernel.modules', 'system.kernel.blacklist', 'system.kernel.sysctl'] },
+  { id: 'services', group: 'system', icon: 'gear', fr: 'Services (systemd)', en: 'Services (systemd)', keys: ['system.services', 'system.journal', 'system.ntp', 'system.oomd', 'system.environment'] },
+  { id: 'network', group: 'system', icon: 'network', fr: 'Réseau & DNS', en: 'Network & DNS', keys: ['system.network', 'security.dns'] },
+  { id: 'audio', group: 'system', icon: 'volume', fr: 'Audio & Bluetooth', en: 'Audio & Bluetooth', keys: ['system.audio'] },
+  { id: 'security', group: 'system', icon: 'shield', fr: 'Sécurité', en: 'Security', keys: ['security.profile', 'security.firewall', 'security.apparmor', 'security.fail2ban', 'security.mac', 'security.kernel_hardening', 'security.usbguard', 'security.firejail', 'security.auto_updates', 'security.ssh', 'security.wireguard', 'security.tor'] },
+  { id: 'users', group: 'system', icon: 'user', fr: 'Utilisateurs & accès', en: 'Users & access', keys: ['users', 'system.privilege'] },
+  { id: 'locale', group: 'system', icon: 'globe', fr: 'Langue & région', en: 'Language & region', keys: ['base.locale', 'base.keymap', 'base.timezone', 'keybinds.keyboard_layout'] },
+  { id: 'apps', group: 'system', icon: 'apps', fr: 'Logiciels', en: 'Software', keys: ['packages', 'system.package_manager'] },
+  { id: 'desktop', group: 'session', icon: 'desktop', fr: 'Session', en: 'Session', keys: ['desktop'] },
+  { id: 'appearance', group: 'session', icon: 'palette', fr: 'Apparence', en: 'Look', keys: ['appearance'] },
+  { id: 'bar', group: 'session', icon: 'bar', fr: 'Barre', en: 'Bar', keys: ['bar'] },
+  { id: 'widgets', group: 'session', icon: 'widgets', fr: 'Widgets', en: 'Widgets', keys: ['widgets'] },
+  { id: 'dock', group: 'session', icon: 'dock', fr: 'Dock', en: 'Dock', keys: ['dock'] },
+  { id: 'startup', group: 'session', icon: 'windows', fr: 'Scène de démarrage', en: 'Startup scene', keys: ['startup'] },
+  { id: 'output', group: 'output', icon: 'rocket', fr: 'Image & VM', en: 'Image & VM', keys: ['output', 'installer', 'extras'] },
+];
+
+/** Issues that concern a section. */
+export function sectionIssues(id: string): Issue[] {
+  const s = SECTIONS.find((x) => x.id === id);
+  if (!s) return [];
+  return issues().filter((i) => i.level !== 'info' && s.keys.some((k) => i.path === k || i.path.startsWith(k)));
+}
+
+/** Show a section in the inspector, and the editor that previews it. */
+export function goTo(section: string) {
+  app.section = section;
+  app.inspectorOpen = true;
+  const s = SECTIONS.find((x) => x.id === section);
+  if (!s) return;
+  const current = app.tabs.find((t) => t.id === app.tab);
+  if (current && current.kind !== 'file' && current.kind !== 'recipe') {
+    openTab(s.group === 'session' ? 'desktop' : 'architecture');
+  }
+}
+
+// ------------------------------------------------------------ console (lf in the editor)
+
+export function print(text: string, kind: ConsoleLine['kind'] = 'out') {
+  for (const line of text.split('\n')) app.console.push({ kind, text: line });
+  if (app.console.length > 2000) app.console.splice(0, app.console.length - 2000);
+}
+
+/** Dotted-path changes between two recipes, as `lf set` assignments. */
+export function diffAssignments(a: any, b: any, prefix = '', out: string[] = []): string[] {
+  if (out.length > 40) return out;
+  const isObj = (v: any) => v && typeof v === 'object';
+  // Same-length lists of objects (widgets, windows, users): compare item by item.
+  if (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.some(isObj)) {
+    a.forEach((x, i) => diffAssignments(x, b[i], `${prefix}.${i}`, out));
+    return out;
+  }
+  if (Array.isArray(a) || Array.isArray(b) || !isObj(a) || !isObj(b)) {
+    if (JSON.stringify(a) === JSON.stringify(b)) return out;
+    // Lists of plain values: express the change as += / -=.
+    if (Array.isArray(a) && Array.isArray(b) && !a.some(isObj) && !b.some(isObj)) {
+      const added = b.filter((x) => !a.includes(x));
+      const removed = a.filter((x) => !b.includes(x));
+      const plain = (l: any[]) => l.every((x) => typeof x !== 'string' || !/[\s,"'$;&|]/.test(x));
+      if (added.length + removed.length > 0 && plain(added) && plain(removed) && a.length - removed.length + added.length === b.length
+        && b.filter((x) => a.includes(x)).every((x, i) => x === a.filter((y) => b.includes(y))[i])
+        && b.slice(b.length - added.length).every((x, i) => x === added[i])) {
+        if (removed.length) out.push(`${prefix}-=${removed.join(',')}`);
+        if (added.length) out.push(`${prefix}+=${added.join(',')}`);
+        return out;
+      }
+    }
+    let v = typeof b === 'string' ? b : JSON.stringify(b) ?? 'null';
+    if (typeof b === 'number' && !Number.isInteger(b)) v = String(Math.round(b * 1000) / 1000);
+    if (v.length > 90) v = `${v.slice(0, 87)}…`;
+    out.push(`${prefix}=${/[\s"'$;&|]/.test(v) || v === '' ? `'${v.replace(/'/g, "'\\''")}'` : v}`);
+    return out;
+  }
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const k of keys) {
+    if (k === 'password' || k === 'password_hash') continue;
+    diffAssignments(a[k], b[k], prefix ? `${prefix}.${k}` : k, out);
+  }
+  return out;
+}

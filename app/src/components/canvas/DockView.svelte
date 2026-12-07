@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from '../Icon.svelte';
-  import { app, palette } from '../../lib/state.svelte';
+  import { app, goTo, palette } from '../../lib/state.svelte';
   import { appLabel, hashHue } from '../../lib/sim';
 
   const r = $derived(app.recipe);
@@ -21,7 +21,7 @@
   onpointerdown={(e) => {
     e.stopPropagation();
     app.selected = { kind: 'dock' };
-    app.section = 'dock';
+    goTo('dock');
   }}
   role="toolbar"
   tabindex="-1"

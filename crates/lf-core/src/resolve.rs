@@ -22,6 +22,44 @@ pub struct Components {
     pub file_manager_cmd: String,
     pub browser_cmd: String,
     pub hyprland: bool,
+    /// Initramfs generator once `auto` is resolved.
+    pub initramfs: Initramfs,
+    /// Name of the NTP service (`systemd-timesyncd.service`, `chronyd.service`).
+    pub ntp_service: String,
+}
+
+/// Initramfs generator a distribution uses by default.
+pub fn default_initramfs(distro: Distro) -> Initramfs {
+    match distro {
+        Distro::Arch => Initramfs::Mkinitcpio,
+        Distro::Fedora => Initramfs::Dracut,
+        Distro::Debian | Distro::Ubuntu => Initramfs::InitramfsTools,
+    }
+}
+
+/// Packages for the NVIDIA driver, or `None` when it is installed at first boot.
+pub fn nvidia_packages(recipe: &Recipe, catalog: &Catalog) -> Option<Vec<String>> {
+    let d = recipe.base.distro;
+    match d {
+        Distro::Arch => {
+            if recipe.base.kernel == Kernel::Default {
+                Some(vec!["nvidia-open".into(), "nvidia-utils".into()])
+            } else {
+                let kernel = catalog
+                    .distro(d)
+                    .kernels
+                    .get(recipe.base.kernel.as_str())
+                    .and_then(|k| k.first().cloned())
+                    .unwrap_or_else(|| "linux".into());
+                Some(vec!["nvidia-open-dkms".into(), "nvidia-utils".into(), format!("{kernel}-headers")])
+            }
+        }
+        Distro::Debian if recipe.system.package_manager.nonfree => {
+            Some(vec!["nvidia-driver".into(), "firmware-misc-nonfree".into(), "linux-headers-amd64".into()])
+        }
+        Distro::Ubuntu => Some(vec!["ubuntu-drivers-common".into()]),
+        _ => None,
+    }
 }
 
 /// Everything to install, grouped by method.
@@ -157,7 +195,13 @@ pub fn components(recipe: &Recipe, catalog: &Catalog) -> Components {
         .find(|b| apps.iter().any(|a| a == *b))
         .and_then(|b| catalog.app(b).map(|a| a.launch_command(b, d)))
         .unwrap_or_else(|| "xdg-open https://".into());
+    let ntp_service = if d == Distro::Fedora { "chronyd.service" } else { "systemd-timesyncd.service" }.to_string();
     Components {
+        initramfs: match recipe.system.kernel.initramfs {
+            Initramfs::Auto => default_initramfs(d),
+            other => other,
+        },
+        ntp_service,
         display_manager,
         lock_screen,
         idle_daemon,
@@ -222,12 +266,79 @@ pub fn resolve(recipe: &Recipe, catalog: &Catalog) -> Resolved {
         r.add_app(catalog, id, d);
     };
 
+    // System architecture.
+    let sys = &recipe.system;
+    match sys.privilege {
+        Privilege::Sudo => add("sudo", &mut r),
+        Privilege::Doas => add("doas", &mut r),
+        Privilege::Run0 => {}
+    }
+    add(comps.initramfs.as_str(), &mut r);
+    match sys.network.manager {
+        NetManager::NetworkManager => add("networkmanager", &mut r),
+        NetManager::Networkd => add("networkd", &mut r),
+        NetManager::None => {}
+    }
+    match sys.network.wifi {
+        WifiBackend::WpaSupplicant => add("wpa-supplicant", &mut r),
+        WifiBackend::Iwd => add("iwd", &mut r),
+        WifiBackend::None => {}
+    }
+    match sys.audio.server {
+        AudioServer::Pipewire => add("audio", &mut r),
+        AudioServer::Pulseaudio => add("pulseaudio", &mut r),
+        AudioServer::None => {}
+    }
+    if sys.audio.bluetooth {
+        add("bluetooth", &mut r);
+    }
+    if sys.ntp {
+        add("timesync", &mut r);
+    }
+    if sys.oomd {
+        add("oomd", &mut r);
+    }
+    for drv in &sys.graphics.drivers {
+        match drv {
+            GpuDriver::Amd => add("gpu-amd", &mut r),
+            GpuDriver::Intel => add("gpu-intel", &mut r),
+            GpuDriver::Vm => add("gpu-vm", &mut r),
+            GpuDriver::Nvidia => {
+                if let Some(p) = nvidia_packages(recipe, catalog) {
+                    r.native.extend(p);
+                }
+            }
+        }
+    }
+    if sys.package_manager.nonfree && d == Distro::Debian {
+        add("firmware-nonfree", &mut r);
+    }
+    if d == Distro::Arch {
+        match sys.package_manager.aur_helper {
+            AurHelper::Paru => {
+                r.aur.insert("paru-bin".into());
+            }
+            AurHelper::Yay => {
+                r.aur.insert("yay-bin".into());
+            }
+            AurHelper::None => {}
+        }
+        if sys.package_manager.multilib {
+            r.multilib = true;
+        }
+    }
+
     // Desktop.
     match recipe.desktop.environment {
         Environment::Hyprland => {
-            for id in ["hyprland", "audio", "wayland-utils", "fonts", "nerd-font", "papirus", "breeze-cursor", "swaybg"]
-            {
+            for id in ["hyprland", "wayland-utils", "fonts", "nerd-font", "papirus", "breeze-cursor", "swaybg"] {
                 add(id, &mut r);
+            }
+            if recipe.system.network.manager == NetManager::NetworkManager {
+                add("nm-applet", &mut r);
+            }
+            if recipe.system.audio.bluetooth {
+                add("blueman", &mut r);
             }
             if comps.bar_engine == Some(BarEngine::Waybar) {
                 add("waybar", &mut r);
@@ -254,7 +365,6 @@ pub fn resolve(recipe: &Recipe, catalog: &Catalog) -> Resolved {
     if recipe.desktop.environment != Environment::None {
         add(recipe.desktop.terminal.as_str(), &mut r);
         if recipe.desktop.environment != Environment::Hyprland {
-            add("audio", &mut r);
             add("fonts", &mut r);
         }
     }

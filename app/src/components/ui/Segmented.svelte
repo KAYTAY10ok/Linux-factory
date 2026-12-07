@@ -9,7 +9,9 @@
 </div>
 
 <style>
-  .seg { display: flex; background: var(--bg-2); border: 1px solid var(--line); border-radius: 8px; padding: 2px; gap: 2px; }
-  button { flex: 1; border: 0; background: transparent; color: var(--fg-2); font-size: 12px; padding: 4px 6px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+  .seg { display: flex; border: 1px solid var(--line-2); background: var(--bg-0); height: 24px; }
+  button { flex: 1; border: 0; border-right: 1px solid var(--line-2); background: transparent; color: var(--fg-2); font-size: 11.5px; padding: 0 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  button:last-child { border-right: 0; }
+  button:hover:not(.on) { background: var(--bg-3); color: var(--fg); }
   button.on { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
 </style>

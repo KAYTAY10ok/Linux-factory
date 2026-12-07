@@ -27,7 +27,12 @@ export interface Recipe {
   meta: { schema: number; name: string; version: string; author: string; description: string };
   base: { distro: string; release: string; arch: string; kernel: string; hostname: string; locale: string; keymap: string; timezone: string; microcode: boolean };
   users: User[];
-  disk: { filesystem: string; encryption: boolean; bootloader: string; secure_boot: boolean; snapshots: boolean; swap: string; swap_size_gb: number; size_gb: number };
+  disk: {
+    filesystem: string; encryption: boolean; bootloader: string; secure_boot: boolean; snapshots: boolean; swap: string;
+    swap_size_gb: number; size_gb: number; esp_size_mb: number; home_partition: boolean; home_size_gb: number;
+    subvolumes: string[]; mount_options: string;
+  };
+  system: SystemConfig;
   desktop: {
     environment: string; display_manager: string; terminal: string; shell: string; prompt: string; launcher: string;
     notifications: string; file_manager: string; lock_screen: string;
@@ -67,6 +72,32 @@ export interface Recipe {
   extras: { factory_tool: boolean; firstboot_commands: string[] };
 }
 
+export interface SystemConfig {
+  kernel: { initramfs: string; cmdline: string[]; modules: string[]; blacklist: string[]; sysctl: Record<string, string> };
+  boot: { timeout: number };
+  network: { manager: string; wifi: string; ipv6: boolean; hosts: string[] };
+  audio: { server: string; low_latency: boolean; bluetooth: boolean };
+  graphics: { drivers: string[] };
+  services: { enable: string[]; disable: string[]; mask: string[] };
+  journal: { persistent: boolean; max_use_mb: number };
+  privilege: string;
+  ntp: boolean;
+  oomd: boolean;
+  environment: Record<string, string>;
+  package_manager: { parallel_downloads: number; nonfree: boolean; multilib: boolean; aur_helper: string };
+}
+
+/** Architecture layers computed by the engine (`stack`). */
+export interface StackNode {
+  id: string; title: I18n; value: string; detail: I18n; section: string; keys: string[];
+  packages: string[]; units: string[]; files: string[]; off: boolean;
+}
+export interface StackLayer { id: string; title: I18n; nodes: StackNode[] }
+export interface Stack {
+  name: string; distro: string; release: string; arch: string; layers: StackLayer[];
+  totals: { packages: number; first_boot: number; units: number; files: number };
+}
+
 export type SourceSpec = string | string[] | null | undefined;
 export interface AppInfo {
   name: string; category: string; hidden: boolean; desc: I18n;
@@ -82,6 +113,7 @@ export interface Theme {
 export interface DistroInfo {
   name: string; logo: string; package_manager: string; default_release: string;
   releases: { id: string; name: string }[]; desc: I18n; kernels: Record<string, string[]>;
+  admin_group: string; bootloaders: Record<string, string[]>; base: string[];
 }
 export interface Catalog {
   distros: Record<string, DistroInfo>;
@@ -96,7 +128,7 @@ export interface Issue { level: 'error' | 'warning' | 'info'; code: string; path
 export interface PreviewFile { path: string; mode: number; size: number; text: string | null }
 export interface Preview {
   ok: boolean; error?: string; image_id?: string; files?: PreviewFile[]; issues: Issue[];
-  palette?: Palette; terminal?: string[]; components?: any; resolved?: any;
+  palette?: Palette; terminal?: string[]; components?: any; resolved?: any; stack?: Stack;
 }
 export interface BuildState {
   id: number; state: 'running' | 'done' | 'failed'; lines: string[]; next: number;

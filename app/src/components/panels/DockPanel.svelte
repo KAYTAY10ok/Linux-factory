@@ -66,12 +66,12 @@
 
 <style>
   .warn { display: flex; gap: 6px; align-items: flex-start; margin: 0; color: var(--warn); font-size: 12px; line-height: 1.4; }
-  .list { display: flex; flex-direction: column; gap: 4px; padding: 4px; border-radius: 9px; border: 1px dashed transparent; }
+  .list { display: flex; flex-direction: column; gap: 4px; padding: 4px; border-radius: var(--r); border: 1px dashed transparent; }
   .list.over { border-color: var(--accent); }
-  .row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: var(--bg-2); cursor: grab; font-size: 12.5px; user-select: none; color: var(--fg-2); }
+  .row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: var(--r); background: var(--bg-2); cursor: grab; font-size: 12.5px; user-select: none; color: var(--fg-2); }
   .row span { flex: 1; color: var(--fg); }
   .x { border: 0; background: transparent; color: var(--muted); cursor: pointer; display: flex; }
   .add-label { font-size: 11.5px; color: var(--muted); }
   .cands { display: flex; flex-wrap: wrap; gap: 5px; }
-  .cand { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 7px; border: 1px solid var(--line-2); background: transparent; color: var(--fg-2); cursor: pointer; font-size: 12px; }
+  .cand { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: var(--r); border: 1px solid var(--line-2); background: transparent; color: var(--fg-2); cursor: pointer; font-size: 12px; }
 </style>

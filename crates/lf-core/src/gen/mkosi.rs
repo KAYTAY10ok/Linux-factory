@@ -13,13 +13,26 @@ pub fn mkosi_conf(ctx: &Ctx) -> String {
     let res = ctx.res;
     let mut s = ctx.header("#");
 
-    let mut repos = info.repositories.clone();
+    let nonfree = r.system.package_manager.nonfree;
+    let mut repos: Vec<String> = info
+        .repositories
+        .iter()
+        .filter(|repo| {
+            nonfree
+                || !matches!(repo.as_str(), "contrib" | "non-free" | "non-free-firmware" | "restricted" | "multiverse")
+        })
+        .cloned()
+        .collect();
     if res.multilib {
         if let Some(m) = &info.multilib_repository {
             repos.push(m.clone());
         }
     }
-    let _ = writeln!(s, "[Distribution]\nDistribution={}\nRelease={}\nArchitecture=x86-64", info.mkosi, ctx.release);
+    let arch = match r.base.arch {
+        CpuArch::X86_64 => "x86-64",
+        CpuArch::Aarch64 => "arm64",
+    };
+    let _ = writeln!(s, "[Distribution]\nDistribution={}\nRelease={}\nArchitecture={arch}", info.mkosi, ctx.release);
     if !repos.is_empty() {
         let _ = writeln!(s, "Repositories={}", repos.join(","));
     }
@@ -55,15 +68,56 @@ pub fn mkosi_conf(ctx: &Ctx) -> String {
     s
 }
 
-fn repart(ctx: &Ctx) -> Vec<(String, String)> {
+/// Partition table (systemd-repart): ESP, root, optional swap and /home.
+pub fn repart(ctx: &Ctx) -> Vec<(String, String)> {
     let d = &ctx.recipe.disk;
     let fs = d.filesystem.as_str();
-    let root_size = d.size_gb.saturating_sub(1).max(4);
-    let esp =
-        "[Partition]\nType=esp\nFormat=vfat\nCopyFiles=/efi:/\nCopyFiles=/boot:/\nSizeMinBytes=1G\nSizeMaxBytes=1G\n"
-            .to_string();
-    let root = format!("[Partition]\nType=root\nFormat={fs}\nCopyFiles=/\nSizeMinBytes={root_size}G\n");
-    vec![("mkosi.repart/00-esp.conf".into(), esp), ("mkosi.repart/10-root.conf".into(), root)]
+    let esp_mb = d.esp_size_mb.clamp(256, 4096);
+    let mut out = vec![(
+        "mkosi.repart/00-esp.conf".to_string(),
+        format!(
+            "[Partition]\nType=esp\nFormat=vfat\nCopyFiles=/efi:/\nCopyFiles=/boot:/\nSizeMinBytes={esp_mb}M\nSizeMaxBytes={esp_mb}M\n"
+        ),
+    )];
+    let (_, root_gb, swap_gb, home_gb) = layout(d);
+    let mut root = format!("[Partition]\nType=root\nFormat={fs}\nCopyFiles=/\nSizeMinBytes={root_gb}G\n");
+    if d.home_partition {
+        root.push_str("ExcludeFilesTarget=/home/\n");
+    }
+    if d.filesystem == Filesystem::Btrfs {
+        let subvols: Vec<&str> = d
+            .subvolumes
+            .iter()
+            .map(|v| v.trim())
+            .filter(|v| !v.is_empty() && !(d.home_partition && *v == "/home"))
+            .collect();
+        if !subvols.is_empty() {
+            let _ = writeln!(root, "MakeDirectories={}\nSubvolumes={}", subvols.join(" "), subvols.join(" "));
+        }
+    }
+    out.push(("mkosi.repart/10-root.conf".into(), root));
+    if swap_gb > 0 {
+        out.push((
+            "mkosi.repart/20-swap.conf".into(),
+            format!("[Partition]\nType=swap\nFormat=swap\nSizeMinBytes={swap_gb}G\nSizeMaxBytes={swap_gb}G\n"),
+        ));
+    }
+    if home_gb > 0 {
+        out.push((
+            "mkosi.repart/30-home.conf".into(),
+            format!("[Partition]\nType=home\nFormat={fs}\nCopyFiles=/home:/\nSizeMinBytes={home_gb}G\n"),
+        ));
+    }
+    out
+}
+
+/// Partition sizes in GiB: (ESP rounded up, root, swap partition, home partition).
+pub fn layout(d: &Disk) -> (u32, u32, u32, u32) {
+    let esp = d.esp_size_mb.clamp(256, 4096).div_ceil(1024);
+    let swap = if d.swap == Swap::Partition { d.swap_size_gb.max(1) } else { 0 };
+    let home = if d.home_partition { d.home_size_gb.max(1) } else { 0 };
+    let root = d.size_gb.saturating_sub(esp + swap + home).max(4);
+    (esp, root, swap, home)
 }
 
 fn build_sh(ctx: &Ctx) -> String {

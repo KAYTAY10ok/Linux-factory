@@ -70,10 +70,10 @@
 <style>
   .warn { display: flex; gap: 6px; align-items: flex-start; margin: 0; color: var(--warn); font-size: 12px; line-height: 1.4; }
   .zone-label { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
-  .zone { display: flex; flex-wrap: wrap; gap: 5px; min-height: 34px; padding: 6px; border-radius: 9px; border: 1px dashed var(--line-2); background: var(--bg-2); align-items: center; }
+  .zone { display: flex; flex-wrap: wrap; gap: 5px; min-height: 34px; padding: 6px; border-radius: var(--r); border: 1px dashed var(--line-2); background: var(--bg-2); align-items: center; }
   .zone.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--bg-2)); }
   .zone.palette { border-style: solid; border-color: var(--line); }
-  .chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 6px 4px 8px; border-radius: 7px; background: var(--chip); font-size: 12px; cursor: grab; user-select: none; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 6px 4px 8px; border-radius: var(--r); background: var(--chip); font-size: 12px; cursor: grab; user-select: none; }
   .chip.ghost { background: transparent; border: 1px solid var(--line-2); padding-right: 8px; }
   .x { border: 0; background: transparent; color: var(--muted); cursor: pointer; display: flex; padding: 1px; }
   .empty { color: var(--muted); font-size: 11.5px; padding: 0 4px; }

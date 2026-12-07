@@ -26,6 +26,9 @@ pub const COMMANDS: &[&str] = &[
     "resolve",
     "render_preview",
     "render_context",
+    "stack",
+    "get",
+    "set",
     "palette_from_wallpaper",
     "wallpaper_image",
     "recipe_to_toml",
@@ -66,6 +69,25 @@ pub fn dispatch(cmd: &str, args: Value) -> ApiResult {
             Ok(json!({ "resolved": resolve::resolve(&r, c), "components": resolve::components(&r, c) }))
         }
         "render_preview" => render_preview(&args),
+        "stack" => {
+            let r = recipe_arg(&args)?;
+            let opts = RenderOptions { preview: true, allow_errors: true, ..RenderOptions::default() };
+            let ctx = gen::render(&r, Catalog::get(), &opts).map_err(|e| e.to_string())?;
+            to_value(&crate::stack::stack(&r, Catalog::get(), &ctx))
+        }
+        "get" => {
+            let r = recipe_arg(&args)?;
+            crate::path::get(&r, str_arg(&args, "key"), lang_arg(&args))
+        }
+        "set" => {
+            let r = recipe_arg(&args)?;
+            let list: Vec<String> = match args.get("assignments") {
+                Some(Value::Array(a)) => a.iter().filter_map(|v| v.as_str().map(String::from)).collect(),
+                Some(Value::String(s)) => vec![s.clone()],
+                _ => return Err("missing `assignments`".into()),
+            };
+            to_value(&crate::path::apply(&r, &list, lang_arg(&args))?)
+        }
         "render_context" => render_context(&args),
         "palette_from_wallpaper" => {
             let src = str_arg(&args, "source").ok_or("missing `source`")?;
@@ -211,6 +233,13 @@ fn catalog() -> ApiResult {
         OutputTarget,
         ImageFormat,
         InstallerMode,
+        Initramfs,
+        NetManager,
+        WifiBackend,
+        AudioServer,
+        GpuDriver,
+        Privilege,
+        AurHelper,
     );
     Ok(json!({
         "catalog": Catalog::get(),
@@ -230,6 +259,10 @@ fn file_entries(ctx: &gen::BuildContext, with_text: bool) -> Vec<Value> {
         .collect()
 }
 
+fn lang_arg(args: &Value) -> crate::Lang {
+    str_arg(args, "lang").and_then(|l| l.parse().ok()).unwrap_or_default()
+}
+
 fn render_preview(args: &Value) -> ApiResult {
     let r = recipe_arg(args)?;
     let opts = RenderOptions { preview: true, allow_errors: true, ..RenderOptions::default() };
@@ -243,6 +276,7 @@ fn render_preview(args: &Value) -> ApiResult {
             "terminal": crate::color::terminal_colors(&ctx.palette, r.appearance.dark),
             "components": ctx.components,
             "resolved": ctx.resolved,
+            "stack": crate::stack::stack(&r, Catalog::get(), &ctx),
         })),
         Err(e) => Ok(json!({
             "ok": false,

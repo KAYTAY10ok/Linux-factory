@@ -388,4 +388,86 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn architecture_options_render() {
+        let c = Catalog::get();
+        let mut r = rec("nord", Distro::Arch);
+        r.base.kernel = Kernel::Lts;
+        let sys = &mut r.system;
+        sys.network.manager = NetManager::Networkd;
+        sys.network.wifi = WifiBackend::Iwd;
+        sys.network.ipv6 = false;
+        sys.network.hosts = vec!["192.168.1.10 nas nas.lan".into()];
+        sys.privilege = Privilege::Doas;
+        sys.kernel.initramfs = Initramfs::Dracut;
+        sys.kernel.cmdline = vec!["nowatchdog".into()];
+        sys.kernel.modules = vec!["vfio-pci".into()];
+        sys.kernel.blacklist = vec!["pcspkr".into()];
+        sys.kernel.sysctl.insert("vm.swappiness".into(), "10".into());
+        sys.graphics.drivers = vec![GpuDriver::Nvidia, GpuDriver::Vm];
+        sys.audio.low_latency = true;
+        sys.audio.bluetooth = false;
+        sys.services.enable = vec!["sshd.service".into()];
+        sys.services.mask = vec!["systemd-oomd.service".into()];
+        sys.environment.insert("EDITOR".into(), "nvim".into());
+        sys.package_manager.aur_helper = AurHelper::Paru;
+        r.disk.home_partition = true;
+        r.disk.home_size_gb = 6;
+        r.disk.swap = Swap::Partition;
+        r.disk.swap_size_gb = 2;
+        r.disk.size_gb = 32;
+        let issues = validate(&r, c);
+        assert!(!has_errors(&issues), "{issues:#?}");
+        let ctx = render(&r, c, &RenderOptions { preview: true, ..Default::default() }).unwrap();
+        let text = |p: &str| ctx.file(p).and_then(|f| f.text()).unwrap_or_else(|| panic!("missing {p}")).to_string();
+        let conf = text("mkosi.conf");
+        assert!(
+            conf.contains("ipv6.disable=1") && conf.contains("nowatchdog") && conf.contains("nvidia_drm.modeset=1")
+        );
+        assert!(conf.contains("module_blacklist=pcspkr") && conf.contains("rootflags=compress=zstd:1,noatime"));
+        assert!(conf.contains("nvidia-open-dkms") && conf.contains("linux-lts-headers") && conf.contains("dracut"));
+        assert!(conf.contains("opendoas") && !conf.contains("    sudo\n") && !conf.contains("networkmanager"));
+        assert!(conf.contains("    iwd\n") && !conf.contains("bluez"));
+        assert!(text("mkosi.repart/10-root.conf").contains("ExcludeFilesTarget=/home/"));
+        assert!(text("mkosi.repart/20-swap.conf").contains("SizeMinBytes=2G"));
+        assert!(text("mkosi.repart/30-home.conf").contains("Type=home"));
+        assert!(!text("mkosi.repart/10-root.conf").contains("Subvolumes=/home"));
+        assert!(text(&format!("{ROOT}/etc/doas.conf")).contains("permit persist :wheel"));
+        assert!(text(&format!("{ROOT}/etc/systemd/network/20-wired.network")).contains("IPv6AcceptRA=no"));
+        assert!(text(&format!("{ROOT}/etc/iwd/main.conf")).contains("EnableNetworkConfiguration=false"));
+        assert!(text(&format!("{ROOT}/etc/modules-load.d/linux-factory.conf")).contains("vfio-pci"));
+        assert!(text(&format!("{ROOT}/etc/sysctl.d/80-linux-factory.conf")).contains("vm.swappiness = 10"));
+        assert!(text(&format!("{ROOT}/etc/dracut.conf.d/90-linux-factory.conf")).contains("force_drivers"));
+        assert!(
+            text(&format!("{ROOT}/etc/pipewire/pipewire.conf.d/90-linux-factory-lowlatency.conf")).contains("quantum")
+        );
+        assert!(text(&format!("{SKEL}/.config/hypr/hyprland.conf")).contains("env = EDITOR,nvim"));
+        assert!(!text(&format!("{SKEL}/.config/hypr/hyprland.conf")).contains("nm-applet"));
+        let post = text("mkosi.postinst.chroot");
+        assert!(
+            post.contains("systemctl enable systemd-networkd.service")
+                && post.contains("systemctl enable sshd.service")
+        );
+        assert!(post.contains("systemctl mask systemd-oomd.service") && !post.contains("enable systemd-oomd.service"));
+        assert!(post.contains("192.168.1.10 nas nas.lan") && post.contains("ParallelDownloads = 5"));
+        assert!(text(&format!("{ROOT}{LF_LIB}/firstboot.sh")).contains("paru-bin"));
+    }
+
+    #[test]
+    fn unsafe_values_are_rejected() {
+        let c = Catalog::get();
+        let mut r = rec("nord", Distro::Fedora);
+        r.system.privilege = Privilege::Doas;
+        r.system.kernel.cmdline = vec!["quiet; rm -rf /".into()];
+        r.system.services.enable = vec!["evil$(id).service".into()];
+        r.system.environment.insert("BAD KEY".into(), "x".into());
+        r.system.network.hosts = vec!["not-an-ip host".into()];
+        r.disk.subvolumes = vec!["relative".into()];
+        let codes: Vec<String> =
+            validate(&r, c).into_iter().filter(|i| i.level == Level::Error).map(|i| i.code).collect();
+        for code in ["privilege.doas", "kernel.cmdline", "services.name", "env.var", "net.hosts", "disk.subvolume"] {
+            assert!(codes.iter().any(|c| c == code), "missing {code} in {codes:?}");
+        }
+    }
 }

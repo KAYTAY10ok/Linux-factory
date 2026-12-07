@@ -4,16 +4,18 @@
 </script>
 
 <div class="color">
-  <label class="swatch" style="background:{value}">
+  <label class="swatch">
+    <span style="background:{value}"></span>
     <input type="color" value={toInputColor(value)} oninput={(e) => (value = withOriginalAlpha((e.target as HTMLInputElement).value, value))} />
   </label>
   <input class="hex" type="text" bind:value spellcheck="false" />
 </div>
 
 <style>
-  .color { display: flex; align-items: center; gap: 8px; }
-  .swatch { width: 26px; height: 26px; border-radius: 7px; border: 1px solid var(--line-2); position: relative; overflow: hidden; cursor: pointer; flex: 0 0 26px !important;
-    background-image: linear-gradient(45deg, #888 25%, transparent 25%, transparent 75%, #888 75%); }
+  .color { display: flex; align-items: center; gap: 6px; }
+  .swatch { width: 24px; height: 24px; border: 1px solid var(--line-2); position: relative; overflow: hidden; cursor: pointer; flex: 0 0 24px !important;
+    background: repeating-conic-gradient(#777 0% 25%, #bbb 0% 50%) 0 0 / 8px 8px; }
+  .swatch span { position: absolute; inset: 0; }
   .swatch input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-  .hex { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+  .hex { font-family: var(--mono); font-size: 11.5px; }
 </style>

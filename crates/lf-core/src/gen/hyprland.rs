@@ -99,8 +99,12 @@ pub fn hyprland_conf(ctx: &Ctx) -> String {
     let _ = writeln!(s, "env = XCURSOR_SIZE,{}", a.icons.cursor_size);
     let _ = writeln!(s, "env = HYPRCURSOR_SIZE,{}", a.icons.cursor_size);
     s.push_str(
-        "env = QT_QPA_PLATFORM,wayland;xcb\nenv = ELECTRON_OZONE_PLATFORM_HINT,auto\nenv = MOZ_ENABLE_WAYLAND,1\n\n",
+        "env = QT_QPA_PLATFORM,wayland;xcb\nenv = ELECTRON_OZONE_PLATFORM_HINT,auto\nenv = MOZ_ENABLE_WAYLAND,1\n",
     );
+    for (k, v) in super::system::environment(ctx) {
+        let _ = writeln!(s, "env = {k},{v}");
+    }
+    s.push('\n');
 
     s.push_str("# ── Autostart ──\n");
     s.push_str("exec-once = dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP HYPRLAND_INSTANCE_SIGNATURE\n");
@@ -118,7 +122,9 @@ pub fn hyprland_conf(ctx: &Ctx) -> String {
     };
     let _ = writeln!(s, "exec-once = {notif}");
     let _ = writeln!(s, "exec-once = {LF_LIB}/polkit-agent");
-    s.push_str("exec-once = nm-applet --indicator\n");
+    if ctx.recipe.system.network.manager == NetManager::NetworkManager {
+        s.push_str("exec-once = nm-applet --indicator\n");
+    }
     s.push_str(&format!("exec-once = {LF_LIB}/apply-gtk-settings\n"));
     match ctx.comps.idle_daemon.as_str() {
         "hypridle" => s.push_str("exec-once = hypridle\n"),

@@ -96,6 +96,149 @@ const LOCALES: &[(&str, &str, &str, &str)] = &[
     ("pt_BR.UTF-8", "br-abnt2", "America/Sao_Paulo", "Português (Brasil)"),
 ];
 
+fn words(s: &str) -> Vec<String> {
+    s.split([' ', ',']).map(str::trim).filter(|w| !w.is_empty()).map(String::from).collect()
+}
+
+/// Expert step: the low-level architecture (kernel, boot, network, audio, drivers…).
+fn architecture(r: &mut Recipe, cat: &Catalog) -> Result<()> {
+    let d = r.base.distro;
+    let info = cat.distro(d);
+    let available = |id: &str| cat.app(id).is_some_and(|a| a.source(d).is_available());
+    ui::title(t("Architecture du système", "System architecture"));
+
+    let kernels: Vec<Kernel> = Kernel::ALL.iter().copied().filter(|k| info.kernels.contains_key(k.as_str())).collect();
+    if kernels.len() > 1 {
+        r.base.kernel = pick(t("Noyau", "Kernel"), &kernels, r.base.kernel, |k| match k {
+            Kernel::Default => t("noyau standard de la distribution", "distribution's standard kernel"),
+            Kernel::Lts => t("support long terme, très stable", "long-term support, very stable"),
+            Kernel::Hardened => t("durci pour la sécurité", "hardened for security"),
+            Kernel::Zen => t("réactif, pour le bureau et les jeux", "responsive, for desktop and gaming"),
+            Kernel::Lowlatency => t("faible latence, pour l’audio", "low latency, for audio"),
+        })?;
+    }
+    let initramfs: Vec<Initramfs> =
+        Initramfs::ALL.iter().copied().filter(|i| *i == Initramfs::Auto || available(i.as_str())).collect();
+    let sys = &mut r.system;
+    sys.kernel.initramfs =
+        pick(t("Générateur d’initramfs", "Initramfs generator"), &initramfs, sys.kernel.initramfs, |i| match i {
+            Initramfs::Auto => t("celui de la distribution", "the distribution's default"),
+            Initramfs::Mkinitcpio => t("standard d’Arch", "Arch standard"),
+            Initramfs::Dracut => t("modulaire, standard de Fedora", "modular, Fedora standard"),
+            Initramfs::Booster => t("très rapide", "very fast"),
+            Initramfs::InitramfsTools => t("standard de Debian/Ubuntu", "Debian/Ubuntu standard"),
+        })?;
+    sys.kernel.cmdline = words(&text(
+        t(
+            "Paramètres noyau en plus (ex. : nowatchdog mitigations=auto)",
+            "Extra kernel parameters (e.g. nowatchdog mitigations=auto)",
+        ),
+        &sys.kernel.cmdline.join(" "),
+    )?);
+    sys.kernel.modules =
+        words(&text(t("Modules à charger au démarrage", "Modules loaded at boot"), &sys.kernel.modules.join(" "))?);
+    sys.kernel.blacklist = words(&text(t("Modules à bloquer", "Modules to block"), &sys.kernel.blacklist.join(" "))?);
+    sys.boot.timeout = number(t("Délai du menu de démarrage (s)", "Boot menu timeout (s)"), sys.boot.timeout)?;
+
+    sys.network.manager =
+        pick(t("Gestionnaire réseau", "Network manager"), NetManager::ALL, sys.network.manager, |m| match m {
+            NetManager::NetworkManager => {
+                t("complet, applet graphique (recommandé)", "full-featured, graphical applet (recommended)")
+            }
+            NetManager::Networkd => t("léger, intégré à systemd", "lightweight, built into systemd"),
+            NetManager::None => t("aucun (configuration manuelle)", "none (manual setup)"),
+        })?;
+    sys.network.wifi = pick("Wi-Fi", WifiBackend::ALL, sys.network.wifi, |w| match w {
+        WifiBackend::WpaSupplicant => t("classique", "classic"),
+        WifiBackend::Iwd => t("moderne et rapide (Intel)", "modern and fast (Intel)"),
+        WifiBackend::None => t("pas de Wi-Fi", "no Wi-Fi"),
+    })?;
+    sys.network.ipv6 = confirm("IPv6 ?", sys.network.ipv6)?;
+
+    sys.audio.server = pick(t("Serveur audio", "Sound server"), AudioServer::ALL, sys.audio.server, |a| match a {
+        AudioServer::Pipewire => t("moderne, audio + vidéo (recommandé)", "modern, audio + video (recommended)"),
+        AudioServer::Pulseaudio => t("historique", "legacy"),
+        AudioServer::None => t("aucun", "none"),
+    })?;
+    if sys.audio.server == AudioServer::Pipewire {
+        sys.audio.low_latency =
+            confirm(t("Faible latence (MAO, musique) ?", "Low latency (music production)?"), sys.audio.low_latency)?;
+    }
+    sys.audio.bluetooth = confirm("Bluetooth ?", sys.audio.bluetooth)?;
+
+    let gpus: Vec<Opt<GpuDriver>> = GpuDriver::ALL
+        .iter()
+        .map(|g| {
+            let label = match g {
+                GpuDriver::Amd => "AMD (Mesa, Vulkan)",
+                GpuDriver::Intel => "Intel (Mesa, Vulkan, VA-API)",
+                GpuDriver::Nvidia => {
+                    t("NVIDIA (pilote propriétaire, modules ouverts)", "NVIDIA (proprietary driver, open modules)")
+                }
+                GpuDriver::Vm => t("Machines virtuelles (QEMU, SPICE)", "Virtual machines (QEMU, SPICE)"),
+            };
+            opt(label, *g)
+        })
+        .collect();
+    let defaults: Vec<usize> =
+        GpuDriver::ALL.iter().enumerate().filter(|(_, g)| sys.graphics.drivers.contains(g)).map(|(i, _)| i).collect();
+    sys.graphics.drivers = cancelled(
+        MultiSelect::new(t("Pilotes graphiques à inclure", "Graphics drivers to include"), gpus)
+            .with_default(&defaults)
+            .prompt(),
+    )?
+    .into_iter()
+    .map(|o| o.value)
+    .collect();
+
+    let privileges: Vec<Privilege> =
+        Privilege::ALL.iter().copied().filter(|p| *p != Privilege::Doas || available("doas")).collect();
+    sys.privilege = pick(t("Élévation de privilèges", "Privilege elevation"), &privileges, sys.privilege, |p| match p
+    {
+        Privilege::Sudo => t("classique", "classic"),
+        Privilege::Doas => t("minimaliste (OpenBSD)", "minimalist (OpenBSD)"),
+        Privilege::Run0 => t("intégré à systemd 256+", "built into systemd 256+"),
+    })?;
+
+    sys.ntp = confirm(t("Synchroniser l’heure (NTP) ?", "Synchronize time (NTP)?"), sys.ntp)?;
+    sys.oomd = confirm(
+        t(
+            "systemd-oomd (évite les gels quand la mémoire est pleine) ?",
+            "systemd-oomd (avoid freezes when memory is full)?",
+        ),
+        sys.oomd,
+    )?;
+    sys.journal.persistent =
+        confirm(t("Garder les journaux après redémarrage ?", "Keep logs across reboots?"), sys.journal.persistent)?;
+    sys.services.enable = words(&text(
+        t("Services systemd à activer en plus", "Extra systemd units to enable"),
+        &sys.services.enable.join(" "),
+    )?);
+
+    let pm = &mut sys.package_manager;
+    if matches!(d, Distro::Arch | Distro::Fedora) {
+        pm.parallel_downloads = number(t("Téléchargements parallèles", "Parallel downloads"), pm.parallel_downloads)?;
+    }
+    if d != Distro::Arch {
+        pm.nonfree = confirm(
+            t(
+                "Composants non libres (micrologiciels, pilotes, RPM Fusion) ?",
+                "Non-free components (firmware, drivers, RPM Fusion)?",
+            ),
+            pm.nonfree,
+        )?;
+    } else {
+        pm.multilib =
+            confirm(t("Dépôt multilib (32 bits, jeux) ?", "multilib repository (32-bit, games)?"), pm.multilib)?;
+        pm.aur_helper = pick(t("Assistant AUR", "AUR helper"), AurHelper::ALL, pm.aur_helper, |h| match h {
+            AurHelper::None => t("aucun", "none"),
+            AurHelper::Paru => t("en Rust", "written in Rust"),
+            AurHelper::Yay => t("en Go", "written in Go"),
+        })?;
+    }
+    Ok(())
+}
+
 pub fn run(output: Option<PathBuf>) -> Result<()> {
     let cat = Catalog::get();
     println!(
@@ -376,8 +519,28 @@ pub fn run(output: Option<PathBuf>) -> Result<()> {
         d.swap = pick("Swap", Swap::ALL, d.swap, |s| match s {
             Swap::Zram => t("compressé en mémoire (recommandé)", "compressed in RAM (recommended)"),
             Swap::File => t("fichier sur disque", "file on disk"),
+            Swap::Partition => t("partition dédiée", "dedicated partition"),
             Swap::None => t("aucun", "none"),
         })?;
+        if matches!(d.swap, Swap::File | Swap::Partition) {
+            d.swap_size_gb = number(t("Taille du swap (Go)", "Swap size (GB)"), d.swap_size_gb)?;
+        }
+        d.esp_size_mb = number(t("Partition EFI (Mo)", "EFI partition (MB)"), d.esp_size_mb)?;
+        d.home_partition = confirm(t("Partition /home séparée ?", "Separate /home partition?"), d.home_partition)?;
+        if d.home_partition {
+            d.home_size_gb = number(t("Taille de /home (Go)", "/home size (GB)"), d.home_size_gb)?;
+        }
+        if d.filesystem == Filesystem::Btrfs {
+            d.subvolumes = words(&text(
+                t("Sous-volumes Btrfs (séparés par des espaces)", "Btrfs subvolumes (space separated)"),
+                &d.subvolumes.join(" "),
+            )?);
+        }
+    }
+
+    // ---------------------------------------------------------- architecture
+    if expert {
+        architecture(&mut r, cat)?;
     }
 
     // ---------------------------------------------------------- security

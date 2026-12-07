@@ -84,9 +84,9 @@
   .host .ok { color: var(--ok); }
   .note { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
   .note.err { color: var(--err); }
-  .primary { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px; border-radius: 10px; border: 0; background: var(--accent); color: var(--accent-fg); font-weight: 700; cursor: pointer; font-size: 13.5px; }
+  .primary { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px; border-radius: var(--r); border: 0; background: var(--accent); color: var(--accent-fg); font-weight: 700; cursor: pointer; font-size: 13.5px; }
   .primary:disabled { opacity: 0.5; cursor: default; }
-  .secondary { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 8px; border-radius: 9px; border: 1px solid var(--line-2); background: var(--bg-2); color: var(--fg); cursor: pointer; font-size: 12.5px; flex: 1; }
+  .secondary { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 8px; border-radius: var(--r); border: 1px solid var(--line-2); background: var(--bg-2); color: var(--fg); cursor: pointer; font-size: 12.5px; flex: 1; }
   .secondary:disabled { opacity: 0.5; }
   .row2 { display: flex; gap: 6px; }
   .artifact { display: flex; gap: 6px; align-items: center; font-size: 11.5px; }

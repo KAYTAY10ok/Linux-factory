@@ -545,6 +545,9 @@ pub fn validate(recipe: &Recipe, catalog: &Catalog) -> Vec<Issue> {
         );
     }
 
+    // ── System architecture ──
+    validate_system(recipe, catalog, &release, &mut r);
+
     // ── Output ──
     if target != OutputTarget::Vm {
         r.error(
@@ -557,6 +560,340 @@ pub fn validate(recipe: &Recipe, catalog: &Catalog) -> Vec<Issue> {
     let mut out = r.0;
     out.sort_by_key(|i| i.level);
     out
+}
+
+/// Characters allowed in values written to configuration files and scripts.
+fn safe_token(s: &str, extra: &str) -> bool {
+    !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c) || extra.contains(c))
+}
+
+fn valid_unit(s: &str) -> bool {
+    let kinds = [".service", ".timer", ".socket", ".mount", ".target", ".path", ".automount", ".swap"];
+    safe_token(s, "@\\:") && kinds.iter().any(|k| s.ends_with(k) && s.len() > k.len())
+}
+
+fn validate_system(recipe: &Recipe, catalog: &Catalog, release: &str, r: &mut Report) {
+    let d = recipe.base.distro;
+    let sys = &recipe.system;
+    let comps = components(recipe, catalog);
+    let dname = &catalog.distro(d).name;
+    let unavailable = |id: &str| catalog.app(id).is_none_or(|a| !a.source(d).is_available());
+
+    // Kernel.
+    if unavailable(comps.initramfs.as_str()) {
+        r.error(
+            "kernel.initramfs",
+            "system.kernel.initramfs",
+            format!("{} n’est pas disponible sur {dname}.", comps.initramfs),
+            format!("{} is not available on {dname}.", comps.initramfs),
+        );
+    }
+    for p in &sys.kernel.cmdline {
+        if !safe_token(p, "=,:/+") || p.contains(char::is_whitespace) {
+            r.error(
+                "kernel.cmdline",
+                "system.kernel.cmdline",
+                format!("Paramètre noyau invalide : « {p} » (un paramètre par entrée, sans espace)."),
+                format!("Invalid kernel parameter: “{p}” (one parameter per entry, no spaces)."),
+            );
+        }
+    }
+    for m in sys.kernel.modules.iter().chain(&sys.kernel.blacklist) {
+        if !safe_token(m, "") {
+            r.error(
+                "kernel.module",
+                "system.kernel.modules",
+                format!("Nom de module invalide : « {m} »."),
+                format!("Invalid module name: “{m}”."),
+            );
+        }
+    }
+    if let Some(m) = sys.kernel.modules.iter().find(|m| sys.kernel.blacklist.contains(m)) {
+        r.warn(
+            "kernel.module_conflict",
+            "system.kernel.blacklist",
+            format!("Le module « {m} » est à la fois chargé et bloqué : il sera bloqué."),
+            format!("Module “{m}” is both loaded and blocked: it will be blocked."),
+        );
+    }
+    for (k, v) in &sys.kernel.sysctl {
+        if !safe_token(k, "/") || v.contains(['\n', '\r']) || v.trim().is_empty() {
+            r.error(
+                "kernel.sysctl",
+                "system.kernel.sysctl",
+                format!("Réglage sysctl invalide : « {k} = {v} »."),
+                format!("Invalid sysctl setting: “{k} = {v}”."),
+            );
+        }
+    }
+
+    // Boot.
+    if sys.boot.timeout > 60 {
+        r.warn(
+            "boot.timeout",
+            "system.boot.timeout",
+            "Délai du menu de démarrage très long (plus de 60 s).",
+            "Very long boot menu timeout (over 60 s).",
+        );
+    }
+
+    // Network.
+    let net = &sys.network;
+    if net.manager == NetManager::Networkd && net.wifi == WifiBackend::WpaSupplicant {
+        r.warn(
+            "net.networkd_wpa",
+            "system.network.wifi",
+            "Avec systemd-networkd, iwd est recommandé pour le Wi-Fi (wpa_supplicant demande une configuration manuelle).",
+            "With systemd-networkd, iwd is recommended for Wi-Fi (wpa_supplicant needs manual setup).",
+        );
+    }
+    if net.manager != NetManager::NetworkManager
+        && matches!(recipe.desktop.environment, Environment::Plasma | Environment::Gnome)
+    {
+        r.warn(
+            "net.de_needs_nm",
+            "system.network.manager",
+            "Plasma et GNOME gèrent le réseau avec NetworkManager : leurs réglages réseau ne fonctionneront pas sans lui.",
+            "Plasma and GNOME manage the network with NetworkManager: their network settings will not work without it.",
+        );
+    }
+    if net.manager == NetManager::None && net.wifi != WifiBackend::Iwd {
+        r.warn(
+            "net.none",
+            "system.network.manager",
+            "Aucun gestionnaire réseau : pas de connexion automatique (les installations du premier démarrage échoueront).",
+            "No network manager: no automatic connection (first-boot installs will fail).",
+        );
+    }
+    for h in &net.hosts {
+        let mut parts = h.split_whitespace();
+        let ip_ok = parts.next().is_some_and(|ip| ip.parse::<std::net::IpAddr>().is_ok());
+        let names_ok = parts.clone().count() > 0 && parts.all(valid_hostname_or_fqdn);
+        if !ip_ok || !names_ok || h.contains(['\n', '\r']) {
+            r.error(
+                "net.hosts",
+                "system.network.hosts",
+                format!("Ligne /etc/hosts invalide : « {h} » (attendu : « 192.168.1.10 nas »)."),
+                format!("Invalid /etc/hosts line: “{h}” (expected “192.168.1.10 nas”)."),
+            );
+        }
+    }
+
+    // Audio.
+    let audio = &sys.audio;
+    let bar_modules = || recipe.bar.left.iter().chain(&recipe.bar.center).chain(&recipe.bar.right);
+    if audio.server == AudioServer::None && recipe.desktop.environment != Environment::None {
+        r.warn(
+            "audio.none",
+            "system.audio.server",
+            "Pas de serveur audio : aucun son sur le bureau.",
+            "No sound server: no sound on the desktop.",
+        );
+    }
+    if audio.low_latency && audio.server != AudioServer::Pipewire {
+        r.warn(
+            "audio.lowlat",
+            "system.audio.low_latency",
+            "La faible latence est réglée pour PipeWire uniquement.",
+            "Low latency is configured for PipeWire only.",
+        );
+    }
+    if !audio.bluetooth && bar_modules().any(|m| *m == BarModule::Bluetooth) {
+        r.warn(
+            "audio.bt_module",
+            "system.audio.bluetooth",
+            "Le module Bluetooth de la barre restera vide : Bluetooth est désactivé.",
+            "The bar Bluetooth module will stay empty: Bluetooth is disabled.",
+        );
+    }
+    if net.manager == NetManager::None && bar_modules().any(|m| *m == BarModule::Network) {
+        r.info(
+            "net.bar_module",
+            "system.network.manager",
+            "Le module réseau de la barre n’affichera que l’état des interfaces.",
+            "The bar network module will only show interface state.",
+        );
+    }
+
+    // Graphics.
+    let gpu = &sys.graphics.drivers;
+    if gpu.is_empty() {
+        r.warn(
+            "gpu.none",
+            "system.graphics.drivers",
+            "Aucun pilote graphique : seul l’affichage de base (sans accélération) fonctionnera.",
+            "No graphics driver: only basic, unaccelerated display will work.",
+        );
+    }
+    if gpu.contains(&GpuDriver::Nvidia) {
+        match d {
+            Distro::Debian if !sys.package_manager.nonfree => r.error(
+                "gpu.nvidia_nonfree",
+                "system.package_manager.nonfree",
+                "Le pilote NVIDIA de Debian est dans « non-free » : active les composants non libres.",
+                "Debian's NVIDIA driver lives in “non-free”: enable non-free components.",
+            ),
+            Distro::Fedora if !sys.package_manager.nonfree => r.error(
+                "gpu.nvidia_nonfree",
+                "system.package_manager.nonfree",
+                "Sur Fedora, le pilote NVIDIA vient de RPM Fusion : active les composants non libres.",
+                "On Fedora the NVIDIA driver comes from RPM Fusion: enable non-free components.",
+            ),
+            Distro::Fedora | Distro::Ubuntu => r.info(
+                "gpu.nvidia_firstboot",
+                "system.graphics.drivers",
+                "Le pilote NVIDIA sera installé au premier démarrage (Internet requis).",
+                "The NVIDIA driver will be installed at first boot (Internet required).",
+            ),
+            _ => {}
+        }
+        if recipe.base.kernel != Kernel::Default && d == Distro::Arch {
+            r.info(
+                "gpu.nvidia_dkms",
+                "system.graphics.drivers",
+                "Noyau non standard : le pilote NVIDIA sera compilé avec DKMS.",
+                "Non-default kernel: the NVIDIA driver will be built with DKMS.",
+            );
+        }
+    }
+
+    // Services.
+    for u in sys.services.enable.iter().chain(&sys.services.disable).chain(&sys.services.mask) {
+        if !valid_unit(u) {
+            r.error(
+                "services.name",
+                "system.services",
+                format!("Nom d’unité systemd invalide : « {u} » (ex. : sshd.service, fstrim.timer)."),
+                format!("Invalid systemd unit name: “{u}” (e.g. sshd.service, fstrim.timer)."),
+            );
+        }
+    }
+    let critical = ["systemd-journald.service", "dbus.service", "systemd-logind.service", "systemd-udevd.service"];
+    if let Some(u) = sys.services.mask.iter().find(|u| critical.contains(&u.as_str())) {
+        r.error(
+            "services.critical",
+            "system.services.mask",
+            format!("Masquer « {u} » empêcherait le système de démarrer."),
+            format!("Masking “{u}” would stop the system from booting."),
+        );
+    }
+    if sys.journal.max_use_mb < 16 {
+        r.warn(
+            "journal.size",
+            "system.journal.max_use_mb",
+            "Journal limité à moins de 16 Mo : les journaux seront vite effacés.",
+            "Journal limited below 16 MB: logs will be rotated away quickly.",
+        );
+    }
+
+    // Privilege.
+    match sys.privilege {
+        Privilege::Doas if unavailable("doas") => r.error(
+            "privilege.doas",
+            "system.privilege",
+            format!("doas n’est pas disponible sur {dname} : utilise sudo ou run0."),
+            format!("doas is not available on {dname}: use sudo or run0."),
+        ),
+        Privilege::Run0 if matches!((d, release), (Distro::Debian, "bookworm") | (Distro::Ubuntu, "noble")) => r.error(
+            "privilege.run0",
+            "system.privilege",
+            "run0 demande systemd 256 ou plus récent (absent de Debian 12 et Ubuntu 24.04).",
+            "run0 needs systemd 256 or newer (missing from Debian 12 and Ubuntu 24.04).",
+        ),
+        _ => {}
+    }
+
+    // Environment.
+    for (k, v) in &sys.environment {
+        let key_ok = k.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+            && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+        if !key_ok || v.contains(['\n', '\r']) {
+            r.error(
+                "env.var",
+                "system.environment",
+                format!("Variable d’environnement invalide : « {k} »."),
+                format!("Invalid environment variable: “{k}”."),
+            );
+        }
+    }
+
+    // Package manager.
+    let pm = &sys.package_manager;
+    if !(1..=20).contains(&pm.parallel_downloads) {
+        r.error(
+            "pm.parallel",
+            "system.package_manager.parallel_downloads",
+            "Téléchargements parallèles : entre 1 et 20.",
+            "Parallel downloads: between 1 and 20.",
+        );
+    }
+    if pm.aur_helper != AurHelper::None && d != Distro::Arch {
+        r.info(
+            "pm.aur_helper",
+            "system.package_manager.aur_helper",
+            "L’assistant AUR ne concerne qu’Arch Linux ; ignoré.",
+            "The AUR helper only applies to Arch Linux; ignored.",
+        );
+    }
+    if pm.multilib && d != Distro::Arch {
+        r.info(
+            "pm.multilib",
+            "system.package_manager.multilib",
+            "Le dépôt multilib ne concerne qu’Arch Linux ; ignoré.",
+            "The multilib repository only applies to Arch Linux; ignored.",
+        );
+    }
+
+    // Storage.
+    let disk = &recipe.disk;
+    if !(256..=4096).contains(&disk.esp_size_mb) {
+        r.error(
+            "disk.esp",
+            "disk.esp_size_mb",
+            "Partition EFI : entre 256 et 4096 Mo.",
+            "EFI partition: between 256 and 4096 MB.",
+        );
+    }
+    let swap = if disk.swap == Swap::Partition { disk.swap_size_gb } else { 0 };
+    let home = if disk.home_partition { disk.home_size_gb } else { 0 };
+    if disk.size_gb < disk.esp_size_mb.div_ceil(1024) + swap + home + 8 {
+        r.error(
+            "disk.layout",
+            "disk.size_gb",
+            "Partitions trop grandes pour le disque : il faut au moins 8 Go pour la racine.",
+            "Partitions too large for the disk: the root needs at least 8 GB.",
+        );
+    }
+    for v in &disk.subvolumes {
+        if !v.starts_with('/') || v == "/" || !safe_token(v.trim_start_matches('/'), "/") {
+            r.error(
+                "disk.subvolume",
+                "disk.subvolumes",
+                format!("Sous-volume invalide : « {v} » (chemin absolu, ex. /var/log)."),
+                format!("Invalid subvolume: “{v}” (absolute path, e.g. /var/log)."),
+            );
+        }
+    }
+    if !disk.subvolumes.is_empty() && disk.filesystem != Filesystem::Btrfs {
+        r.info(
+            "disk.subvolumes_fs",
+            "disk.subvolumes",
+            "Les sous-volumes ne concernent que Btrfs ; ignorés.",
+            "Subvolumes only apply to Btrfs; ignored.",
+        );
+    }
+    if !disk.mount_options.is_empty() && !safe_token(disk.mount_options.trim(), "=,:") {
+        r.error(
+            "disk.mount_options",
+            "disk.mount_options",
+            "Options de montage invalides (ex. : noatime,compress=zstd:3).",
+            "Invalid mount options (e.g. noatime,compress=zstd:3).",
+        );
+    }
+}
+
+fn valid_hostname_or_fqdn(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 253 && s.split('.').all(valid_hostname)
 }
 
 #[cfg(test)]

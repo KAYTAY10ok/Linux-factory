@@ -45,6 +45,8 @@ enum ListWhat {
     Wallpapers,
     Modules,
     Widgets,
+    /// Allowed values of every option / Valeurs possibles de chaque option
+    Options,
 }
 
 #[derive(Subcommand)]
@@ -73,6 +75,16 @@ enum Cmd {
     Validate { recipe: PathBuf },
     /// Show the packages that will be installed, per source / Paquets résolus
     Packages { recipe: PathBuf },
+    /// Show the system architecture, layer by layer / Architecture du système, couche par couche
+    Stack {
+        recipe: PathBuf,
+        /// Machine-readable output
+        #[arg(long)]
+        json: bool,
+        /// Also list packages, units and files of each component
+        #[arg(short, long)]
+        verbose: bool,
+    },
     /// Write the build context (mkosi project + configuration) / Générer le contexte de build
     Render {
         recipe: PathBuf,
@@ -223,6 +235,43 @@ struct InitArgs {
     /// Install the `lf` helper inside the OS
     #[arg(long)]
     factory_tool: bool,
+
+    // ── Architecture ──
+    /// Kernel flavor: default, lts, hardened, zen, lowlatency
+    #[arg(long, help_heading = "Architecture")]
+    kernel: Option<Kernel>,
+    /// Kernel command line parameter (repeat)
+    #[arg(long = "kernel-param", help_heading = "Architecture")]
+    kernel_params: Vec<String>,
+    /// Kernel module loaded at boot (repeat)
+    #[arg(long = "module", help_heading = "Architecture")]
+    modules: Vec<String>,
+    /// Initramfs generator: auto, mkinitcpio, dracut, booster, initramfs-tools
+    #[arg(long, help_heading = "Architecture")]
+    initramfs: Option<Initramfs>,
+    #[arg(long, help_heading = "Architecture")]
+    bootloader: Option<Bootloader>,
+    /// Network manager: networkmanager, networkd, none
+    #[arg(long, help_heading = "Architecture")]
+    network: Option<NetManager>,
+    /// Wi-Fi backend: wpa_supplicant, iwd, none
+    #[arg(long, help_heading = "Architecture")]
+    wifi: Option<WifiBackend>,
+    /// Sound server: pipewire, pulseaudio, none
+    #[arg(long, help_heading = "Architecture")]
+    audio: Option<AudioServer>,
+    /// GPU driver(s) to include (repeat): amd, intel, nvidia, vm
+    #[arg(long = "gpu", help_heading = "Architecture")]
+    gpus: Vec<GpuDriver>,
+    /// How administrators get root: sudo, doas, run0
+    #[arg(long, help_heading = "Architecture")]
+    privilege: Option<Privilege>,
+    /// Swap: zram, file, partition, none
+    #[arg(long, help_heading = "Architecture")]
+    swap: Option<Swap>,
+    /// Separate /home partition of this size (GB)
+    #[arg(long = "home-partition", help_heading = "Architecture")]
+    home_partition: Option<u32>,
 }
 
 fn main() {
@@ -271,6 +320,7 @@ fn run(cmd: Cmd) -> Result<()> {
             Ok(())
         }
         Cmd::Packages { recipe } => packages(&load(&recipe)?),
+        Cmd::Stack { recipe, json, verbose } => stack(&load(&recipe)?, json, verbose),
         Cmd::Render { recipe, output } => {
             let r = load(&recipe)?;
             check(&r)?;
@@ -449,6 +499,39 @@ fn init(a: InitArgs) -> Result<()> {
         r.output.image_format = v;
     }
     r.extras.factory_tool = a.factory_tool;
+    if let Some(v) = a.kernel {
+        r.base.kernel = v;
+    }
+    r.system.kernel.cmdline.extend(a.kernel_params);
+    r.system.kernel.modules.extend(a.modules);
+    if let Some(v) = a.initramfs {
+        r.system.kernel.initramfs = v;
+    }
+    if let Some(v) = a.bootloader {
+        r.disk.bootloader = v;
+    }
+    if let Some(v) = a.network {
+        r.system.network.manager = v;
+    }
+    if let Some(v) = a.wifi {
+        r.system.network.wifi = v;
+    }
+    if let Some(v) = a.audio {
+        r.system.audio.server = v;
+    }
+    if !a.gpus.is_empty() {
+        r.system.graphics.drivers = a.gpus;
+    }
+    if let Some(v) = a.privilege {
+        r.system.privilege = v;
+    }
+    if let Some(v) = a.swap {
+        r.disk.swap = v;
+    }
+    if let Some(gb) = a.home_partition {
+        r.disk.home_partition = true;
+        r.disk.home_size_gb = gb;
+    }
 
     let out = a.output.unwrap_or_else(|| default_output(&r));
     if out.exists() && !a.force {
@@ -460,82 +543,78 @@ fn init(a: InitArgs) -> Result<()> {
     Ok(())
 }
 
-/// Navigate a dotted path (`users.0.name`) in a JSON value.
-fn lookup<'a>(v: &'a mut Value, path: &str) -> Result<&'a mut Value> {
-    let mut cur = v;
-    for part in path.split('.') {
-        cur = match cur {
-            Value::Object(m) => {
-                m.get_mut(part).ok_or_else(|| anyhow!("{} `{part}` ({path})", t("clé inconnue", "unknown key")))?
-            }
-            Value::Array(a) => {
-                let i: usize =
-                    part.parse().map_err(|_| anyhow!("`{part}`: {}", t("index attendu", "index expected")))?;
-                let len = a.len();
-                a.get_mut(i).ok_or_else(|| anyhow!("index {i} > {len} ({path})"))?
-            }
-            _ => bail!("`{path}`: {}", t("pas un objet", "not an object")),
-        };
-    }
-    Ok(cur)
-}
-
-fn parse_value(s: &str) -> Value {
-    serde_json::from_str(s).unwrap_or_else(|_| Value::String(s.to_string()))
-}
-
 fn set(path: &Path, assignments: &[String]) -> Result<()> {
     let r = load(path)?;
-    let mut v = serde_json::to_value(&r)?;
-    for a in assignments {
-        if let Some((k, val)) = a.split_once("+=") {
-            let target = lookup(&mut v, k.trim())?;
-            let arr = target.as_array_mut().ok_or_else(|| anyhow!("`{k}`: {}", t("pas une liste", "not a list")))?;
-            for item in val.split(',').map(str::trim).filter(|s| !s.is_empty()) {
-                let item = parse_value(item);
-                if !arr.contains(&item) {
-                    arr.push(item);
-                }
-            }
-        } else if let Some((k, val)) = a.split_once("-=") {
-            let target = lookup(&mut v, k.trim())?;
-            let arr = target.as_array_mut().ok_or_else(|| anyhow!("`{k}`: {}", t("pas une liste", "not a list")))?;
-            let remove: Vec<Value> = val.split(',').map(|s| parse_value(s.trim())).collect();
-            arr.retain(|x| !remove.contains(x));
-        } else if let Some((k, val)) = a.split_once('=') {
-            let k = k.trim();
-            // Optional fields (password…) may be absent from the JSON: create them.
-            if let Some((parent, leaf)) = k.rsplit_once('.') {
-                if let Value::Object(m) = lookup(&mut v, parent)? {
-                    if !m.contains_key(leaf) {
-                        m.insert(leaf.to_string(), Value::Null);
-                    }
-                }
-            }
-            *lookup(&mut v, k)? = parse_value(val);
-        } else {
-            bail!("`{a}`: {}", t("format attendu clé=valeur", "expected key=value"));
-        }
-    }
-    let mut r: Recipe =
-        serde_json::from_value(v).map_err(|e| anyhow!("{}: {e}", t("valeur invalide", "invalid value")))?;
-    r.normalize();
+    let r = lf_core::path::apply(&r, assignments, ui::lang()).map_err(|e| anyhow!(e))?;
+    let issues = validate::validate(&r, Catalog::get());
+    let errors: Vec<_> = issues.into_iter().filter(|i| i.level == validate::Level::Error).collect();
     save(&r, path)?;
     ui::ok(&format!("{} {}", path.display(), t("mis à jour", "updated")));
+    if !errors.is_empty() {
+        ui::print_issues(&errors);
+    }
     Ok(())
 }
 
 fn get(path: &Path, key: Option<&str>) -> Result<()> {
     let r = load(path)?;
-    let mut v = serde_json::to_value(&r)?;
-    let out = match key {
-        Some(k) => lookup(&mut v, k)?.clone(),
-        None => v,
-    };
-    match out {
+    match lf_core::path::get(&r, key, ui::lang()).map_err(|e| anyhow!(e))? {
         Value::String(s) => println!("{s}"),
         other => println!("{}", serde_json::to_string_pretty(&other)?),
     }
+    Ok(())
+}
+
+/// Print the architecture, from the applications down to the hardware.
+fn stack(r: &Recipe, json: bool, verbose: bool) -> Result<()> {
+    let cat = Catalog::get();
+    let opts = lf_core::gen::RenderOptions { preview: true, allow_errors: true, ..Default::default() };
+    let ctx = lf_core::gen::render(r, cat, &opts)?;
+    let st = lf_core::stack::stack(r, cat, &ctx);
+    if json {
+        println!("{}", serde_json::to_string_pretty(&st)?);
+        return Ok(());
+    }
+    let lang = ui::lang();
+    ui::title(&format!("{} — {} {} · {}", st.name, st.distro, st.release, st.arch));
+    let errors: Vec<_> = ctx.issues.iter().filter(|i| i.level != validate::Level::Info).collect();
+    for layer in &st.layers {
+        println!("\n{} {}", ui::cyan("▌"), ui::bold(&layer.title.get(lang).to_uppercase()));
+        for n in &layer.nodes {
+            let flag = if errors.iter().any(|i| n.keys.iter().any(|k| i.path.starts_with(k))) {
+                ui::yellow(" ⚠")
+            } else {
+                String::new()
+            };
+            let value = if n.off { ui::dim(&n.value) } else { ui::bold(&n.value) };
+            println!("  {:<26} {value}  {}{flag}", n.title.get(lang), ui::dim(n.detail.get(lang)));
+            if verbose {
+                for (label, items) in [("pkg", &n.packages), ("unit", &n.units), ("file", &n.files)] {
+                    if !items.is_empty() {
+                        println!("  {:<26} {} {}", "", ui::dim(label), items.join(" "));
+                    }
+                }
+            }
+        }
+    }
+    println!(
+        "\n{} {} · {} {} · {} {} · {} {}",
+        st.totals.packages,
+        t("paquets", "packages"),
+        st.totals.first_boot,
+        t("au 1er démarrage", "at first boot"),
+        st.totals.units,
+        t("unités systemd", "systemd units"),
+        st.totals.files,
+        t("fichiers générés", "generated files"),
+    );
+    println!(
+        "{}",
+        ui::dim(t(
+            "Modifier : lf set <recette> system.network.manager=networkd …   Détails : lf stack -v",
+            "Change: lf set <recipe> system.network.manager=networkd …   Details: lf stack -v"
+        ))
+    );
     Ok(())
 }
 
@@ -719,6 +798,15 @@ fn list(what: ListWhat, distro: Option<Distro>, category: Option<&str>) -> Resul
     let cat = Catalog::get();
     let lang = ui::lang();
     match what {
+        ListWhat::Options => {
+            let v = api::dispatch("catalog", Value::Null).map_err(|e| anyhow!(e))?;
+            if let Some(enums) = v["enums"].as_object() {
+                for (name, values) in enums {
+                    let list: Vec<&str> = values.as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+                    println!("{:<16} {}", ui::bold(name), list.join(" "));
+                }
+            }
+        }
         ListWhat::Distros => {
             for (id, d) in &cat.distros {
                 let rel: Vec<String> = d
@@ -857,17 +945,6 @@ fn gui(port: u16) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn set_paths() {
-        let mut v = serde_json::to_value(Recipe::from_theme("nord")).unwrap();
-        *lookup(&mut v, "users.0.name").unwrap() = parse_value("alice");
-        *lookup(&mut v, "appearance.windows.rounding").unwrap() = parse_value("0");
-        let r: Recipe = serde_json::from_value(v).unwrap();
-        assert_eq!(r.users[0].name, "alice");
-        assert_eq!(r.appearance.windows.rounding, 0);
-        assert!(lookup(&mut serde_json::to_value(&r).unwrap(), "nope.x").is_err());
-    }
 
     #[test]
     fn cli_parses() {

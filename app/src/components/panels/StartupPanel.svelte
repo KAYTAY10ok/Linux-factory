@@ -88,15 +88,15 @@
 <style>
   .label { font-size: 11.5px; color: var(--muted); }
   .chips { display: flex; flex-wrap: wrap; gap: 5px; }
-  .chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border-radius: 7px; border: 1px solid var(--line-2); background: var(--bg-2); color: var(--fg); cursor: grab; font-size: 12px; user-select: none; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border-radius: var(--r); border: 1px solid var(--line-2); background: var(--bg-2); color: var(--fg); cursor: grab; font-size: 12px; user-select: none; }
   .chip:hover { border-color: var(--accent); }
-  .item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--fg); cursor: pointer; text-align: left; font-size: 12.5px; }
+  .item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: var(--r); border: 1px solid transparent; background: transparent; color: var(--fg); cursor: pointer; text-align: left; font-size: 12.5px; }
   .item span { flex: 1; font-family: ui-monospace, Menlo, monospace; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .item small { color: var(--muted); white-space: nowrap; }
   .item.on { border-color: var(--accent); background: var(--bg-2); }
   .muted { color: var(--muted); font-size: 12px; margin: 0; }
   .row-btns { display: flex; gap: 6px; }
-  .btn { flex: 1; padding: 6px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--bg-2); color: var(--fg); cursor: pointer; font-size: 12px; }
+  .btn { flex: 1; padding: 6px; border-radius: var(--r); border: 1px solid var(--line-2); background: var(--bg-2); color: var(--fg); cursor: pointer; font-size: 12px; }
   .btn:disabled { opacity: 0.4; }
-  .danger { padding: 6px 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--err) 50%, transparent); background: transparent; color: var(--err); cursor: pointer; display: flex; align-items: center; }
+  .danger { padding: 6px 10px; border-radius: var(--r); border: 1px solid color-mix(in srgb, var(--err) 50%, transparent); background: transparent; color: var(--err); cursor: pointer; display: flex; align-items: center; }
 </style>

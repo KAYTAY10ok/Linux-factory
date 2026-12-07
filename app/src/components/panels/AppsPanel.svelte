@@ -1,6 +1,9 @@
 <script lang="ts">
   import Section from '../ui/Section.svelte';
   import Toggle from '../ui/Toggle.svelte';
+  import Row from '../ui/Row.svelte';
+  import Slider from '../ui/Slider.svelte';
+  import Choice from '../ui/Choice.svelte';
   import Icon from '../Icon.svelte';
   import { app, appSource, i18n, tr } from '../../lib/state.svelte';
 
@@ -96,6 +99,18 @@
   </div>
 </Section>
 
+<Section title={tr('Gestionnaire de paquets', 'Package manager')} open={false}>
+  {#if r.base.distro === 'arch' || r.base.distro === 'fedora'}
+    <Row label={tr('Téléchargements parallèles', 'Parallel downloads')} path="system.package_manager.parallel_downloads"><Slider bind:value={r.system.package_manager.parallel_downloads} min={1} max={20} /></Row>
+  {/if}
+  {#if r.base.distro === 'arch'}
+    <Toggle bind:checked={r.system.package_manager.multilib} label={tr('Dépôt multilib (32 bits)', 'multilib repository (32-bit)')} />
+    <Row label={tr('Assistant AUR', 'AUR helper')} path="system.package_manager.aur_helper"><Choice bind:value={r.system.package_manager.aur_helper} enumName="AurHelper" /></Row>
+  {:else}
+    <Toggle bind:checked={r.system.package_manager.nonfree} label={r.base.distro === 'fedora' ? tr('RPM Fusion (free + nonfree)', 'RPM Fusion (free + nonfree)') : tr('Dépôts non libres (contrib, non-free…)', 'Non-free repositories (contrib, non-free…)')} />
+  {/if}
+</Section>
+
 <Section title={tr('Avancé', 'Advanced')} open={false}>
   <Toggle bind:checked={r.packages.enable_flathub} label={tr('Activer Flathub', 'Enable Flathub')} />
   <label class="field">
@@ -114,33 +129,33 @@
 
 <style>
   .cats { display: flex; flex-wrap: wrap; gap: 4px; padding: 12px 14px 6px; }
-  .cats button { padding: 4px 9px; border-radius: 99px; border: 1px solid var(--line); background: transparent; color: var(--fg-2); cursor: pointer; font-size: 12px; }
+  .cats button { padding: 4px 9px; border-radius: var(--r); border: 1px solid var(--line); background: transparent; color: var(--fg-2); cursor: pointer; font-size: 12px; }
   .cats button.on { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
   .summary { display: flex; flex-wrap: wrap; gap: 10px; padding: 4px 14px 8px; font-size: 12px; color: var(--fg-2); }
   .summary .no { color: var(--warn); }
-  .pack { all: unset; display: flex; flex-direction: column; gap: 5px; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg-2); cursor: pointer; }
+  .pack { all: unset; display: flex; flex-direction: column; gap: 5px; padding: 10px; border-radius: var(--r); border: 1px solid var(--line); background: var(--bg-2); cursor: pointer; }
   .pack.on { border-color: var(--accent); }
   .pack-head { display: flex; align-items: center; gap: 8px; font-size: 13px; }
   .pack-head b { flex: 1; }
   .pack-head small { color: var(--muted); }
-  .check { width: 16px; height: 16px; border-radius: 5px; border: 1.5px solid var(--line-2); display: grid; place-items: center; }
+  .check { width: 16px; height: 16px; border-radius: var(--r); border: 1.5px solid var(--line-2); display: grid; place-items: center; }
   .check.on { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
   .pack-desc { color: var(--muted); font-size: 12px; line-height: 1.4; }
   .pack-apps { display: flex; flex-wrap: wrap; gap: 4px; }
-  .pack-apps span { font-size: 11px; padding: 1px 6px; border-radius: 5px; background: var(--chip); }
+  .pack-apps span { font-size: 11px; padding: 1px 6px; border-radius: var(--r); background: var(--chip); }
   .pack-apps span.src-alt { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 60%, transparent); }
   .pack-apps span.src-no { opacity: 0.45; text-decoration: line-through; }
   .search { display: flex; align-items: center; gap: 6px; color: var(--muted); }
   .apps { display: flex; flex-direction: column; gap: 3px; max-height: none; }
-  .app { display: flex; align-items: center; gap: 9px; padding: 6px 7px; border-radius: 8px; cursor: pointer; }
+  .app { display: flex; align-items: center; gap: 9px; padding: 6px 7px; border-radius: var(--r); cursor: pointer; }
   .app:hover { background: var(--bg-2); }
   .app.dim { opacity: 0.5; cursor: default; }
   .app input { accent-color: var(--accent); }
   .app-main { flex: 1; min-width: 0; }
   .app-name { font-size: 12.5px; font-weight: 600; }
   .app-desc { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tag { font-size: 9.5px; padding: 0 4px; border-radius: 4px; background: var(--chip); color: var(--fg-2); font-weight: 600; }
-  .src { font-size: 10.5px; padding: 1px 6px; border-radius: 99px; white-space: nowrap; }
+  .tag { font-size: 9.5px; padding: 0 4px; border-radius: var(--r); background: var(--chip); color: var(--fg-2); font-weight: 600; }
+  .src { font-size: 10.5px; padding: 1px 6px; border-radius: var(--r); white-space: nowrap; }
   .src-ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
   .src-alt { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
   .src-no { color: var(--err); background: color-mix(in srgb, var(--err) 14%, transparent); }

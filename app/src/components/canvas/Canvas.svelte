@@ -5,7 +5,7 @@
   import DockView from './DockView.svelte';
   import TermContent from './TermContent.svelte';
   import WidgetView from './WidgetView.svelte';
-  import { app, palette, tr, wallpaperUrl } from '../../lib/state.svelte';
+  import { app, goTo, palette, tr, wallpaperUrl } from '../../lib/state.svelte';
   import { drag, dropzone, track } from '../../lib/drag.svelte';
   import { WIDGETS, clamp, newWidgetId, round3 } from '../../lib/modules';
   import { alpha } from '../../lib/color';
@@ -119,7 +119,7 @@
 
   function selectWidget(id: string) {
     app.selected = { kind: 'widget', id };
-    app.section = 'widgets';
+    goTo('widgets');
   }
   function moveWidget(e: PointerEvent, id: string, mode: 'move' | 'resize') {
     selectWidget(id);
@@ -140,7 +140,7 @@
   }
   function moveWindow(e: PointerEvent, index: number, floating: boolean, mode: 'move' | 'resize') {
     app.selected = { kind: 'window', index };
-    app.section = 'startup';
+    goTo('startup');
     if (!floating) {
       e.stopPropagation();
       return;
@@ -181,7 +181,7 @@
       const a = d.payload as { command: string; terminal: boolean };
       r.startup.push({ command: a.command, terminal: a.terminal, keep_shell: true, workspace: app.workspace, placement: 'tile', x: round3(clamp(fx - 0.2, 0, 0.6)), y: round3(clamp(fy - 0.2, 0, 0.6)), w: 0.4, h: 0.4 });
       app.selected = { kind: 'window', index: r.startup.length - 1 };
-      app.section = 'startup';
+      goTo('startup');
     }
   }
 
