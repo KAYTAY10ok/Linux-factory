@@ -247,7 +247,11 @@ fn installer(ctx: &Ctx) -> String {
     format!(
         r#"#!/bin/bash
 {header}# Linux Factory installer: writes this system to a disk of this PC.
-# Usage: sudo lf-install
+# Usage: sudo lf-install [--disk DEVICE [--yes]] [--passphrase-file FILE]
+#   --disk DEVICE           install on this disk instead of asking
+#   --yes                   unattended: no questions, no typed confirmation
+#                           (needs --disk; the recipe's settings are kept)
+#   --passphrase-file FILE  LUKS passphrase, when the recipe encrypts the disk
 set -uo pipefail
 
 NAME={name}
@@ -272,6 +276,31 @@ cleanup() {{ mountpoint -q "$TARGET" 2>/dev/null && umount -R "$TARGET"; true; }
 die() {{ echo; t "✖ $1" "✖ $2" >&2; cleanup; exit 1; }}
 ask() {{ local a; read -r -p "$1" a </dev/tty || a=""; printf '%s' "$a"; }}
 trap cleanup EXIT
+
+usage() {{
+  cat <<'USAGE'
+Usage: sudo lf-install [--disk DEVICE [--yes]] [--passphrase-file FILE]
+  --disk DEVICE           install on this disk instead of asking
+  --yes                   unattended: no questions, no typed confirmation (needs --disk)
+  --passphrase-file FILE  LUKS passphrase, when the system encrypts its disk
+USAGE
+}}
+ARG_DISK=""; YES=0; PASS_FILE=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --disk) ARG_DISK=${{2:-}}; shift 2 || shift ;;
+    --disk=*) ARG_DISK=${{1#--disk=}}; shift ;;
+    --yes|-y) YES=1; shift ;;
+    --passphrase-file) PASS_FILE=${{2:-}}; shift 2 || shift ;;
+    --passphrase-file=*) PASS_FILE=${{1#--passphrase-file=}}; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) t "Option inconnue : $1 (voir lf-install --help)" "Unknown option: $1 (see lf-install --help)"; exit 2 ;;
+  esac
+done
+if [ "$YES" = 1 ]; then
+  [ -n "$ARG_DISK" ] || {{ t "--yes demande --disk." "--yes needs --disk."; exit 2; }}
+  ASK_USER=0; ASK_LOCALE=0; ASK_NETWORK=0
+fi
 
 [ "$(id -u)" = 0 ] || {{ t "Lance l'installeur en administrateur : sudo lf-install" "Run the installer as administrator: sudo lf-install"; exit 1; }}
 grep -qw rd.live.image /proc/cmdline || die "l'installeur ne fonctionne que depuis le système live (ISO ou clé live)." "the installer only runs from the live system (ISO or live USB)."
@@ -313,7 +342,12 @@ GB=$((NEED / 1073741824 + 1))
 describe() {{ lsblk -dno SIZE,MODEL,TRAN "$1" | sed 's/  */ /g; s/^ //'; }}
 
 DEV=""
-if [ "$AUTO" = 1 ] && [ ${{#DISKS[@]}} -eq 1 ]; then
+if [ -n "$ARG_DISK" ]; then
+  want=$(readlink -f "$ARG_DISK")
+  for d in "${{DISKS[@]}}"; do [ "$(readlink -f "$d")" = "$want" ] && DEV=$d; done
+  [ -n "$DEV" ] || die "$ARG_DISK n'est pas un disque utilisable (voir la liste sans --disk)." "$ARG_DISK is not a usable disk (see the list without --disk)."
+  t "Disque choisi : $DEV ($(describe "$DEV"))" "Disk picked: $DEV ($(describe "$DEV"))"
+elif [ "$AUTO" = 1 ] && [ ${{#DISKS[@]}} -eq 1 ]; then
   DEV=${{DISKS[0]}}
   t "Disque choisi : $DEV ($(describe "$DEV"))" "Disk picked: $DEV ($(describe "$DEV"))"
 else
@@ -355,8 +389,12 @@ fi
 echo
 t "⚠  TOUT le contenu de $DEV ($(describe "$DEV")) va être effacé définitivement :" "⚠  EVERYTHING on $DEV ($(describe "$DEV")) will be erased for good:"
 lsblk -po NAME,SIZE,FSTYPE,LABEL,MOUNTPOINT "$DEV" | sed 's/^/   /'
-c=$(ask "$(p "Pour confirmer, tape le nom du disque ($(basename "$DEV")) : " "To confirm, type the disk name ($(basename "$DEV")): ")")
-[ "$c" = "$(basename "$DEV")" ] || die "annulé, rien n'a été modifié." "cancelled, nothing was changed."
+if [ "$YES" = 1 ]; then
+  t "  (--yes : confirmation donnée en ligne de commande)" "  (--yes: confirmed on the command line)"
+else
+  c=$(ask "$(p "Pour confirmer, tape le nom du disque ($(basename "$DEV")) : " "To confirm, type the disk name ($(basename "$DEV")): ")")
+  [ "$c" = "$(basename "$DEV")" ] || die "annulé, rien n'a été modifié." "cancelled, nothing was changed."
+fi
 
 for part in $(lsblk -lnpo NAME "$DEV"); do
   swapoff "$part" 2>/dev/null || true

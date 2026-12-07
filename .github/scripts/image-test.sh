@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# End-to-end test of a real image, as a user would get it:
+#   1. build a live ISO with mkosi (`lf build`),
+#   2. boot the ISO in a UEFI VM (systemd-boot, live root) up to the login prompt,
+#   3. install it on a blank disk with `lf-install` (unattended),
+#   4. boot the installed disk up to the login prompt.
+# Needs root (mkosi), KVM, qemu-system-x86_64 and OVMF.
+# Usage: sudo image-test.sh <lf binary> <distro> <work dir> [lf set assignments...]
+set -euo pipefail
+
+LF=$(realpath "$1")
+DISTRO=$2
+WORK=$(realpath -m "$3")
+shift 3
+OVMF_CODE=${OVMF_CODE:-/usr/share/OVMF/OVMF_CODE_4M.fd}
+OVMF_VARS=${OVMF_VARS:-/usr/share/OVMF/OVMF_VARS_4M.fd}
+LOGS=$WORK/logs
+mkdir -p "$WORK" "$LOGS"
+cd "$WORK"
+
+step() { printf '\n\033[1;35m==> %s\033[0m\n' "$*"; }
+
+step "recipe ($DISTRO)"
+RECIPE=$WORK/ci-$DISTRO.lf.toml
+"$LF" init --force --lang en -o "$RECIPE" --name "ci-$DISTRO" --distro "$DISTRO" \
+  --user ci --password ci-password --no-suggested --target iso --size 12 \
+  --kernel-param console=ttyS0,115200
+if [ $# -gt 0 ]; then "$LF" set "$RECIPE" "$@"; fi
+"$LF" validate "$RECIPE"
+
+step "build (mkosi + ISO)"
+"$LF" build "$RECIPE" --runner native --workdir "$WORK" 2>&1 | tee "$LOGS/build.log"
+OUT=$WORK/ci-$DISTRO/mkosi.output
+ISO=$OUT/ci-$DISTRO.iso
+[ -f "$ISO" ] || { echo "!! no ISO at $ISO" >&2; ls -la "$OUT" >&2 || true; exit 1; }
+ls -lh "$OUT"
+LABEL=$(blkid -o value -s LABEL "$ISO")
+echo "ISO label: $LABEL"
+
+QPID=
+vm() { # serial log, then QEMU arguments
+  local log=$1
+  shift
+  : >"$log"
+  qemu-system-x86_64 -machine q35,accel=kvm -cpu host -m 4096 -smp 2 \
+    -display none -monitor none -serial "file:$log" -no-reboot \
+    -nic user,model=virtio-net-pci "$@" &
+  QPID=$!
+}
+uefi() { # vars file → firmware arguments
+  cp "$OVMF_VARS" "$1"
+  printf '%s\n' -drive "if=pflash,format=raw,readonly=on,file=$OVMF_CODE" -drive "if=pflash,format=raw,file=$1"
+}
+stop_vm() { [ -n "$QPID" ] && kill "$QPID" 2>/dev/null && wait "$QPID" 2>/dev/null; QPID=; true; }
+trap stop_vm EXIT
+wait_for() { # serial log, pattern, seconds
+  local log=$1 pat=$2 limit=$3 t=0
+  while [ $t -lt "$limit" ]; do
+    grep -aqE -- "$pat" "$log" && return 0
+    kill -0 "$QPID" 2>/dev/null || { grep -aqE -- "$pat" "$log" && return 0; return 2; }
+    sleep 5
+    t=$((t + 5))
+  done
+  return 1
+}
+show() { echo "---- last lines of $1"; tail -n 80 "$1" | tr -d '\r'; echo "----"; }
+
+step "boot the ISO (UEFI, systemd-boot, live root)"
+mapfile -t FW < <(uefi "$WORK/vars-live.fd")
+vm "$LOGS/live.log" "${FW[@]}" -drive "file=$ISO,media=cdrom,readonly=on"
+if ! wait_for "$LOGS/live.log" ' login: ' 900; then
+  show "$LOGS/live.log"
+  echo "!! the live system did not reach the login prompt" >&2
+  exit 1
+fi
+grep -aE 'Failed to start|FAILED' "$LOGS/live.log" | tr -d '\r' || true
+stop_vm
+echo "live boot: OK"
+
+step "install with lf-install (unattended) on a blank disk"
+qemu-img create -q -f qcow2 "$WORK/disk.qcow2" 20G
+# Direct kernel boot of the live kernel: same system as the ISO, with the
+# installer started from the kernel command line.
+mkdir -p "$WORK/live"
+cp "$OUT/ci-$DISTRO.live.vmlinuz" "$WORK/live/vmlinuz"
+cp "$OUT/ci-$DISTRO.live.initrd" "$WORK/live/initrd"
+# No $ in the command (systemd would expand it); the result markers are
+# printed in lower case so that the command line echoed by the kernel does not
+# match them.
+RUN="systemd.run=\"/bin/sh -c 'lf-install --disk /dev/vda --yes && echo LF_INSTALL_OK | tr A-Z a-z || echo LF_INSTALL_FAILED | tr A-Z a-z'\""
+vm "$LOGS/install.log" -kernel "$WORK/live/vmlinuz" -initrd "$WORK/live/initrd" \
+  -append "root=live:CDLABEL=$LABEL rd.live.image rd.live.overlay.overlayfs=1 console=ttyS0,115200 systemd.journald.forward_to_console=1 $RUN systemd.run_success_action=poweroff systemd.run_failure_action=poweroff" \
+  -drive "file=$ISO,media=cdrom,readonly=on" \
+  -drive "file=$WORK/disk.qcow2,if=virtio,format=qcow2,detect-zeroes=on"
+wait_for "$LOGS/install.log" 'lf_install_(ok|failed)' 1800 || true
+wait "$QPID" 2>/dev/null || true
+QPID=
+if ! grep -aq 'lf_install_ok' "$LOGS/install.log"; then
+  show "$LOGS/install.log"
+  echo "!! lf-install failed" >&2
+  exit 1
+fi
+echo "install: OK"
+
+step "boot the installed system"
+mapfile -t FW < <(uefi "$WORK/vars-disk.fd")
+vm "$LOGS/installed.log" "${FW[@]}" -drive "file=$WORK/disk.qcow2,if=virtio,format=qcow2"
+if ! wait_for "$LOGS/installed.log" ' login: ' 900; then
+  show "$LOGS/installed.log"
+  echo "!! the installed system did not reach the login prompt" >&2
+  exit 1
+fi
+grep -aE 'Failed to start|FAILED' "$LOGS/installed.log" | tr -d '\r' || true
+stop_vm
+echo "installed boot: OK"
