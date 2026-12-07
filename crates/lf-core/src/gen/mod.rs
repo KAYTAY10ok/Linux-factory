@@ -473,8 +473,12 @@ mod tests {
         }
     }
 
-    /// Every generated shell script must at least parse.
+    /// Every generated shell script must at least parse. Unix only: on
+    /// Windows `bash` is often the WSL launcher, with no Linux inside.
     fn syntax_ok(ctx: &BuildContext) {
+        if !cfg!(unix) {
+            return;
+        }
         for f in &ctx.files {
             let Some(text) = f.text() else { continue };
             let shell = match text.lines().next() {

@@ -176,11 +176,10 @@ pub fn generate(ctx: &Ctx, files: &mut Files) -> Result<(), RenderError> {
         files.add(format!("mkosi.sandbox{FEDORA_HYPRLAND_REPO}"), fedora_hyprland_repo());
     }
 
-    // ── Arch: pacman ≥ 7.1 refuses a cache or hook directory that does not
-    // exist, and mkosi 25 does not create them ──
+    // ── Arch: pacman ≥ 7.1 refuses a cache directory that does not exist,
+    // and mkosi 26 does not create it (it does create the hook directory) ──
     if d == Distro::Arch {
         files.add("mkosi.pkgcache/cache/pacman/pkg/.keep", "");
-        files.add("mkosi.skeleton/etc/pacman.d/hooks/.keep", "");
     }
 
     // ── First boot ──
@@ -584,15 +583,37 @@ pub fn root_mount_options(d: &Disk) -> String {
 }
 
 pub fn hash_password(user: &User) -> Result<String, RenderError> {
-    use sha_crypt::{PasswordHasher, ShaCrypt};
     if let Some(h) = user.password_hash.as_deref().filter(|h| !h.is_empty()) {
         return Ok(h.to_string());
     }
     let plain = user.password.as_deref().filter(|p| !p.is_empty()).unwrap_or("factory");
+    let mut salt = [0u8; 12];
+    getrandom::fill(&mut salt).map_err(|e| RenderError::Password(e.to_string()))?;
+    sha512_crypt(plain, &salt)
+}
+
+/// SHA-512 crypt (`$6$`), as crypt(3) writes it. The salt is 12 random bytes,
+/// i.e. exactly the 16 characters crypt(3) allows: sha-crypt's own default
+/// salt is written with 22, which strict tools (Fedora's chpasswd) refuse.
+fn sha512_crypt(plain: &str, salt: &[u8; 12]) -> Result<String, RenderError> {
+    use sha_crypt::{PasswordHasher, ShaCrypt};
     ShaCrypt::default()
-        .hash_password(plain.as_bytes())
+        .hash_password_with_salt(plain.as_bytes(), salt)
         .map(|h| h.to_string())
         .map_err(|e| RenderError::Password(e.to_string()))
+}
+
+#[cfg(test)]
+#[test]
+fn password_hash_matches_crypt3() {
+    // Same digest as `openssl passwd -6 -salt zzzzzzzzzzzzzzzz ci-password`.
+    let h = sha512_crypt("ci-password", &[0xff; 12]).unwrap();
+    assert_eq!(
+        h,
+        "$6$rounds=5000$zzzzzzzzzzzzzzzz$NhfaEz8Ipl43xr4frO/atJxmYkRJL3lx1SIwB8327eIFDeiozdaWuoIvkFL3tMDvxBOQbTqRE03Oio.YdhE3u0"
+    );
+    let u = User { password: Some("x".into()), ..Default::default() };
+    assert_eq!(hash_password(&u).unwrap().split('$').nth(3).unwrap().len(), 16);
 }
 
 /// Services to enable, in the image.

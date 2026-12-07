@@ -10,7 +10,7 @@ RUN pacman -Syu --noconfirm --needed \
         openssl sbsigntools \
     && pacman -Scc --noconfirm
 
-ARG MKOSI_VERSION=v25.3
+ARG MKOSI_VERSION=v26
 RUN git clone --depth 1 --branch "${MKOSI_VERSION}" https://github.com/systemd/mkosi /opt/mkosi \
     && ln -s /opt/mkosi/bin/mkosi /usr/local/bin/mkosi
 

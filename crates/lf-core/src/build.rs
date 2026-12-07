@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 
-pub const BUILDER_IMAGE: &str = "linux-factory-builder:0.3";
+pub const BUILDER_IMAGE: &str = "linux-factory-builder:0.4";
 pub const BUILDER_DOCKERFILE: &str = include_str!("../../../builder/Dockerfile");
 const CACHE_VOLUME: &str = "linux-factory-cache";
 /// LUKS passphrase of an encrypted image, written in the build context only

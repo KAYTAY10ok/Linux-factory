@@ -1,11 +1,11 @@
 //! mkosi project: the build recipe for a bootable disk image.
-//! Target: mkosi v25+ (https://github.com/systemd/mkosi).
+//! Target: mkosi v26+ (https://github.com/systemd/mkosi).
 
 use super::{system, Ctx, Files, RenderError, LF_SHARE};
 use crate::recipe::*;
 use std::fmt::Write;
 
-pub const MKOSI_VERSION: &str = "v25.3";
+pub const MKOSI_VERSION: &str = "v26";
 
 pub fn mkosi_conf(ctx: &Ctx) -> String {
     let r = ctx.recipe;
@@ -64,11 +64,14 @@ pub fn mkosi_conf(ctx: &Ctx) -> String {
     let _ = writeln!(s, "Timezone={}", r.base.timezone);
     s.push_str("WithDocs=yes\n");
 
-    // Packages installed at build time. Backports are installed too: apt pins
-    // them to trixie-backports (see mkosi.sandbox/).
+    // Packages installed at build time. Backports are installed too, asked as
+    // `package/trixie-backports`: apt then takes from backports the newer
+    // libraries they need (e.g. libxkbcommon for Hyprland), and the pin in
+    // mkosi.sandbox/ keeps them there for updates.
     let mut pkgs: Vec<String> = res.native.iter().cloned().collect();
     if ctx.distro == Distro::Debian {
-        pkgs.extend(res.backports.iter().cloned());
+        let suffix = if ctx.release == "trixie" { "/trixie-backports" } else { "" };
+        pkgs.extend(res.backports.iter().map(|p| format!("{p}{suffix}")));
     }
     pkgs.sort();
     pkgs.dedup();
