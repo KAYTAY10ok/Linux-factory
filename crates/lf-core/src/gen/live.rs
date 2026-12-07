@@ -194,9 +194,12 @@ done
 BOOT_EFI=$TMP/{efi}
 KERNEL=$TMP/vmlinuz
 # Enrollment files: the user's certificate as platform key, key exchange key and db.
+# Signed with the attributes systemd-boot writes them with: sbvarsign adds
+# APPEND_WRITE by default, and the firmware then refuses the platform key.
 sbsiglist --owner {owner} --type x509 --output "$TMP/db.esl" "$SB/db.cer"
 for v in PK KEK db; do
-  sbvarsign --key "$SB/db.key" --cert "$SB/db.crt" --output "$TMP/$v.auth" "$v" "$TMP/db.esl" >/dev/null
+  sbvarsign --attrs NON_VOLATILE,BOOTSERVICE_ACCESS,RUNTIME_ACCESS,TIME_BASED_AUTHENTICATED_WRITE_ACCESS \
+    --key "$SB/db.key" --cert "$SB/db.crt" --output "$TMP/$v.auth" "$v" "$TMP/db.esl" >/dev/null
 done"#;
 
 fn build_iso(ctx: &Ctx) -> String {

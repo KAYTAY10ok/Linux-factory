@@ -588,7 +588,9 @@ mod tests {
             let iso = ctx.file("build-iso.sh").and_then(|f| f.text()).unwrap().to_string();
             assert!(iso.contains("SB=${1:?"), "the keys folder is required");
             assert!(iso.contains("sbsign --key \"$SB/db.key\""));
-            assert!(iso.contains("sbvarsign --key") && iso.contains("::/loader/keys/auto/"));
+            assert!(iso.contains("::/loader/keys/auto/"));
+            // Signed without APPEND_WRITE (sbvarsign's default), or the firmware refuses PK.
+            assert!(iso.contains("sbvarsign --attrs NON_VOLATILE,BOOTSERVICE_ACCESS,RUNTIME_ACCESS,TIME_BASED_AUTHENTICATED_WRITE_ACCESS"));
             assert!(iso.contains("secure-boot-enroll if-safe"));
             assert!(iso.contains(crate::secureboot::OWNER_GUID));
             assert!(ctx.files.iter().all(|f| !f.path.ends_with(".key")), "no private key in a build context");

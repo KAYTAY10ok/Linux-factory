@@ -151,6 +151,25 @@ qemu-img create -q -f qcow2 "$WORK/disk.qcow2" 20G
 mkdir -p "$WORK/live"
 cp "$OUT/ci-$DISTRO.live.vmlinuz" "$WORK/live/vmlinuz"
 cp "$OUT/ci-$DISTRO.live.initrd" "$WORK/live/initrd"
+# An EFI zboot kernel (Fedora on ARM) unpacks itself under UEFI, but QEMU's
+# direct kernel boot only unpacks the gzip ones: unpack it here. Header:
+# "zimg" at 4, payload offset at 8, payload size at 12, compression at 24.
+unzboot() { # kernel
+  [ "$(head -c 8 "$1" | tail -c 4)" = zimg ] || return 0
+  local off size comp
+  off=$(od -An -tu4 -j8 -N4 "$1" | tr -d ' ')
+  size=$(od -An -tu4 -j12 -N4 "$1" | tr -d ' ')
+  comp=$(dd if="$1" bs=1 skip=24 count=8 status=none | tr -d '\0')
+  local payload=(dd if="$1" bs=64K iflag=skip_bytes,count_bytes skip="$off" count="$size" status=none)
+  case $comp in
+    gzip) "${payload[@]}" | gzip -dc >"$1.raw" ;;
+    zstd*) "${payload[@]}" | zstd -dcq >"$1.raw" ;;
+    *) echo "zboot kernel compressed with $comp: left as is" >&2; return 0 ;;
+  esac
+  mv "$1.raw" "$1"
+  echo "kernel: EFI zboot ($comp) unpacked for direct boot"
+}
+unzboot "$WORK/live/vmlinuz"
 # No $ in the command (systemd would expand it); the result markers are
 # printed in lower case so that the command line echoed by the kernel does not
 # match them.
