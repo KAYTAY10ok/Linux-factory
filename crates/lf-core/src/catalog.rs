@@ -246,9 +246,15 @@ pub struct ThemeMeta {
     pub id: String,
     pub name: I18n,
     pub desc: I18n,
+    /// Who made it (shared themes).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub author: String,
     pub inspired_by: String,
     pub tags: Vec<String>,
     pub suggested_packs: Vec<String>,
+    /// Where it comes from, filled when listed: `builtin` or `user` (library).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub origin: String,
 }
 
 /// A theme preset: appearance + layout (bar, dock, widgets, startup scene).
@@ -419,8 +425,8 @@ impl Recipe {
     /// A new recipe based on a theme preset.
     pub fn from_theme(theme_id: &str) -> Recipe {
         let mut r = Recipe::default();
-        if let Some(t) = Catalog::get().theme(theme_id) {
-            r.apply_theme(t);
+        if let Some(t) = crate::gallery::find_theme(theme_id) {
+            r.apply_theme(&t);
         }
         r.normalize();
         r

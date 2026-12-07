@@ -302,6 +302,16 @@ pub fn render(recipe: &Recipe, catalog: &Catalog, opts: &RenderOptions) -> Resul
     mkosi::generate(&ctx, &mut files)?;
     live::generate(&ctx, &mut files);
 
+    // Imported dotfiles go last: they replace the generated files at the same path.
+    for d in recipe.dotfiles.iter().filter(|d| crate::dotfiles::valid_path(&d.path)) {
+        let Some(bytes) = d.bytes() else { continue };
+        if d.executable {
+            files.home_exec(&d.path, bytes);
+        } else {
+            files.home(&d.path, bytes);
+        }
+    }
+
     // The normalized recipe travels with the build context.
     let mut stored = recipe.clone();
     for u in &mut stored.users {

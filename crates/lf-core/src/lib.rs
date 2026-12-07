@@ -7,6 +7,8 @@ pub mod api;
 pub mod build;
 pub mod catalog;
 pub mod color;
+pub mod dotfiles;
+pub mod gallery;
 pub mod gen;
 pub mod host;
 pub mod knobs;

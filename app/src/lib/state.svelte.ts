@@ -1,7 +1,7 @@
 // Global editor state (Svelte 5 runes) and actions.
 
 import { call, pickFile, isTauri } from './api';
-import type { BuildState, Catalog, I18n, Issue, Lang, Palette, Preview, Recipe, Selection } from './types';
+import type { BuildState, Catalog, I18n, Issue, Lang, Palette, Preview, Recipe, Selection, Theme } from './types';
 
 interface Toast { id: number; text: string; kind: 'info' | 'ok' | 'error' }
 export type SideView = 'explorer' | 'layers' | 'library' | 'files' | 'software';
@@ -44,7 +44,7 @@ export const app = $state({
   /** Low architecture zones (kernel, boot, storage, hardware) unlocked for editing this session. */
   unlocked: {} as Record<string, boolean>,
   palette: false,
-  dialog: '' as '' | 'new' | 'about' | 'usb' | 'install',
+  dialog: '' as '' | 'new' | 'about' | 'usb' | 'install' | 'gallery' | 'dotfiles',
   console: [] as ConsoleLine[],
   layout: { side: savedLayout.side ?? 260, inspector: savedLayout.inspector ?? 340, bottom: savedLayout.bottom ?? 210 },
   workspace: 1,
@@ -266,6 +266,54 @@ export function allApps(): string[] {
 }
 
 // ------------------------------------------------------------ actions
+
+/** Reload the theme list (built-in + library) after the library changed. */
+export async function reloadThemes() {
+  const cat = await call<{ catalog: Catalog }>('catalog');
+  if (app.catalog) app.catalog.themes = cat.catalog.themes;
+}
+type Notes = { fr: string; en: string }[];
+function showNotes(notes: Notes) {
+  for (const n of notes) toast(app.lang === 'fr' ? n.fr : n.en, 'info', 8000);
+}
+/** Save the current look as a theme of the library. */
+export async function saveLookAsTheme() {
+  const name = window.prompt(tr('Nom du thème', 'Theme name'), app.recipe.meta.name || '');
+  if (!name?.trim()) return;
+  try {
+    const r = await call<{ id: string; path: string }>('theme_save', { recipe: clone(app.recipe), name: name.trim(), lang: app.lang });
+    await reloadThemes();
+    app.recipe.appearance.theme = r.id;
+    toast(tr(`Thème enregistré : ${r.path}`, `Theme saved: ${r.path}`), 'ok', 8000);
+  } catch (e) {
+    toast(String(e).replace(/^Error: /, ''), 'error', 8000);
+  }
+}
+/** Import a theme file (or an https:// address in the browser prompt). */
+export async function importTheme(source?: string) {
+  const src = source ?? (await pickFile({ title: tr('Thème à importer (.toml, ou adresse https://)', 'Theme to import (.toml, or https:// address)'), filters: [{ name: 'Linux Factory theme', extensions: ['toml'] }] }));
+  if (!src) return null;
+  try {
+    const r = await call<{ theme: Theme; notes: Notes }>('theme_import', { source: src, lang: app.lang });
+    await reloadThemes();
+    showNotes(r.notes);
+    toast(tr(`Thème importé : ${i18n(r.theme.theme.name)}`, `Theme imported: ${i18n(r.theme.theme.name)}`), 'ok');
+    return r.theme;
+  } catch (e) {
+    toast(String(e).replace(/^Error: /, ''), 'error', 8000);
+    return null;
+  }
+}
+export async function installFromGallery(id: string) {
+  const r = await call<{ theme: Theme; notes: Notes }>('gallery_install', { id, lang: app.lang });
+  await reloadThemes();
+  showNotes(r.notes);
+  return r.theme;
+}
+export async function removeTheme(id: string) {
+  await call('theme_remove', { id, lang: app.lang });
+  await reloadThemes();
+}
 
 export async function applyTheme(id: string) {
   app.recipe = await call<Recipe>('apply_theme', { recipe: clone(app.recipe), theme: id });

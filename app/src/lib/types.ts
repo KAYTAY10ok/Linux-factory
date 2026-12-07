@@ -77,6 +77,7 @@ export interface Recipe {
     install: { boot_entry: string };
   };
   extras: { factory_tool: boolean; firstboot_commands: string[] };
+  dotfiles?: DotFile[];
 }
 
 export interface SystemConfig {
@@ -124,9 +125,12 @@ export interface AppInfo {
   flatpak?: string | null; pipx?: string | null; script?: string | null; command?: string | null; icon?: string | null;
   terminal: boolean; multilib: boolean;
 }
+export interface GalleryEntry { id: string; name: I18n; desc: I18n; author: string; tags: string[]; file: string; preview: string[]; installed: boolean }
+export interface DotfilesApp { id: string; name: string; files: number; bytes: number; skipped: number; replaces_generated: boolean }
+export interface DotFile { path: string; text?: string; base64?: string; executable?: boolean }
 export interface Pack { category: string; name: I18n; desc: I18n; apps: string[] }
 export interface Theme {
-  theme: { id: string; name: I18n; desc: I18n; inspired_by: string; tags: string[]; suggested_packs: string[] };
+  theme: { id: string; name: I18n; desc: I18n; author?: string; inspired_by: string; tags: string[]; suggested_packs: string[]; origin?: string };
   appearance: Recipe['appearance']; bar: Recipe['bar']; dock: Recipe['dock']; widgets: Widget[]; startup: StartupApp[];
 }
 export interface DistroInfo {

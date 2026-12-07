@@ -72,6 +72,16 @@ enum Cmd {
     Get { recipe: PathBuf, key: Option<String> },
     /// Apply a theme preset (appearance, bar, widgets…) to a recipe / Appliquer un thème
     Theme { recipe: PathBuf, theme: String },
+    /// Share themes: community gallery, your library, export, import / Galerie et partage de thèmes
+    Gallery {
+        #[command(subcommand)]
+        cmd: Option<GalleryCmd>,
+    },
+    /// Import the dotfiles of this computer into a recipe / Importer tes dotfiles
+    Dotfiles {
+        #[command(subcommand)]
+        cmd: DotfilesCmd,
+    },
     /// Check a recipe / Vérifier une recette
     Validate { recipe: PathBuf },
     /// Show the packages that will be installed, per source / Paquets résolus
@@ -195,6 +205,61 @@ enum Cmd {
         #[arg(long, default_value_t = 7878)]
         port: u16,
     },
+}
+
+#[derive(Subcommand)]
+enum GalleryCmd {
+    /// Community themes (default) / Thèmes de la communauté
+    List {
+        /// Another index (https:// or a local index.toml)
+        #[arg(long)]
+        index: Option<String>,
+    },
+    /// Install a community theme in your library / Installer un thème de la galerie
+    Install {
+        id: String,
+        #[arg(long)]
+        index: Option<String>,
+    },
+    /// Your library (~/LinuxFactory/themes) / Ta bibliothèque
+    Mine,
+    /// Save a recipe's look as a theme file to share / Exporter le look d'une recette
+    Export {
+        recipe: PathBuf,
+        /// Theme name (default: the recipe's name)
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long)]
+        desc: Option<String>,
+        /// Folder to write to (default: your library)
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Import a theme file or https:// URL into your library / Importer un thème
+    Import { source: String },
+    /// Remove a theme from your library / Retirer un thème
+    Remove { id: String },
+}
+
+#[derive(Subcommand)]
+enum DotfilesCmd {
+    /// Apps configured in your home folder / Applis configurées chez toi
+    Scan {
+        #[arg(long)]
+        home: Option<PathBuf>,
+    },
+    /// Import their configuration into a recipe / Importer leur configuration
+    Import {
+        recipe: PathBuf,
+        /// App ids from `lf dotfiles scan` (default: all found)
+        apps: Vec<String>,
+        #[arg(long)]
+        home: Option<PathBuf>,
+    },
+    /// Imported files of a recipe / Fichiers importés
+    List { recipe: PathBuf },
+    /// Remove an app's imported files (or a path) / Retirer
+    Remove { recipe: PathBuf, app: String },
 }
 
 #[derive(Subcommand)]
@@ -359,14 +424,15 @@ fn run(cmd: Cmd) -> Result<()> {
         Cmd::Get { recipe, key } => get(&recipe, key.as_deref()),
         Cmd::Theme { recipe, theme } => {
             let mut r = load(&recipe)?;
-            let th = Catalog::get()
-                .theme(&theme)
+            let th = lf_core::gallery::find_theme(&theme)
                 .ok_or_else(|| anyhow!("{} `{theme}` (lf list themes)", t("thème inconnu", "unknown theme")))?;
-            r.apply_theme(th);
+            r.apply_theme(&th);
             save(&r, &recipe)?;
             ui::ok(&format!("{} {} → {}", t("Thème", "Theme"), th.theme.name.get(ui::lang()), recipe.display()));
             Ok(())
         }
+        Cmd::Gallery { cmd } => gallery_cmd(cmd.unwrap_or(GalleryCmd::List { index: None })),
+        Cmd::Dotfiles { cmd } => dotfiles_cmd(cmd),
         Cmd::Validate { recipe } => {
             let r = load(&recipe)?;
             let issues = validate::validate(&r, Catalog::get());
@@ -483,11 +549,10 @@ fn check(r: &Recipe) -> Result<()> {
 
 fn init(a: InitArgs) -> Result<()> {
     let cat = Catalog::get();
-    let theme = cat
-        .theme(&a.theme)
+    let theme = lf_core::gallery::find_theme(&a.theme)
         .ok_or_else(|| anyhow!("{} `{}` (lf list themes)", t("thème inconnu", "unknown theme"), a.theme))?;
     let mut r = Recipe::default();
-    r.apply_theme(theme);
+    r.apply_theme(&theme);
     if a.no_suggested {
         r.packages.packs.clear();
     }
@@ -1024,6 +1089,188 @@ fn run_vm(
     Ok(())
 }
 
+// ---------------------------------------------------------------- themes
+
+fn print_notes(notes: &[lf_core::catalog::I18n]) {
+    for n in notes {
+        println!("  {} {}", ui::yellow("!"), n.get(ui::lang()));
+    }
+}
+
+fn gallery_cmd(cmd: GalleryCmd) -> Result<()> {
+    use lf_core::gallery as g;
+    let lang = ui::lang();
+    let dir = g::themes_dir();
+    let e = |e: lf_core::catalog::I18n| anyhow!(e.get(lang).to_string());
+    match cmd {
+        GalleryCmd::List { index } => {
+            let index = index.unwrap_or_else(g::index_url);
+            let themes = g::gallery(&index).map_err(e)?;
+            for th in &themes {
+                let dots: String = th.preview.iter().map(|c| swatch(c)).collect();
+                let mark = if th.installed { ui::green(t(" ✓ installé", " ✓ installed")) } else { String::new() };
+                println!("{dots} {:<16} {:<20} {}{mark}", ui::bold(&th.id), th.name.get(lang), ui::dim(&th.author));
+                println!("     {}", ui::dim(th.desc.get(lang)));
+            }
+            println!(
+                "{}",
+                ui::dim(t(
+                    "Installer : lf gallery install <id>   ·   Partager le tien : lf gallery export <recette>",
+                    "Install: lf gallery install <id>   ·   Share yours: lf gallery export <recipe>"
+                ))
+            );
+        }
+        GalleryCmd::Install { id, index } => {
+            let index = index.unwrap_or_else(g::index_url);
+            let (th, notes) = g::install_from_gallery(&dir, &index, &id).map_err(e)?;
+            print_notes(&notes);
+            ui::ok(&format!(
+                "{} « {} » — lf theme <recette> {}",
+                t("Thème installé", "Theme installed"),
+                th.theme.name.get(lang),
+                th.theme.id
+            ));
+        }
+        GalleryCmd::Mine => {
+            let mine = g::user_themes(&dir);
+            if mine.is_empty() {
+                println!(
+                    "{}",
+                    t(
+                        "Ta bibliothèque est vide : lf gallery install <id>, lf gallery import <fichier>.",
+                        "Your library is empty: lf gallery install <id>, lf gallery import <file>."
+                    )
+                );
+            }
+            for th in &mine {
+                println!(
+                    "{} {:<16} {}",
+                    swatch(&th.appearance.colors.accent),
+                    ui::bold(&th.theme.id),
+                    th.theme.name.get(lang)
+                );
+            }
+            println!("{}", ui::dim(&dir.display().to_string()));
+        }
+        GalleryCmd::Export { recipe, name, desc, output } => {
+            let r = load(&recipe)?;
+            let ex =
+                g::export_theme(&r, name.as_deref().unwrap_or(""), desc.as_deref().unwrap_or(""), &[]).map_err(e)?;
+            let (th, _, notes) = g::parse_shared(&ex.toml).map_err(e)?;
+            print_notes(&notes);
+            let path = match output {
+                None => g::save_user_theme(&dir, th, ex.wallpaper.as_ref().map(|(n, b)| (n.as_str(), b.as_slice())))
+                    .map_err(e)?,
+                Some(out) => {
+                    std::fs::create_dir_all(&out)?;
+                    if let Some((n, b)) = &ex.wallpaper {
+                        std::fs::write(out.join(n), b)?;
+                    }
+                    let p = out.join(format!("{}.toml", ex.id));
+                    std::fs::write(&p, &ex.toml)?;
+                    p
+                }
+            };
+            ui::ok(&format!("{} {}", t("Thème écrit :", "Theme written:"), path.display()));
+        }
+        GalleryCmd::Import { source } => {
+            let (th, notes) = if source.starts_with("https://") {
+                g::import_url(&dir, &source)
+            } else {
+                g::import_file(&dir, Path::new(&source))
+            }
+            .map_err(e)?;
+            print_notes(&notes);
+            ui::ok(&format!(
+                "{} « {} » — lf theme <recette> {}",
+                t("Thème importé", "Theme imported"),
+                th.theme.name.get(lang),
+                th.theme.id
+            ));
+        }
+        GalleryCmd::Remove { id } => {
+            g::remove_user_theme(&dir, &id).map_err(e)?;
+            ui::ok(&format!("{} {id}", t("Thème retiré :", "Theme removed:")));
+        }
+    }
+    Ok(())
+}
+
+fn dotfiles_cmd(cmd: DotfilesCmd) -> Result<()> {
+    use lf_core::dotfiles as d;
+    let lang = ui::lang();
+    let home_of = |h: Option<PathBuf>| h.unwrap_or_else(host::home_dir);
+    match cmd {
+        DotfilesCmd::Scan { home } => {
+            let home = home_of(home);
+            let found = d::scan(&home);
+            if found.is_empty() {
+                println!("{} {}", t("Aucune configuration connue dans", "No known configuration in"), home.display());
+            }
+            for f in &found {
+                let over = if f.replaces_generated {
+                    ui::yellow(t("  remplace la config générée", "  replaces the generated config"))
+                } else {
+                    String::new()
+                };
+                println!(
+                    "{:<12} {:>4} {}  {:>9}{over}",
+                    ui::bold(&f.id),
+                    f.files,
+                    t("fichiers", "files"),
+                    ui::human_size(f.bytes)
+                );
+            }
+            println!(
+                "{}",
+                ui::dim(t(
+                    "Importer : lf dotfiles import <recette> [applis…]",
+                    "Import: lf dotfiles import <recipe> [apps…]"
+                ))
+            );
+        }
+        DotfilesCmd::Import { recipe, apps, home } => {
+            let home = home_of(home);
+            let mut r = load(&recipe)?;
+            let apps = if apps.is_empty() { d::scan(&home).into_iter().map(|f| f.id).collect() } else { apps };
+            if apps.is_empty() {
+                bail!("{}", t("aucune configuration à importer", "nothing to import"));
+            }
+            let rep = d::import(&mut r, Catalog::get(), &home, &apps).map_err(|e| anyhow!(e.get(lang).to_string()))?;
+            print_notes(&rep.notes);
+            save(&r, &recipe)?;
+            ui::ok(&format!(
+                "{} {} {} ({}) → {}",
+                rep.files,
+                t("fichiers importés", "files imported"),
+                apps.join(", "),
+                ui::human_size(rep.bytes),
+                recipe.display()
+            ));
+            if !rep.apps_added.is_empty() {
+                println!("{} {}", ui::dim(t("Applis ajoutées :", "Apps added:")), rep.apps_added.join(", "));
+            }
+        }
+        DotfilesCmd::List { recipe } => {
+            let r = load(&recipe)?;
+            for f in &r.dotfiles {
+                let app = d::app_of(&f.path).map(|a| a.name).unwrap_or("—");
+                println!("{:<10} {:>9}  ~/{}", app, ui::human_size(f.len() as u64), f.path);
+            }
+            if r.dotfiles.is_empty() {
+                println!("{}", t("Aucun dotfile importé.", "No imported dotfile."));
+            }
+        }
+        DotfilesCmd::Remove { recipe, app } => {
+            let mut r = load(&recipe)?;
+            let n = d::remove(&mut r, &app);
+            save(&r, &recipe)?;
+            ui::ok(&format!("{n} {}", t("fichier(s) retiré(s)", "file(s) removed")));
+        }
+    }
+    Ok(())
+}
+
 // ---------------------------------------------------------------- USB
 
 fn usb_list(purpose: Purpose) -> Result<()> {
@@ -1210,9 +1457,10 @@ fn list(what: ListWhat, distro: Option<Distro>, category: Option<&str>) -> Resul
             }
         }
         ListWhat::Themes => {
-            for th in &cat.themes {
+            for th in &lf_core::gallery::all_themes() {
+                let mine = if th.theme.origin == "user" { ui::cyan(t(" (à toi)", " (yours)")) } else { String::new() };
                 println!(
-                    "{} {:<14} {:<22} {}",
+                    "{} {:<14} {:<22} {}{mine}",
                     swatch(&th.appearance.colors.accent),
                     ui::bold(&th.theme.id),
                     th.theme.name.get(lang),

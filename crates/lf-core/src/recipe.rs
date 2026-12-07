@@ -112,6 +112,47 @@ pub struct Recipe {
     pub installer: Installer,
     pub output: Output,
     pub extras: Extras,
+    /// Imported dotfiles (`lf dotfiles import`), copied into every new
+    /// user's home, over the generated configuration.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub dotfiles: Vec<DotFile>,
+}
+
+/// One imported dotfile.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DotFile {
+    /// Relative to the home directory: `.config/kitty/kitty.conf`.
+    pub path: String,
+    /// Text content…
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub text: String,
+    /// …or binary content, base64.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub base64: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub executable: bool,
+}
+
+impl DotFile {
+    pub fn bytes(&self) -> Option<Vec<u8>> {
+        if self.base64.is_empty() {
+            Some(self.text.as_bytes().to_vec())
+        } else {
+            crate::dotfiles::b64_decode(&self.base64)
+        }
+    }
+    /// Size of the content.
+    pub fn len(&self) -> usize {
+        if self.base64.is_empty() {
+            self.text.len()
+        } else {
+            self.base64.len() / 4 * 3
+        }
+    }
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

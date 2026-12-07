@@ -11,6 +11,8 @@
   import CommandPalette from './components/shell/CommandPalette.svelte';
   import NewProjectDialog from './components/shell/NewProjectDialog.svelte';
   import UsbDialog from './components/shell/UsbDialog.svelte';
+  import GalleryDialog from './components/shell/GalleryDialog.svelte';
+  import DotfilesDialog from './components/shell/DotfilesDialog.svelte';
   import Resizer from './components/shell/Resizer.svelte';
   import ArchitectureView from './components/arch/ArchitectureView.svelte';
   import CodeView from './components/code/CodeView.svelte';
@@ -128,6 +130,8 @@
   <CommandPalette />
   <NewProjectDialog />
   <UsbDialog />
+  <GalleryDialog />
+  <DotfilesDialog />
 
   {#if drag.active && drag.data}
     <div class="ghost" style="left:{drag.x + 12}px; top:{drag.y + 12}px">{drag.data.label}</div>

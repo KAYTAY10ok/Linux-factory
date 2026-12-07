@@ -608,6 +608,9 @@ pub fn validate(recipe: &Recipe, catalog: &Catalog) -> Vec<Issue> {
         );
     }
 
+    // ── Imported dotfiles ──
+    validate_dotfiles(recipe, &mut r);
+
     // ── System architecture ──
     validate_system(recipe, catalog, &release, &mut r);
 
@@ -616,6 +619,71 @@ pub fn validate(recipe: &Recipe, catalog: &Catalog) -> Vec<Issue> {
     let mut out = r.0;
     out.sort_by_key(|i| i.level);
     out
+}
+
+fn validate_dotfiles(recipe: &Recipe, r: &mut Report) {
+    use crate::dotfiles::{app_of, replaces_generated, valid_path, MAX_TOTAL};
+    if recipe.dotfiles.is_empty() {
+        return;
+    }
+    for d in &recipe.dotfiles {
+        if !valid_path(&d.path) {
+            r.error(
+                "dotfiles.path",
+                "dotfiles",
+                format!("Chemin de dotfile refusé : « {} » (relatif au dossier personnel, sans ..)", d.path),
+                format!("Dotfile path refused: “{}” (relative to the home folder, no ..)", d.path),
+            );
+        } else if d.bytes().is_none() {
+            r.error(
+                "dotfiles.base64",
+                "dotfiles",
+                format!("Contenu illisible : {}", d.path),
+                format!("Unreadable content: {}", d.path),
+            );
+        }
+    }
+    let total: u64 = recipe.dotfiles.iter().map(|d| d.len() as u64).sum();
+    if total > MAX_TOTAL {
+        r.error(
+            "dotfiles.size",
+            "dotfiles",
+            format!("Dotfiles trop volumineux : {} Mo (16 Mo max.).", total >> 20),
+            format!("Dotfiles too large: {} MB (16 MB max).", total >> 20),
+        );
+    }
+    let mut apps: Vec<&str> = recipe.dotfiles.iter().filter_map(|d| app_of(&d.path)).map(|a| a.name).collect();
+    apps.dedup();
+    r.info(
+        "dotfiles.imported",
+        "dotfiles",
+        format!(
+            "{} dotfile(s) importé(s) ({}) copiés dans le dossier personnel de chaque nouvel utilisateur.",
+            recipe.dotfiles.len(),
+            apps.join(", ")
+        ),
+        format!(
+            "{} imported dotfile(s) ({}) copied into every new user's home.",
+            recipe.dotfiles.len(),
+            apps.join(", ")
+        ),
+    );
+    let mut over: Vec<&str> = recipe
+        .dotfiles
+        .iter()
+        .filter_map(|d| app_of(&d.path))
+        .filter(|a| replaces_generated(a.id))
+        .map(|a| a.name)
+        .collect();
+    over.dedup();
+    if !over.is_empty() {
+        r.warn(
+            "dotfiles.override",
+            "dotfiles",
+            format!("Tes fichiers remplacent la configuration générée de : {}. Les réglages de l'éditeur pour ces applis (thème, barre, raccourcis…) ne s'y appliquent plus.", over.join(", ")),
+            format!("Your files replace the generated configuration of: {}. The editor's settings for those apps (theme, bar, shortcuts…) no longer apply to them.", over.join(", ")),
+        );
+    }
 }
 
 fn validate_output(recipe: &Recipe, res: &Resolved, r: &mut Report) {

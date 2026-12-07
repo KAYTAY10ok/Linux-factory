@@ -1,0 +1,40 @@
+# Linux Factory theme — community gallery.
+[theme]
+id = "paper-mint"
+name = { fr = "Papier menthe", en = "Paper Mint" }
+desc = { fr = "Clair et reposant : fond papier, accent menthe, barre fine en bas.", en = "Light and calm: paper background, mint accent, thin bottom bar." }
+author = "Linux Factory"
+tags = ["light", "minimal"]
+suggested_packs = []
+
+[appearance]
+wallpaper = "builtin:sand-waves"
+dark = false
+[appearance.colors]
+background = "#f4f1ea"
+surface = "#e6e1d6"
+foreground = "#2b2a27"
+muted = "#7d786d"
+accent = "#2f9e7a"
+accent2 = "#4c8fbf"
+urgent = "#c8553d"
+[appearance.windows]
+gaps_in = 4
+gaps_out = 10
+border_width = 2
+rounding = 8
+border_active = ["#2f9e7a"]
+border_inactive = "#d3cdbf"
+blur = false
+shadow = true
+shadow_range = 12
+
+[bar]
+engine = "waybar"
+position = "bottom"
+style = "solid"
+height = 28
+margin = 0
+left = ["workspaces", "window-title"]
+center = []
+right = ["network", "volume", "battery", "date", "clock"]

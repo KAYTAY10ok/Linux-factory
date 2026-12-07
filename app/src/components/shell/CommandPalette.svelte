@@ -3,7 +3,7 @@
   // Typing "> set …" (or any lf command) runs it in the terminal.
   import Icon from '../Icon.svelte';
   import {
-    SECTIONS, app, applyTheme, goTo, i18n, openRecipe, openTab, redo, runVm, saveRecipe, setLang, startBuild, tr, undo,
+    SECTIONS, app, applyTheme, goTo, i18n, openRecipe, openTab, redo, runVm, saveLookAsTheme, saveRecipe, setLang, startBuild, tr, undo,
   } from '../../lib/state.svelte';
   import { exec } from '../../lib/console';
 
@@ -25,6 +25,9 @@
     { id: 'a:vm', label: tr('Tester en VM', 'Test in a VM'), detail: 'F6', icon: 'play', run: () => runVm() },
     { id: 'a:usb', label: tr('Écrire sur une clé USB…', 'Write to a USB stick…'), icon: 'usb', run: () => (app.dialog = 'usb') },
     { id: 'a:install', label: tr('Installer sur ce PC…', 'Install on this PC…'), icon: 'download', run: () => (app.dialog = 'install') },
+    { id: 'a:gallery', label: tr('Galerie de thèmes…', 'Theme gallery…'), icon: 'palette', run: () => (app.dialog = 'gallery') },
+    { id: 'a:save-theme', label: tr('Enregistrer mon look comme thème…', 'Save my look as a theme…'), icon: 'download', run: () => saveLookAsTheme() },
+    { id: 'a:dotfiles', label: tr('Importer mes dotfiles…', 'Import my dotfiles…'), icon: 'files', run: () => (app.dialog = 'dotfiles') },
     { id: 'a:iso', label: tr('Cible : ISO live', 'Target: live ISO'), icon: 'disc', run: () => { app.recipe.output.target = 'iso'; goTo('output'); } },
     { id: 'a:save', label: tr('Enregistrer', 'Save'), detail: 'Ctrl+S', icon: 'save', run: () => saveRecipe() },
     { id: 'a:open', label: tr('Ouvrir une recette…', 'Open a recipe…'), detail: 'Ctrl+O', icon: 'open', run: openRecipe },

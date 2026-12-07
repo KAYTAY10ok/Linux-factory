@@ -43,6 +43,15 @@ pub const COMMANDS: &[&str] = &[
     "usb_devices",
     "usb_image",
     "usb_write_start",
+    "themes",
+    "theme_save",
+    "theme_import",
+    "theme_remove",
+    "gallery",
+    "gallery_install",
+    "dotfiles_scan",
+    "dotfiles_import",
+    "dotfiles_remove",
 ];
 
 /// Run one API command.
@@ -57,8 +66,8 @@ pub fn dispatch(cmd: &str, args: Value) -> ApiResult {
         "apply_theme" => {
             let mut r = recipe_arg(&args)?;
             let id = str_arg(&args, "theme").ok_or("missing `theme`")?;
-            let t = Catalog::get().theme(id).ok_or_else(|| format!("unknown theme `{id}`"))?;
-            r.apply_theme(t);
+            let t = crate::gallery::find_theme(id).ok_or_else(|| format!("unknown theme `{id}`"))?;
+            r.apply_theme(&t);
             to_value(&r)
         }
         "security_preset" => {
@@ -159,6 +168,10 @@ pub fn dispatch(cmd: &str, args: Value) -> ApiResult {
             }))
         }
         "usb_write_start" => usb_write_start(&args),
+        "themes" | "theme_save" | "theme_import" | "theme_remove" | "gallery" | "gallery_install" => {
+            themes_api(cmd, &args)
+        }
+        "dotfiles_scan" | "dotfiles_import" | "dotfiles_remove" => dotfiles_api(cmd, &args),
         other => Err(format!("unknown command `{other}`")),
     }
 }
@@ -264,8 +277,11 @@ fn catalog() -> ApiResult {
         Privilege,
         AurHelper,
     );
+    // Built-in themes and the user's library, each with its origin.
+    let mut catalog = serde_json::to_value(Catalog::get()).map_err(|e| e.to_string())?;
+    catalog["themes"] = serde_json::to_value(crate::gallery::all_themes()).map_err(|e| e.to_string())?;
     Ok(json!({
-        "catalog": Catalog::get(),
+        "catalog": catalog,
         "enums": enums,
         "version": env!("CARGO_PKG_VERSION"),
         "commands": COMMANDS,
@@ -455,6 +471,79 @@ fn build_start(args: &Value) -> ApiResult {
         Ok((path.display().to_string(), format!("==> image ready: {}", path.display())))
     });
     Ok(json!({ "id": id, "dir": dir_s }))
+}
+
+/// Theme library and community gallery.
+fn themes_api(cmd: &str, args: &Value) -> ApiResult {
+    use crate::gallery as g;
+    let lang = lang_arg(args);
+    let dir = g::themes_dir();
+    let index = str_arg(args, "index").map(String::from).unwrap_or_else(g::index_url);
+    let err = |e: crate::catalog::I18n| e.get(lang).to_string();
+    let done = |(t, notes): (crate::catalog::Theme, Vec<crate::catalog::I18n>)| json!({ "theme": t, "notes": notes });
+    match cmd {
+        "themes" => to_value(&g::all_themes()),
+        "theme_save" => {
+            let r = recipe_arg(args)?;
+            let tags: Vec<String> = args
+                .get("tags")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect())
+                .unwrap_or_default();
+            let ex =
+                g::export_theme(&r, str_arg(args, "name").unwrap_or(""), str_arg(args, "desc").unwrap_or(""), &tags)
+                    .map_err(err)?;
+            // Saved through the same checks as any shared theme.
+            let (t, _, _) = g::parse_shared(&ex.toml).map_err(err)?;
+            let path = g::save_user_theme(&dir, t, ex.wallpaper.as_ref().map(|(n, b)| (n.as_str(), b.as_slice())))
+                .map_err(err)?;
+            Ok(json!({ "id": ex.id, "path": path.display().to_string(), "dir": dir.display().to_string() }))
+        }
+        "theme_import" => {
+            let src = str_arg(args, "source").ok_or("missing `source`")?;
+            let r = if src.starts_with("https://") {
+                g::import_url(&dir, src)
+            } else {
+                g::import_file(&dir, &expand_home(src))
+            };
+            Ok(done(r.map_err(err)?))
+        }
+        "theme_remove" => {
+            g::remove_user_theme(&dir, str_arg(args, "id").ok_or("missing `id`")?).map_err(err)?;
+            Ok(json!({ "ok": true }))
+        }
+        "gallery" => Ok(json!({ "index": index, "themes": g::gallery(&index).map_err(err)? })),
+        "gallery_install" => {
+            let id = str_arg(args, "id").ok_or("missing `id`")?;
+            Ok(done(g::install_from_gallery(&dir, &index, id).map_err(err)?))
+        }
+        _ => unreachable!(),
+    }
+}
+
+/// Dotfiles of this computer's user, imported into a recipe.
+fn dotfiles_api(cmd: &str, args: &Value) -> ApiResult {
+    use crate::dotfiles as d;
+    let home = str_arg(args, "home").map(expand_home).unwrap_or_else(host::home_dir);
+    match cmd {
+        "dotfiles_scan" => Ok(json!({ "home": home.display().to_string(), "apps": d::scan(&home) })),
+        "dotfiles_import" => {
+            let mut r = recipe_arg(args)?;
+            let apps: Vec<String> = args
+                .get("apps")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect())
+                .unwrap_or_default();
+            let rep = d::import(&mut r, Catalog::get(), &home, &apps).map_err(|e| e.get(lang_arg(args)).to_string())?;
+            Ok(json!({ "recipe": r, "report": rep }))
+        }
+        "dotfiles_remove" => {
+            let mut r = recipe_arg(args)?;
+            let removed = d::remove(&mut r, str_arg(args, "app").ok_or("missing `app`")?);
+            Ok(json!({ "recipe": r, "removed": removed }))
+        }
+        _ => unreachable!(),
+    }
 }
 
 /// `purpose`: `stick` (default) or `install` (a disk of this PC).

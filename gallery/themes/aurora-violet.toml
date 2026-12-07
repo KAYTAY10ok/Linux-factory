@@ -1,0 +1,55 @@
+# Linux Factory theme — community gallery.
+[theme]
+id = "aurora-violet"
+name = { fr = "Aurore violette", en = "Violet Aurora" }
+desc = { fr = "Violet profond, barre en pilules flottante, coins doux et flou léger.", en = "Deep violet, floating pill bar, soft corners and light blur." }
+author = "Linux Factory"
+tags = ["dark", "violet", "pills"]
+suggested_packs = []
+
+[appearance]
+wallpaper = "builtin:lavender-dusk"
+dark = true
+[appearance.colors]
+background = "#15111f"
+surface = "#231c33"
+foreground = "#ece6f7"
+muted = "#8f84a8"
+accent = "#b18cff"
+accent2 = "#f0a6ff"
+urgent = "#ff6b8b"
+[appearance.windows]
+gaps_in = 5
+gaps_out = 12
+border_width = 2
+rounding = 12
+border_active = ["#b18cff", "#f0a6ff"]
+border_inactive = "#2e2542"
+opacity_active = 0.97
+opacity_inactive = 0.92
+blur = true
+blur_size = 5
+blur_passes = 2
+shadow = true
+shadow_range = 18
+[appearance.animations]
+preset = "smooth"
+speed = 1.0
+window = "popin"
+workspace = "slidefade"
+
+[bar]
+engine = "waybar"
+position = "top"
+style = "pills"
+height = 32
+margin = 8
+left = ["launcher", "workspaces"]
+center = ["clock"]
+right = ["tray", "network", "volume", "battery", "power"]
+
+[[startup]]
+command = "fastfetch"
+terminal = true
+keep_shell = true
+workspace = 1
