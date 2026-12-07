@@ -624,13 +624,58 @@ pub fn run(output: Option<PathBuf>) -> Result<()> {
 
     // ---------------------------------------------------------- output
     ui::title(t("Sortie", "Output"));
-    r.output.image_format =
-        pick(t("Format de l'image VM", "VM image format"), ImageFormat::ALL, r.output.image_format, |f| match f {
-            ImageFormat::Qcow2 => "QEMU / virt-manager / GNOME Boxes",
-            ImageFormat::Raw => t("brut (dd, clé USB)", "raw (dd, USB stick)"),
-            ImageFormat::Vmdk => "VMware",
-            ImageFormat::Vdi => "VirtualBox",
-        })?;
+    let targets = [OutputTarget::Vm, OutputTarget::Iso, OutputTarget::Usb];
+    r.output.target = pick(t("Que construire ?", "What to build?"), &targets, r.output.target, |o| match o {
+        OutputTarget::Iso => t("ISO live + installeur (DVD, VM, clé)", "live ISO + installer (DVD, VM, stick)"),
+        OutputTarget::Usb => t("clé USB bootable", "bootable USB stick"),
+        _ => t("machine virtuelle de test", "test virtual machine"),
+    })?;
+    match r.output.target {
+        OutputTarget::Vm => {
+            r.output.image_format = pick(
+                t("Format de l'image VM", "VM image format"),
+                ImageFormat::ALL,
+                r.output.image_format,
+                |f| match f {
+                    ImageFormat::Qcow2 => "QEMU / virt-manager / GNOME Boxes",
+                    ImageFormat::Raw => t("brut (dd)", "raw (dd)"),
+                    ImageFormat::Vmdk => "VMware",
+                    ImageFormat::Vdi => "VirtualBox",
+                },
+            )?
+        }
+        OutputTarget::Usb => {
+            r.output.usb.mode = pick(t("Type de clé", "Stick type"), UsbMode::ALL, r.output.usb.mode, |m| match m {
+                UsbMode::Persistent => t(
+                    "persistante : le système complet, garde les modifications",
+                    "persistent: the whole system, keeps changes",
+                ),
+                UsbMode::Live => {
+                    t("live : l'ISO, repart à zéro à chaque démarrage", "live: the ISO, starts fresh on every boot")
+                }
+            })?;
+            if r.output.usb.mode == UsbMode::Persistent && r.disk.size_gb > 24 {
+                r.disk.size_gb = 16;
+                println!(
+                    "{}",
+                    ui::dim(t(
+                        "Image ramenée à 16 Go : elle s'agrandit ensuite à la taille de la clé.",
+                        "Image reduced to 16 GB: it then grows to the size of the stick."
+                    ))
+                );
+            }
+        }
+        _ => {}
+    }
+    if r.output.is_live() {
+        r.installer.enabled = confirm(
+            t(
+                "Mettre l'installeur sur le support (installer ensuite sur un PC) ?",
+                "Put the installer on the medium (install on a PC later)?",
+            ),
+            true,
+        )?;
+    }
     if expert {
         r.output.vm.memory_mb =
             number(t("Mémoire de la VM de test (Mio)", "Test VM memory (MiB)"), r.output.vm.memory_mb)?;
@@ -691,7 +736,7 @@ pub fn run(output: Option<PathBuf>) -> Result<()> {
     }
     if confirm(t("Construire l'image maintenant ?", "Build the image now?"), true)? {
         let run = confirm(t("La démarrer en VM ensuite ?", "Boot it in a VM afterwards?"), true)?;
-        crate::build_cmd(&out, lf_core::build::Runner::Auto, None, false, run)?;
+        crate::build_cmd(&out, None, lf_core::build::Runner::Auto, None, false, run)?;
     } else {
         println!("{} lf build {}", ui::dim(t("Plus tard :", "Later:")), out.display());
         println!("{} lf gui", ui::dim(t("Éditeur visuel :", "Visual editor:")));

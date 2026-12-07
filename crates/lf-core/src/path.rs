@@ -95,7 +95,21 @@ fn slot_or_create<'a>(v: &'a mut Value, path: &str, empty: Value, lang: Lang) ->
 
 /// A value typed on the command line: JSON when it parses, a string otherwise.
 pub fn parse_value(s: &str) -> Value {
-    serde_json::from_str(s).unwrap_or_else(|_| Value::String(s.to_string()))
+    if let Ok(v) = serde_json::from_str(s) {
+        return v;
+    }
+    // `[vm, amd]`: a list of bare words.
+    if let Some(inner) = s.trim().strip_prefix('[').and_then(|r| r.strip_suffix(']')) {
+        return Value::Array(
+            inner
+                .split(',')
+                .map(str::trim)
+                .filter(|w| !w.is_empty())
+                .map(|w| parse_value(w.trim_matches(['"', '\''])))
+                .collect(),
+        );
+    }
+    Value::String(s.to_string())
 }
 
 /// Value at `key` (the whole recipe when `None`).
@@ -163,6 +177,14 @@ pub fn apply(recipe: &Recipe, assignments: &[String], lang: Lang) -> Result<Reci
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn bare_word_lists() {
+        assert_eq!(parse_value("[vm, amd]"), serde_json::json!(["vm", "amd"]));
+        assert_eq!(parse_value("[]"), serde_json::json!([]));
+        assert_eq!(parse_value("[1, 2]"), serde_json::json!([1, 2]));
+        assert_eq!(parse_value("plain"), serde_json::json!("plain"));
+    }
+
     use super::*;
 
     #[test]

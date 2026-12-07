@@ -7,6 +7,7 @@
 
 use crate::catalog::{Catalog, I18n, Source};
 use crate::gen::{mkosi, system, BuildContext, Ctx};
+use crate::knobs::{self, Knob, Level, Risk};
 use crate::recipe::*;
 use serde::Serialize;
 
@@ -33,7 +34,21 @@ pub struct Totals {
 pub struct Layer {
     pub id: &'static str,
     pub title: I18n,
+    /// `user` (user space), `kernel`, `boot`, `storage` or `hardware`.
+    pub zone: &'static str,
+    /// Highest risk of its components.
+    pub risk: Level,
     pub nodes: Vec<Node>,
+}
+
+fn zone(layer: &str) -> &'static str {
+    match layer {
+        "kernel" => "kernel",
+        "boot" => "boot",
+        "storage" => "storage",
+        "hardware" => "hardware",
+        _ => "user",
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -53,6 +68,10 @@ pub struct Node {
     pub files: Vec<String>,
     /// Component disabled.
     pub off: bool,
+    /// How dangerous it is to change it.
+    pub risk: Risk,
+    /// Quick options, edited inline in the editor.
+    pub knobs: Vec<Knob>,
 }
 
 fn i(fr: impl Into<String>, en: impl Into<String>) -> I18n {
@@ -106,7 +125,20 @@ fn node(
     units: Vec<String>,
     files: Vec<String>,
 ) -> Node {
-    Node { id, title, value: value.into(), detail, section, keys: keys.to_vec(), packages, units, files, off: false }
+    Node {
+        id,
+        title,
+        value: value.into(),
+        detail,
+        section,
+        keys: keys.to_vec(),
+        packages,
+        units,
+        files,
+        off: false,
+        risk: knobs::risk(id),
+        knobs: vec![],
+    }
 }
 
 fn on_off(v: bool) -> I18n {
@@ -170,6 +202,8 @@ pub fn stack(recipe: &Recipe, catalog: &Catalog, bc: &BuildContext) -> Stack {
     let app_layer = Layer {
         id: "apps",
         title: i("Applications", "Applications"),
+        zone: "user",
+        risk: Level::Safe,
         nodes: vec![
             node(
                 "packs",
@@ -377,13 +411,21 @@ pub fn stack(recipe: &Recipe, catalog: &Catalog, bc: &BuildContext) -> Stack {
         vec![],
         b.files(&["gtk-3.0", "gtk-4.0", "backgrounds"]),
     ));
-    let session_layer = Layer { id: "session", title: i("Session graphique", "Graphical session"), nodes: session };
+    let session_layer = Layer {
+        id: "session",
+        title: i("Session graphique", "Graphical session"),
+        zone: "user",
+        risk: Level::Safe,
+        nodes: session,
+    };
 
     // ── Users & access ──
     let admins = r.users.iter().filter(|u| u.admin).count();
     let users_layer = Layer {
         id: "users",
         title: i("Utilisateurs & accès", "Users & access"),
+        zone: "user",
+        risk: Level::Safe,
         nodes: vec![
             node(
                 "users",
@@ -575,6 +617,8 @@ pub fn stack(recipe: &Recipe, catalog: &Catalog, bc: &BuildContext) -> Stack {
     let services_layer = Layer {
         id: "services",
         title: i("Services système (systemd)", "System services (systemd)"),
+        zone: "user",
+        risk: Level::Safe,
         nodes: vec![
             node(
                 "init",
@@ -647,6 +691,8 @@ pub fn stack(recipe: &Recipe, catalog: &Catalog, bc: &BuildContext) -> Stack {
     let kernel_layer = Layer {
         id: "kernel",
         title: i("Noyau Linux", "Linux kernel"),
+        zone: "user",
+        risk: Level::Safe,
         nodes: vec![
             node(
                 "kernel",
@@ -660,8 +706,58 @@ pub fn stack(recipe: &Recipe, catalog: &Catalog, bc: &BuildContext) -> Stack {
                 vec![],
             ),
             node(
+                "sched",
+                i("Ordonnanceur", "Scheduler"),
+                match knobs::cmdline_value(&k.cmdline, "preempt").as_str() {
+                    "" => "preempt auto".to_string(),
+                    p => format!("preempt={p}"),
+                },
+                i("partage le temps des processeurs entre les tâches", "shares processor time between tasks"),
+                "kernel",
+                &["system.kernel.sysctl"],
+                vec![],
+                vec![],
+                vec![],
+            ),
+            node(
+                "memory",
+                i("Mémoire virtuelle", "Virtual memory"),
+                match k.sysctl.get("vm.swappiness") {
+                    Some(v) => format!("swappiness {v}"),
+                    None => format!("swap {}", r.disk.swap),
+                },
+                i("pages, cache, swap et pages géantes", "pages, cache, swap and huge pages"),
+                "kernel",
+                &["system.kernel.sysctl", "disk.swap"],
+                vec![],
+                vec![],
+                b.files(&["sysctl.d/99", "zram-generator"]),
+            ),
+            node(
+                "netstack",
+                i("Pile réseau", "Network stack"),
+                k.sysctl.get("net.ipv4.tcp_congestion_control").cloned().unwrap_or_else(|| "TCP/IP".into()),
+                i(
+                    if sys.network.ipv6 {
+                        "IPv4 + IPv6, files d’attente, routage"
+                    } else {
+                        "IPv4 seul, files d’attente, routage"
+                    },
+                    if sys.network.ipv6 {
+                        "IPv4 + IPv6, queueing, forwarding"
+                    } else {
+                        "IPv4 only, queueing, forwarding"
+                    },
+                ),
+                "kernel",
+                &["system.kernel.sysctl", "system.network.ipv6"],
+                vec![],
+                vec![],
+                vec![],
+            ),
+            node(
                 "modules",
-                i("Modules", "Modules"),
+                i("Pilotes (modules)", "Drivers (modules)"),
                 format!("{} / {}", k.modules.len(), k.blacklist.len()),
                 i("chargés / bloqués", "loaded / blocked"),
                 "kernel",
@@ -687,16 +783,23 @@ pub fn stack(recipe: &Recipe, catalog: &Catalog, bc: &BuildContext) -> Stack {
             {
                 let mut n = node(
                     "lsm",
-                    i("Contrôle d’accès", "Access control"),
+                    i("Sécurité du noyau", "Kernel security"),
                     lsm,
-                    i("module de sécurité du noyau", "kernel security module"),
+                    {
+                        let m = knobs::cmdline_value(&k.cmdline, "mitigations");
+                        let m = if m.is_empty() { "auto".to_string() } else { m };
+                        i(
+                            format!("contrôle d’accès · protections CPU {m}"),
+                            format!("access control · CPU mitigations {m}"),
+                        )
+                    },
                     "security",
                     &["security.apparmor"],
                     if lsm == "AppArmor" { b.pkgs(&["apparmor"]) } else { vec![] },
                     b.units(&["apparmor"]),
                     vec![],
                 );
-                n.off = lsm == "—";
+                n.off = lsm == "—" && knobs::cmdline_value(&k.cmdline, "lockdown").is_empty();
                 n
             },
         ],
@@ -711,6 +814,8 @@ pub fn stack(recipe: &Recipe, catalog: &Catalog, bc: &BuildContext) -> Stack {
     let boot_layer = Layer {
         id: "boot",
         title: i("Démarrage", "Boot"),
+        zone: "user",
+        risk: Level::Safe,
         nodes: vec![
             node(
                 "uefi",
@@ -791,6 +896,8 @@ pub fn stack(recipe: &Recipe, catalog: &Catalog, bc: &BuildContext) -> Stack {
     let storage_layer = Layer {
         id: "storage",
         title: i("Stockage", "Storage"),
+        zone: "user",
+        risk: Level::Safe,
         nodes: vec![
             node(
                 "disk",
@@ -846,7 +953,7 @@ pub fn stack(recipe: &Recipe, catalog: &Catalog, bc: &BuildContext) -> Stack {
                     &["disk.swap", "disk.swap_size_gb"],
                     if disk.swap == Swap::Zram { b.pkgs(&["zram"]) } else { vec![] },
                     vec![],
-                    b.files(&["zram-generator", "20-swap"]),
+                    b.files(&["zram-generator", "05-swap"]),
                 );
                 n.off = disk.swap == Swap::None;
                 n
@@ -895,6 +1002,8 @@ pub fn stack(recipe: &Recipe, catalog: &Catalog, bc: &BuildContext) -> Stack {
     let hardware_layer = Layer {
         id: "hardware",
         title: i("Matériel", "Hardware"),
+        zone: "user",
+        risk: Level::Safe,
         nodes: vec![
             node(
                 "cpu",
@@ -941,21 +1050,29 @@ pub fn stack(recipe: &Recipe, catalog: &Catalog, bc: &BuildContext) -> Stack {
     };
 
     let packages = res.native.len() + res.backports.len();
+    let mut layers = vec![
+        app_layer,
+        session_layer,
+        users_layer,
+        services_layer,
+        kernel_layer,
+        boot_layer,
+        storage_layer,
+        hardware_layer,
+    ];
+    for l in &mut layers {
+        l.zone = zone(l.id);
+        for n in &mut l.nodes {
+            n.knobs = knobs::knobs(n.id, r, catalog);
+        }
+        l.risk = l.nodes.iter().map(|n| n.risk.level).max().unwrap_or(Level::Safe);
+    }
     Stack {
         name: r.meta.name.clone(),
         distro: info.name.clone(),
         release,
         arch: r.base.arch.to_string(),
-        layers: vec![
-            app_layer,
-            session_layer,
-            users_layer,
-            services_layer,
-            kernel_layer,
-            boot_layer,
-            storage_layer,
-            hardware_layer,
-        ],
+        layers,
         totals: Totals { packages, first_boot, units: units.len(), files: bc.files.len() },
     }
 }
@@ -995,6 +1112,14 @@ mod tests {
             let s = stack(&rec, c, &bc);
             let ids: Vec<_> = s.layers.iter().map(|l| l.id).collect();
             assert_eq!(ids, ["apps", "session", "users", "services", "kernel", "boot", "storage", "hardware"]);
+            let zones: Vec<_> = s.layers.iter().map(|l| l.zone).collect();
+            assert_eq!(zones, ["user", "user", "user", "user", "kernel", "boot", "storage", "hardware"]);
+            let kernel: Vec<_> = s.layers[4].nodes.iter().map(|n| n.id).collect();
+            for sub in ["kernel", "sched", "memory", "netstack", "modules", "sysctl", "lsm"] {
+                assert!(kernel.contains(&sub), "{d}: kernel subsystem {sub}");
+            }
+            assert_eq!(s.layers[7].risk, Level::Critical, "{d}: the CPU architecture is critical");
+            assert!(s.layers[4].nodes.iter().all(|n| !n.knobs.is_empty()), "{d}: every kernel node has quick options");
             let net = s.layers[3].nodes.iter().find(|n| n.id == "network").unwrap();
             assert!(net.units.iter().any(|u| u == "NetworkManager.service"), "{d}");
             assert!(s.totals.packages > 20);

@@ -77,8 +77,17 @@ pub struct DistroInfo {
     pub locale_packages: Vec<String>,
     pub kernels: BTreeMap<String, Vec<String>>,
     pub bootloaders: BTreeMap<String, Vec<String>>,
+    /// Extra packages for live media (ISO, live USB).
+    #[serde(default)]
+    pub live: LiveInfo,
     #[serde(default)]
     pub desc: I18n,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct LiveInfo {
+    #[serde(default)]
+    pub packages: Vec<String>,
 }
 
 /// How an app is provided on a distro, as written in the catalog.

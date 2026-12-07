@@ -92,7 +92,7 @@ cmdline = ["nowatchdog"]    # added to the kernel command line
 modules = ["i2c-dev"]       # /etc/modules-load.d
 blacklist = ["pcspkr"]      # /etc/modprobe.d (blacklist + install /bin/false)
 
-[system.kernel.sysctl]      # /etc/sysctl.d/80-linux-factory.conf
+[system.kernel.sysctl]      # /etc/sysctl.d/99-linux-factory.conf (wins over the hardening profile)
 "vm.swappiness" = "10"
 
 [system.boot]
@@ -244,9 +244,45 @@ syntax.
 
 ## `[installer]`, `[output]`, `[extras]`
 
-- `installer`: `mode` (`guided`, `automatic`), `ask_disk`, `ask_network`,
-  `ask_user`, `ask_locale` — used by the upcoming USB installer.
-- `output`: `target` (`vm` today; `iso`, `usb`, `install` planned),
-  `image_format` (`qcow2`, `raw`, `vmdk`, `vdi`), `vm` (`memory_mb`, `cpus`, `gl`).
+```toml
+[output]
+target = "iso"              # vm, iso, usb (install: planned, use the ISO's installer)
+image_format = "qcow2"      # vm only: qcow2, raw, vmdk, vdi
+
+[output.vm]                 # test VM (also used to boot an ISO)
+memory_mb = 4096
+cpus = 4
+gl = true
+
+[output.iso]                # live media (target iso, or usb with mode = "live")
+label = ""                  # volume label, A–Z 0–9 _ (empty = from meta.name)
+ram_entry = true            # extra boot entry that copies everything to RAM
+
+[output.usb]
+mode = "persistent"         # persistent (the whole system on the stick) or live (the ISO)
+grow = true                 # persistent: grow the last partition to fill the stick on first boot
+
+[installer]                 # lf-install, on live media
+enabled = true              # put the installer and the compressed disk image on the ISO
+mode = "guided"             # guided, automatic (single disk picked without asking)
+ask_disk = true
+ask_network = true          # copy the Wi-Fi set up in live
+ask_user = true             # hostname and password
+ask_locale = true           # time zone
+```
+
+- **vm** → `mkosi.output/<id>.<format>`, started with `lf run`.
+- **iso** → `mkosi.output/<id>.iso`: a hybrid UEFI ISO (El Torito + GPT,
+  systemd-boot) that boots from a DVD, a USB stick, Ventoy or a VM. Entries:
+  live, live in RAM, safe graphics (`nomodeset`). With the installer, the disk
+  image goes in `install/system.raw.zst`; `lf-install` writes it to the
+  chosen disk (typed confirmation), fixes the GPT, gives new UUIDs, grows the
+  last partition and applies hostname, password and time zone. UEFI only.
+- **usb** → `persistent`: `mkosi.output/<id>.raw`, written as is (`lf usb write`);
+  `live`: the ISO above. A persistent stick must be at least `disk.size_gb`.
+- The installer always erases the whole target disk: dual boot is not handled.
+- Low-layer settings have risk levels and quick options: see `lf stack -v`
+  and the editor's Architecture tab. `lf set` warns about risky values
+  (`mitigations=off`, `base.arch=aarch64`, NVIDIA…).
 - `extras`: `factory_tool` (install the recipe and the `lf-info` helper in the
   system), `firstboot_commands` (run once as root at the end of the first boot).

@@ -3,6 +3,7 @@
 
 pub mod desktop;
 pub mod hyprland;
+pub mod live;
 pub mod mkosi;
 pub mod quickshell;
 pub mod shell;
@@ -299,6 +300,7 @@ pub fn render(recipe: &Recipe, catalog: &Catalog, opts: &RenderOptions) -> Resul
     shell::generate(&ctx, &mut files);
     system::generate(&ctx, &mut files)?;
     mkosi::generate(&ctx, &mut files)?;
+    live::generate(&ctx, &mut files);
 
     // The normalized recipe travels with the build context.
     let mut stored = recipe.clone();
@@ -430,14 +432,14 @@ mod tests {
         assert!(conf.contains("opendoas") && !conf.contains("    sudo\n") && !conf.contains("networkmanager"));
         assert!(conf.contains("    iwd\n") && !conf.contains("bluez"));
         assert!(text("mkosi.repart/10-root.conf").contains("ExcludeFilesTarget=/home/"));
-        assert!(text("mkosi.repart/20-swap.conf").contains("SizeMinBytes=2G"));
+        assert!(text("mkosi.repart/05-swap.conf").contains("SizeMinBytes=2G"));
         assert!(text("mkosi.repart/30-home.conf").contains("Type=home"));
         assert!(!text("mkosi.repart/10-root.conf").contains("Subvolumes=/home"));
         assert!(text(&format!("{ROOT}/etc/doas.conf")).contains("permit persist :wheel"));
         assert!(text(&format!("{ROOT}/etc/systemd/network/20-wired.network")).contains("IPv6AcceptRA=no"));
         assert!(text(&format!("{ROOT}/etc/iwd/main.conf")).contains("EnableNetworkConfiguration=false"));
         assert!(text(&format!("{ROOT}/etc/modules-load.d/linux-factory.conf")).contains("vfio-pci"));
-        assert!(text(&format!("{ROOT}/etc/sysctl.d/80-linux-factory.conf")).contains("vm.swappiness = 10"));
+        assert!(text(&format!("{ROOT}/etc/sysctl.d/99-linux-factory.conf")).contains("vm.swappiness = 10"));
         assert!(text(&format!("{ROOT}/etc/dracut.conf.d/90-linux-factory.conf")).contains("force_drivers"));
         assert!(
             text(&format!("{ROOT}/etc/pipewire/pipewire.conf.d/90-linux-factory-lowlatency.conf")).contains("quantum")
@@ -469,5 +471,84 @@ mod tests {
         for code in ["privilege.doas", "kernel.cmdline", "services.name", "env.var", "net.hosts", "disk.subvolume"] {
             assert!(codes.iter().any(|c| c == code), "missing {code} in {codes:?}");
         }
+    }
+
+    /// Every generated shell script must at least parse.
+    fn syntax_ok(ctx: &BuildContext) {
+        for f in &ctx.files {
+            let Some(text) = f.text() else { continue };
+            let shell = match text.lines().next() {
+                Some("#!/bin/sh") => "sh",
+                Some("#!/bin/bash") => "bash",
+                _ => continue,
+            };
+            if crate::host::which(shell).is_none() {
+                continue;
+            }
+            let mut child = std::process::Command::new(shell)
+                .arg("-n")
+                .stdin(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped())
+                .spawn()
+                .unwrap();
+            use std::io::Write as _;
+            child.stdin.take().unwrap().write_all(text.as_bytes()).unwrap();
+            let out = child.wait_with_output().unwrap();
+            assert!(out.status.success(), "{}: {}", f.path, String::from_utf8_lossy(&out.stderr));
+        }
+    }
+
+    #[test]
+    fn iso_target_renders_live_media() {
+        let c = Catalog::get();
+        for d in Distro::ALL {
+            let mut r = rec("crimson", *d);
+            r.output.target = OutputTarget::Iso;
+            r.meta.name = "Mon OS 2026".into();
+            let ctx = render(&r, c, &RenderOptions::default()).unwrap_or_else(|e| panic!("{d}: {e:?}"));
+            let text =
+                |p: &str| ctx.file(p).and_then(|f| f.text()).unwrap_or_else(|| panic!("{d}: missing {p}")).to_string();
+            let fin = ctx.file("mkosi.finalize").unwrap();
+            assert_eq!(fin.mode, 0o755);
+            assert!(text("mkosi.finalize").contains("mksquashfs \"$BUILDROOT\""));
+            let iso = text("build-iso.sh");
+            assert!(iso.contains("root=live:CDLABEL=MON_OS_2026 rd.live.image"), "{iso}");
+            assert!(iso.contains("install/system.raw.zst") && iso.contains("rd.live.ram=1"));
+            assert!(!iso.contains(" rw ") && !iso.contains("rootflags="), "live entries must not mount a disk root");
+            let post = text("mkosi.postinst.chroot");
+            assert!(post.contains("--add dmsquash-live"));
+            assert!(text(&format!("{ROOT}{}", live::INSTALLER)).contains("chpasswd -R"));
+            assert!(text(&format!("{ROOT}{LF_LIB}/firstboot.sh")).contains("lf_grow"));
+            assert!(text(&format!("{ROOT}/etc/systemd/system/linux-factory-firstboot.service"))
+                .contains("ConditionKernelCommandLine=!rd.live.image"));
+            assert!(text("build.sh").contains("build-iso.sh"));
+            let live_pkgs = &c.distro(*d).live.packages;
+            assert!(live_pkgs.iter().all(|p| ctx.resolved.native.contains(p)), "{d}: live packages");
+            syntax_ok(&ctx);
+        }
+    }
+
+    #[test]
+    fn usb_and_vm_targets() {
+        let c = Catalog::get();
+        let mut r = rec("nord", Distro::Debian);
+        r.output.target = OutputTarget::Usb;
+        let ctx = render(&r, c, &RenderOptions::default()).unwrap();
+        assert!(ctx.file("build-iso.sh").is_none(), "a persistent stick is the disk image itself");
+        assert!(ctx.file(&format!("{ROOT}{}", live::INSTALLER)).is_none());
+        let fb = ctx.file(&format!("{ROOT}{LF_LIB}/firstboot.sh")).unwrap().text().unwrap().to_string();
+        assert!(fb.contains("lf_grow") && ctx.resolved.native.contains("fdisk"));
+        syntax_ok(&ctx);
+
+        r.output.usb.mode = UsbMode::Live;
+        let ctx = render(&r, c, &RenderOptions::default()).unwrap();
+        assert!(ctx.file("build-iso.sh").is_some());
+
+        let r = rec("nord", Distro::Arch);
+        let ctx = render(&r, c, &RenderOptions::default()).unwrap();
+        assert!(ctx.file("mkosi.finalize").is_none());
+        let fb = ctx.file(&format!("{ROOT}{LF_LIB}/firstboot.sh")).unwrap().text().unwrap().to_string();
+        assert!(!fb.contains("lf_grow"), "a VM disk does not grow");
+        syntax_ok(&ctx);
     }
 }

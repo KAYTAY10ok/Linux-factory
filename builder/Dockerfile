@@ -1,11 +1,12 @@
 # Linux Factory builder image: mkosi + every package manager it needs (through
 # mkosi's default tools tree). Used automatically by `lf build` on Windows,
-# macOS, or Linux hosts without mkosi.
+# macOS, or Linux hosts without mkosi. xorriso (libisoburn), mtools and dosfstools
+# assemble the ISO.
 FROM archlinux:latest
 
 RUN pacman -Syu --noconfirm --needed \
         python git bubblewrap systemd qemu-img util-linux dosfstools mtools \
-        e2fsprogs btrfs-progs xfsprogs squashfs-tools cpio zstd xz \
+        e2fsprogs btrfs-progs xfsprogs squashfs-tools cpio zstd xz libisoburn \
     && pacman -Scc --noconfirm
 
 ARG MKOSI_VERSION=v25.3

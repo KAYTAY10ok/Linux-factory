@@ -1,0 +1,317 @@
+# Linux Factory recipe — https://github.com/KAYTAY10ok/Linux-factory
+# Build:  lf build factory-live.lf.toml   |   Edit: lf gui
+
+widgets = []
+
+[meta]
+schema = 1
+name = "Factory Live"
+version = "0.1.0"
+author = ""
+description = ""
+
+[base]
+distro = "arch"
+release = ""
+arch = "x86_64"
+kernel = "default"
+hostname = "factory"
+locale = "fr_FR.UTF-8"
+keymap = "fr"
+timezone = "Europe/Paris"
+microcode = true
+
+[[users]]
+name = "user"
+full_name = ""
+admin = true
+autologin = false
+
+[disk]
+filesystem = "btrfs"
+encryption = false
+bootloader = "systemd-boot"
+secure_boot = false
+snapshots = true
+swap = "zram"
+swap_size_gb = 4
+size_gb = 24
+esp_size_mb = 1024
+home_partition = false
+home_size_gb = 8
+subvolumes = [
+    "/home",
+    "/var/log",
+    "/var/cache",
+]
+mount_options = ""
+
+[system]
+privilege = "sudo"
+ntp = true
+oomd = true
+
+[system.kernel]
+initramfs = "auto"
+cmdline = []
+modules = []
+blacklist = []
+
+[system.kernel.sysctl]
+
+[system.boot]
+timeout = 3
+
+[system.network]
+manager = "networkmanager"
+wifi = "wpa_supplicant"
+ipv6 = true
+hosts = []
+
+[system.audio]
+server = "pipewire"
+low_latency = false
+bluetooth = true
+
+[system.graphics]
+drivers = [
+    "amd",
+    "intel",
+    "vm",
+]
+
+[system.services]
+enable = []
+disable = []
+mask = []
+
+[system.journal]
+persistent = true
+max_use_mb = 256
+
+[system.environment]
+
+[system.package_manager]
+parallel_downloads = 5
+nonfree = true
+multilib = false
+aur_helper = "none"
+
+[desktop]
+environment = "hyprland"
+display_manager = "auto"
+terminal = "kitty"
+shell = "zsh"
+prompt = "starship"
+launcher = "fuzzel"
+notifications = "mako"
+file_manager = "thunar"
+lock_screen = "auto"
+
+[desktop.idle]
+enabled = true
+lock_after_min = 10
+screen_off_after_min = 15
+
+[appearance]
+theme = "catppuccin"
+wallpaper = "builtin:catppuccin"
+palette_from_wallpaper = false
+dark = true
+
+[appearance.colors]
+background = "#1e1e2e"
+surface = "#313244"
+foreground = "#cdd6f4"
+muted = "#7f849c"
+accent = "#cba6f7"
+accent2 = "#89b4fa"
+urgent = "#f38ba8"
+terminal = [
+    "#45475a",
+    "#f38ba8",
+    "#a6e3a1",
+    "#f9e2af",
+    "#89b4fa",
+    "#f5c2e7",
+    "#94e2d5",
+    "#bac2de",
+    "#585b70",
+    "#f38ba8",
+    "#a6e3a1",
+    "#f9e2af",
+    "#89b4fa",
+    "#f5c2e7",
+    "#94e2d5",
+    "#a6adc8",
+]
+
+[appearance.fonts]
+ui = "Inter"
+mono = "JetBrainsMono Nerd Font"
+ui_size = 11
+mono_size = 11
+
+[appearance.windows]
+layout = "dwindle"
+gaps_in = 5
+gaps_out = 12
+border_width = 2
+rounding = 10
+border_active = [
+    "#cba6f7",
+    "#89b4fa",
+]
+border_inactive = "#45475a"
+border_angle = 45
+opacity_active = 1.0
+opacity_inactive = 0.92
+blur = true
+blur_size = 8
+blur_passes = 2
+shadow = true
+shadow_range = 18
+dim_inactive = false
+
+[appearance.animations]
+enabled = true
+preset = "smooth"
+speed = 1.0
+window = "popin"
+workspace = "slide"
+
+[appearance.icons]
+icon_theme = "Papirus-Dark"
+cursor_theme = "breeze_cursors"
+cursor_size = 24
+gtk_theme = "Adwaita-dark"
+
+[appearance.terminal]
+opacity = 0.88
+padding = 14
+fastfetch_logo = "distro"
+fastfetch_style = "icons"
+fastfetch_image = ""
+fetch_on_open = false
+
+[appearance.boot]
+plymouth = true
+plymouth_theme = "spinner"
+quiet = true
+
+[bar]
+enabled = true
+engine = "waybar"
+position = "top"
+style = "floating"
+height = 34
+margin = 8
+left = [
+    "launcher",
+    "workspaces",
+    "window-title",
+]
+center = ["clock"]
+right = [
+    "tray",
+    "cpu",
+    "memory",
+    "network",
+    "volume",
+    "battery",
+    "power",
+]
+weather_city = ""
+clock_24h = true
+
+[dock]
+enabled = false
+position = "bottom"
+icon_size = 44
+autohide = false
+apps = [
+    "files",
+    "browser",
+    "terminal",
+]
+
+[[startup]]
+command = "fastfetch"
+terminal = true
+keep_shell = true
+workspace = 1
+placement = "tile"
+x = 0.25
+y = 0.2
+w = 0.5
+h = 0.6
+
+[keybinds]
+modifier = "SUPER"
+keyboard_layout = ""
+custom = []
+
+[packages]
+packs = [
+    "web-essentials",
+    "ricing",
+]
+apps = []
+flatpak = []
+pipx = []
+enable_flathub = true
+
+[packages.extra]
+
+[security]
+profile = "standard"
+apparmor = true
+fail2ban = false
+mac_randomization = false
+kernel_hardening = false
+usbguard = false
+firejail = false
+auto_updates = false
+ssh_server = false
+wireguard = false
+tor = false
+
+[security.firewall]
+backend = "nftables"
+allow_incoming = []
+
+[security.dns]
+provider = "system"
+protocol = "dot"
+dnssec = "allow-downgrade"
+servers = []
+nextdns_id = ""
+
+[installer]
+enabled = true
+mode = "guided"
+ask_disk = true
+ask_network = true
+ask_user = true
+ask_locale = true
+
+[output]
+target = "iso"
+image_format = "qcow2"
+
+[output.vm]
+memory_mb = 4096
+cpus = 4
+gl = true
+
+[output.iso]
+label = ""
+ram_entry = true
+
+[output.usb]
+mode = "persistent"
+grow = true
+
+[extras]
+factory_tool = false
+firstboot_commands = []

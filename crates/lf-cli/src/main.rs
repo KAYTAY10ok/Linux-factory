@@ -92,9 +92,12 @@ enum Cmd {
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
-    /// Build the bootable disk image / Construire l'image
+    /// Build the image: VM disk, ISO or USB stick image / Construire l'image (VM, ISO, clé USB)
     Build {
         recipe: PathBuf,
+        /// Override the recipe's output: vm, iso, usb / Remplacer la sortie de la recette
+        #[arg(long)]
+        target: Option<OutputTarget>,
         /// How to run mkosi: auto, native (Linux), docker, podman
         #[arg(long, default_value = "auto")]
         runner: Runner,
@@ -108,9 +111,14 @@ enum Cmd {
         #[arg(long)]
         run: bool,
     },
-    /// Boot an image (or a recipe's image) in QEMU / Démarrer en VM
+    /// Write an image to a USB stick / Écrire une image sur une clé USB
+    Usb {
+        #[command(subcommand)]
+        cmd: UsbCmd,
+    },
+    /// Boot an image, an ISO or a recipe's image in QEMU / Démarrer en VM
     Run {
-        /// Image file (.qcow2, .raw…) or recipe (.lf.toml)
+        /// Image file (.qcow2, .raw, .iso…) or recipe (.lf.toml)
         target: PathBuf,
         #[arg(long)]
         workdir: Option<PathBuf>,
@@ -167,6 +175,27 @@ enum Cmd {
     Gui {
         #[arg(long, default_value_t = 7878)]
         port: u16,
+    },
+}
+
+#[derive(Subcommand)]
+enum UsbCmd {
+    /// List the disks; only removable ones can be written / Lister les disques
+    List,
+    /// Write an ISO or a raw disk image (or a recipe's image) to a stick / Écrire sur une clé
+    Write {
+        /// Image (.iso, .raw, .img) or recipe (.lf.toml)
+        image: PathBuf,
+        /// Device: /dev/sdb, /dev/disk4, PhysicalDrive2 (see `lf usb list`)
+        device: String,
+        /// Device name typed again, for scripts (otherwise asked) / Nom du périphérique, pour les scripts
+        #[arg(long)]
+        confirm: Option<String>,
+        #[arg(long)]
+        workdir: Option<PathBuf>,
+        /// Only print the commands
+        #[arg(long)]
+        dry_run: bool,
     },
 }
 
@@ -232,6 +261,15 @@ struct InitArgs {
     size: Option<u32>,
     #[arg(long)]
     format: Option<ImageFormat>,
+    /// Output: vm (default), iso, usb
+    #[arg(long)]
+    target: Option<OutputTarget>,
+    /// USB stick: persistent (the system itself) or live (the ISO)
+    #[arg(long)]
+    usb_mode: Option<UsbMode>,
+    /// Leave the installer out of the ISO / Ne pas mettre l'installeur dans l'ISO
+    #[arg(long)]
+    no_installer: bool,
     /// Install the `lf` helper inside the OS
     #[arg(long)]
     factory_tool: bool,
@@ -335,7 +373,13 @@ fn run(cmd: Cmd) -> Result<()> {
             );
             Ok(())
         }
-        Cmd::Build { recipe, runner, workdir, dry_run, run } => build_cmd(&recipe, runner, workdir, dry_run, run),
+        Cmd::Build { recipe, target, runner, workdir, dry_run, run } => {
+            build_cmd(&recipe, target, runner, workdir, dry_run, run)
+        }
+        Cmd::Usb { cmd: UsbCmd::List } => usb_list(),
+        Cmd::Usb { cmd: UsbCmd::Write { image, device, confirm, workdir, dry_run } } => {
+            usb_write(&image, &device, confirm, workdir, dry_run)
+        }
         Cmd::Run { target, workdir, memory, cpus, no_gl, snapshot, dry_run } => {
             run_vm(&target, workdir, memory, cpus, no_gl, snapshot, dry_run)
         }
@@ -498,6 +542,15 @@ fn init(a: InitArgs) -> Result<()> {
     if let Some(v) = a.format {
         r.output.image_format = v;
     }
+    if let Some(v) = a.target {
+        r.output.target = v;
+    }
+    if let Some(v) = a.usb_mode {
+        r.output.usb.mode = v;
+    }
+    if a.no_installer {
+        r.installer.enabled = false;
+    }
     r.extras.factory_tool = a.factory_tool;
     if let Some(v) = a.kernel {
         r.base.kernel = v;
@@ -546,6 +599,25 @@ fn init(a: InitArgs) -> Result<()> {
 fn set(path: &Path, assignments: &[String]) -> Result<()> {
     let r = load(path)?;
     let r = lf_core::path::apply(&r, assignments, ui::lang()).map_err(|e| anyhow!(e))?;
+    // Low layers: say what a risky value can break.
+    for a in assignments {
+        let (key, value) = match a.split_once("+=").or_else(|| a.split_once('=')) {
+            Some((k, v)) if !k.ends_with('-') => (k.trim(), v.trim()),
+            _ => continue,
+        };
+        if let Some((level, why)) = lf_core::knobs::key_warning(key, value) {
+            let tag = format!("{} ({})", key, level.label().get(ui::lang()));
+            let line = format!("{tag} : {}", why.get(ui::lang()));
+            println!(
+                "{}",
+                if level >= lf_core::knobs::Level::High {
+                    ui::red(&format!("▲ {line}"))
+                } else {
+                    ui::yellow(&format!("△ {line}"))
+                }
+            );
+        }
+    }
     let issues = validate::validate(&r, Catalog::get());
     let errors: Vec<_> = issues.into_iter().filter(|i| i.level == validate::Level::Error).collect();
     save(&r, path)?;
@@ -578,25 +650,80 @@ fn stack(r: &Recipe, json: bool, verbose: bool) -> Result<()> {
     let lang = ui::lang();
     ui::title(&format!("{} — {} {} · {}", st.name, st.distro, st.release, st.arch));
     let errors: Vec<_> = ctx.issues.iter().filter(|i| i.level != validate::Level::Info).collect();
+    use lf_core::knobs::Level;
+    let mut zone = "";
     for layer in &st.layers {
-        println!("\n{} {}", ui::cyan("▌"), ui::bold(&layer.title.get(lang).to_uppercase()));
+        if zone == "user" && layer.zone != "user" {
+            println!(
+                "\n{}",
+                ui::dim(t(
+                    "──── appels système : frontière espace utilisateur / noyau ────",
+                    "──── system calls: user space / kernel boundary ────"
+                ))
+            );
+        }
+        zone = layer.zone;
+        let lrisk = if layer.risk >= Level::High {
+            ui::red(&format!("  ▲ {}", layer.risk.label().get(lang)))
+        } else {
+            String::new()
+        };
+        println!("\n{} {}{lrisk}", ui::cyan("▌"), ui::bold(&layer.title.get(lang).to_uppercase()));
         for n in &layer.nodes {
             let flag = if errors.iter().any(|i| n.keys.iter().any(|k| i.path.starts_with(k))) {
                 ui::yellow(" ⚠")
             } else {
                 String::new()
             };
+            let mark = match n.risk.level {
+                Level::Critical | Level::High => ui::red("▲"),
+                Level::Medium => ui::yellow("△"),
+                _ => " ".into(),
+            };
             let value = if n.off { ui::dim(&n.value) } else { ui::bold(&n.value) };
-            println!("  {:<26} {value}  {}{flag}", n.title.get(lang), ui::dim(n.detail.get(lang)));
+            println!("{mark} {:<26} {value}  {}{flag}", n.title.get(lang), ui::dim(n.detail.get(lang)));
             if verbose {
                 for (label, items) in [("pkg", &n.packages), ("unit", &n.units), ("file", &n.files)] {
                     if !items.is_empty() {
                         println!("  {:<26} {} {}", "", ui::dim(label), items.join(" "));
                     }
                 }
+                for k in &n.knobs {
+                    let shown = k
+                        .choices
+                        .iter()
+                        .find(|c| c.value == k.value)
+                        .map(|c| c.label.get(lang).to_string())
+                        .unwrap_or_else(|| k.value.clone());
+                    let set = match k.kind {
+                        "cmdline" => format!("system.kernel.cmdline += {}", k.target),
+                        "sysctl" => format!("system.kernel.sysctl.{}", k.target),
+                        "member" => format!("{} += {}", k.target, k.item),
+                        _ => k.target.clone(),
+                    };
+                    let (lvl, _) = k.risk_of(&k.value);
+                    let v = if lvl >= Level::High { ui::red(&shown) } else { shown };
+                    println!(
+                        "  {:<26} {} {v}  {}",
+                        "",
+                        ui::dim("opt"),
+                        ui::dim(&format!("{} · {set}", k.label.get(lang)))
+                    );
+                }
+                if n.risk.level >= Level::Medium {
+                    println!("  {:<26} {} {}", "", ui::dim(t("casse", "breaks")), n.risk.breaks.get(lang));
+                    println!("  {:<26} {} {}", "", ui::dim(t("secours", "recover")), n.risk.recover.get(lang));
+                }
             }
         }
     }
+    println!(
+        "\n{}",
+        ui::dim(t(
+            "──── micrologiciel (UEFI, ACPI) : frontière matériel, jamais modifiée ────",
+            "──── firmware (UEFI, ACPI): hardware boundary, never changed ────"
+        ))
+    );
     println!(
         "\n{} {} · {} {} · {} {} · {} {}",
         st.totals.packages,
@@ -676,14 +803,24 @@ fn packages(r: &Recipe) -> Result<()> {
 
 // ---------------------------------------------------------------- build & run
 
-fn build_cmd(recipe: &Path, runner: Runner, workdir: Option<PathBuf>, dry_run: bool, run_after: bool) -> Result<()> {
-    let r = load(recipe)?;
+fn build_cmd(
+    recipe: &Path,
+    target: Option<OutputTarget>,
+    runner: Runner,
+    workdir: Option<PathBuf>,
+    dry_run: bool,
+    run_after: bool,
+) -> Result<()> {
+    let mut r = load(recipe)?;
+    if let Some(t) = target {
+        r.output.target = t;
+    }
     check(&r)?;
     let base = workdir.unwrap_or_else(host::default_workdir);
     let (dir, ctx) = api::write_context(&r, None, &base).map_err(|e| anyhow!(e))?;
     ui::ok(&format!("{} → {}", t("Contexte de build généré", "Build context written"), dir.display()));
     let host = host::detect();
-    let runner = match build::choose_runner(runner, &host) {
+    let runner = match build::choose_runner(runner, &host, r.output.is_live()) {
         Ok(r) => r,
         // A dry run still shows what would run, with Docker as the fallback.
         Err(e) if dry_run => {
@@ -696,7 +833,7 @@ fn build_cmd(recipe: &Path, runner: Runner, workdir: Option<PathBuf>, dry_run: b
         }
         Err(e) => return Err(e.into()),
     };
-    let steps = build::plan(&dir, &ctx.image_id, r.output.image_format, runner, &host)?;
+    let steps = build::plan(&dir, &ctx.image_id, &r.output, runner, &host)?;
     if dry_run {
         for s in &steps {
             let cwd = s.cwd.as_ref().map(|c| format!("(cd {}) ", c.display())).unwrap_or_default();
@@ -722,8 +859,16 @@ fn build_cmd(recipe: &Path, runner: Runner, workdir: Option<PathBuf>, dry_run: b
             }
         },
     )?;
-    let artifact = build::artifact_path(&dir, &ctx.image_id, r.output.image_format);
+    let artifact = build::artifact_path(&dir, &ctx.image_id, &r.output);
     ui::ok(&format!("{} {}", t("Image prête :", "Image ready:"), artifact.display()));
+    if r.output.target == OutputTarget::Usb || r.output.is_live() {
+        println!(
+            "{} lf usb list   →   lf usb write {} <{}>",
+            ui::dim(t("Clé USB :", "USB stick:")),
+            artifact.display(),
+            t("périphérique", "device")
+        );
+    }
     if run_after {
         run_vm(
             &artifact,
@@ -756,7 +901,7 @@ fn run_vm(
         opts.cpus = r.output.vm.cpus;
         opts.gl = r.output.vm.gl;
         let base = workdir.unwrap_or_else(host::default_workdir);
-        build::artifact_path(&base.join(r.image_id()), &r.image_id(), r.output.image_format)
+        build::artifact_path(&base.join(r.image_id()), &r.image_id(), &r.output)
     } else {
         target.to_path_buf()
     };
@@ -772,6 +917,16 @@ fn run_vm(
     if !image.is_file() && !dry_run {
         bail!("{} {} — lf build", t("image introuvable :", "image not found:"), image.display());
     }
+    if vm::is_iso(&image) && !dry_run {
+        if let Some(d) = vm::install_test_disk(&image) {
+            println!(
+                "{} {}",
+                ui::dim(t("Disque vierge pour essayer l'installeur :", "Blank disk to try the installer on:")),
+                d.display()
+            );
+            opts.disks.push(d);
+        }
+    }
     let step = vm::qemu_command(&image, &opts).map_err(|e| anyhow!(e))?;
     if dry_run {
         println!("{}", step.display());
@@ -782,6 +937,110 @@ fn run_vm(
     if !status.success() {
         bail!("QEMU: {status}");
     }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- USB
+
+fn usb_list() -> Result<()> {
+    let devices = lf_core::usb::list().map_err(|e| anyhow!(e))?;
+    if devices.is_empty() {
+        println!("{}", t("Aucun disque trouvé.", "No disk found."));
+    }
+    for d in &devices {
+        let mark = if d.eligible() { ui::green("●") } else { ui::dim("○") };
+        let info = format!(
+            "{:<16} {:>9}  {:<5} {}",
+            d.path,
+            ui::human_size(d.size),
+            d.bus,
+            if d.model.is_empty() { "—" } else { &d.model }
+        );
+        match &d.refused {
+            None => println!("{mark} {info}"),
+            Some(why) => println!("{mark} {}  {}", ui::dim(&info), ui::dim(&format!("({})", why.get(ui::lang())))),
+        }
+    }
+    println!(
+        "{}",
+        ui::dim(t(
+            "● utilisable   ○ refusé (disque système, interne ou protégé)",
+            "● usable   ○ refused (system, internal or protected disk)"
+        ))
+    );
+    Ok(())
+}
+
+fn usb_write(
+    source: &Path,
+    device: &str,
+    confirm: Option<String>,
+    workdir: Option<PathBuf>,
+    dry_run: bool,
+) -> Result<()> {
+    let lang = ui::lang();
+    let image = if source.to_string_lossy().ends_with(".toml") {
+        let r = load(source)?;
+        lf_core::usb::recipe_image(&r, &workdir.unwrap_or_else(host::default_workdir))
+    } else {
+        source.to_path_buf()
+    };
+    let size = lf_core::usb::writable_image(&image).map_err(|e| anyhow!("{}: {}", image.display(), e.get(lang)))?;
+    let devices = lf_core::usb::list().map_err(|e| anyhow!(e))?;
+    let dev = devices
+        .iter()
+        .find(|d| d.path == device || d.id == device)
+        .ok_or_else(|| anyhow!("{} {device} — lf usb list", t("périphérique introuvable :", "device not found:")))?;
+    if let Some(why) = &dev.refused {
+        bail!("{}: {}", dev.path, why.get(lang));
+    }
+    println!();
+    println!("  {} {}", ui::bold(t("Image :", "Image:")), image.display());
+    println!(
+        "  {} {} — {} · {} · {}",
+        ui::bold(t("Clé :", "Stick:")),
+        dev.path,
+        if dev.model.is_empty() { "?" } else { &dev.model },
+        ui::human_size(dev.size),
+        dev.bus
+    );
+    println!(
+        "  {}",
+        ui::red(t(
+            "⚠ Tout le contenu de cette clé va être effacé définitivement.",
+            "⚠ Everything on this stick will be erased for good."
+        ))
+    );
+    let typed = match confirm {
+        Some(c) => c,
+        None => {
+            use std::io::Write as _;
+            print!("  {} « {} » : ", t("Pour confirmer, tape", "To confirm, type"), dev.id);
+            std::io::stdout().flush()?;
+            let mut l = String::new();
+            std::io::stdin().read_line(&mut l)?;
+            l.trim().to_string()
+        }
+    };
+    let dev = lf_core::usb::check(&devices, &dev.path, size, &typed).map_err(|e| anyhow!(e.get(lang).to_string()))?;
+    let steps = lf_core::usb::write_plan(&dev, &image).map_err(|e| anyhow!(e))?;
+    if dry_run {
+        for s in &steps {
+            println!("{}", s.display());
+        }
+        return Ok(());
+    }
+    build::run_plan(
+        &steps,
+        |line| {
+            if line.starts_with("==>") {
+                println!("{}", ui::cyan(line))
+            } else {
+                println!("{line}")
+            }
+        },
+    )?;
+    ui::ok(&format!("{} {}", dev.path, t("est prête, tu peux la retirer.", "is ready, you can remove it.")));
     Ok(())
 }
 
@@ -895,8 +1154,22 @@ fn doctor() -> Result<()> {
         line(h.kvm, "KVM", if h.kvm { "/dev/kvm" } else { t("absent : VM lente", "missing: slow VM") });
     }
     println!();
-    match build::choose_runner(Runner::Auto, &h) {
+    line(
+        h.iso_tools_missing.is_empty(),
+        "ISO (xorriso, mtools…)",
+        &if h.iso_tools_missing.is_empty() {
+            t("présents", "present").to_string()
+        } else {
+            format!("{} {}", t("manquent :", "missing:"), h.iso_tools_missing.join(", "))
+        },
+    );
+    println!();
+    match build::choose_runner(Runner::Auto, &h, false) {
         Ok(r) => ui::ok(&format!("{} {r:?}", t("Construction possible avec", "Can build with"))),
+        Err(e) => println!("{} {e}", ui::yellow("!")),
+    }
+    match build::choose_runner(Runner::Auto, &h, true) {
+        Ok(r) => ui::ok(&format!("{} {r:?}", t("ISO possible avec", "ISO possible with"))),
         Err(e) => println!("{} {e}", ui::yellow("!")),
     }
     if h.qemu.is_none() || h.ovmf.is_none() {

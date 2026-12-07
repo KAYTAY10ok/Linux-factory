@@ -86,9 +86,11 @@ const L: Record<string, [string, string]> = {
   yes: ['Obligatoire', 'Required'],
   // output
   vm: ['Machine virtuelle', 'Virtual machine'],
-  iso: ['ISO (bientôt)', 'ISO (soon)'],
-  usb: ['Clé USB (bientôt)', 'USB stick (soon)'],
+  iso: ['ISO live + installeur', 'Live ISO + installer'],
+  usb: ['Clé USB bootable', 'Bootable USB stick'],
   install: ['Installer sur ce PC (bientôt)', 'Install on this PC (soon)'],
+  persistent: ['Persistante (le système complet)', 'Persistent (the whole system)'],
+  live: ['Live (l’ISO, repart à zéro)', 'Live (the ISO, starts fresh)'],
   qcow2: ['qcow2 (QEMU, virt-manager, Boxes)', 'qcow2 (QEMU, virt-manager, Boxes)'],
   raw: ['raw (image brute)', 'raw (plain image)'],
   vmdk: ['vmdk (VMware)', 'vmdk (VMware)'],

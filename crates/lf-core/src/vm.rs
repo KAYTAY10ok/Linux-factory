@@ -12,11 +12,35 @@ pub struct VmOptions {
     pub gl: bool,
     /// Discard changes on exit.
     pub snapshot: bool,
+    /// Extra virtual disks (e.g. a blank disk to try the installer on).
+    pub disks: Vec<PathBuf>,
 }
 impl Default for VmOptions {
     fn default() -> Self {
-        VmOptions { memory_mb: 4096, cpus: 4, gl: true, snapshot: false }
+        VmOptions { memory_mb: 4096, cpus: 4, gl: true, snapshot: false, disks: vec![] }
     }
+}
+
+pub fn is_iso(image: &Path) -> bool {
+    image.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("iso"))
+}
+
+/// Blank 64 GiB virtual disk next to an ISO, to try the installer on
+/// (created once, sparse). Boot it afterwards with `lf run <file>`.
+pub fn install_test_disk(iso: &Path) -> Option<PathBuf> {
+    let disk = iso.with_extension("install-test.qcow2");
+    if disk.is_file() {
+        return Some(disk);
+    }
+    let qemu_img = which("qemu-img")?;
+    let ok = std::process::Command::new(qemu_img)
+        .args(["create", "-q", "-f", "qcow2"])
+        .arg(&disk)
+        .arg("64G")
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    ok.then_some(disk)
 }
 
 /// UEFI firmware: `(code, vars template)`.
@@ -47,6 +71,7 @@ pub fn qemu_command(image: &Path, opts: &VmOptions) -> Result<Step, String> {
     let (code, vars) =
         find_ovmf().ok_or_else(|| "UEFI firmware (OVMF/edk2) not found / firmware UEFI introuvable".to_string())?;
     let format = match image.extension().and_then(|e| e.to_str()) {
+        Some("iso") => "iso",
         Some("qcow2") => "qcow2",
         Some("vmdk") => "vmdk",
         Some("vdi") => "vdi",
@@ -72,7 +97,15 @@ pub fn qemu_command(image: &Path, opts: &VmOptions) -> Result<Step, String> {
         }
         push(&["-drive", &format!("if=pflash,format=raw,file={}", local.display())]);
     }
-    push(&["-drive", &format!("file={},if=virtio,format={format}", image.display())]);
+    if format == "iso" {
+        push(&["-drive", &format!("file={},media=cdrom,readonly=on,format=raw", image.display())]);
+    } else {
+        push(&["-drive", &format!("file={},if=virtio,format={format}", image.display())]);
+    }
+    for d in &opts.disks {
+        let f = if d.extension().and_then(|e| e.to_str()) == Some("qcow2") { "qcow2" } else { "raw" };
+        push(&["-drive", &format!("file={},if=virtio,format={f}", d.display())]);
+    }
     push(&["-nic", "user,model=virtio-net-pci", "-device", "qemu-xhci", "-device", "usb-tablet"]);
     match (os, opts.gl) {
         ("linux", true) => push(&["-device", "virtio-vga-gl", "-display", "gtk,gl=on"]),
@@ -84,7 +117,7 @@ pub fn qemu_command(image: &Path, opts: &VmOptions) -> Result<Step, String> {
     if opts.snapshot {
         push(&["-snapshot"]);
     }
-    Ok(Step { label: "QEMU".into(), program: qemu.display().to_string(), args, cwd: None, skip_if: None })
+    Ok(Step { label: "QEMU".into(), program: qemu.display().to_string(), args, cwd: None, skip_if: None, tail: None })
 }
 
 /// Launch the VM (detached).

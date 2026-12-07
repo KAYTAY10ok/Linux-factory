@@ -87,6 +87,7 @@ string_enum!(Dnssec { No = "no", AllowDowngrade = "allow-downgrade", Yes = "yes"
 string_enum!(OutputTarget { Vm = "vm", Iso = "iso", Usb = "usb", Install = "install" } default Vm);
 string_enum!(ImageFormat { Qcow2 = "qcow2", Raw = "raw", Vmdk = "vmdk", Vdi = "vdi" } default Qcow2);
 string_enum!(InstallerMode { Guided = "guided", Automatic = "automatic" } default Guided);
+string_enum!(UsbMode { Persistent = "persistent", Live = "live" } default Persistent);
 
 /// Complete recipe.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -886,6 +887,8 @@ impl Security {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Installer {
+    /// Put the installer (`lf-install`) and the installable disk image on live media.
+    pub enabled: bool,
     pub mode: InstallerMode,
     pub ask_disk: bool,
     pub ask_network: bool,
@@ -894,7 +897,14 @@ pub struct Installer {
 }
 impl Default for Installer {
     fn default() -> Self {
-        Installer { mode: InstallerMode::Guided, ask_disk: true, ask_network: true, ask_user: true, ask_locale: true }
+        Installer {
+            enabled: true,
+            mode: InstallerMode::Guided,
+            ask_disk: true,
+            ask_network: true,
+            ask_user: true,
+            ask_locale: true,
+        }
     }
 }
 
@@ -911,12 +921,60 @@ impl Default for VmSettings {
     }
 }
 
+/// Bootable ISO (UEFI, hybrid: also bootable once written to a USB stick).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct IsoSettings {
+    /// Volume label (A–Z, 0–9, `_`, at most 32). Empty: derived from the name.
+    pub label: String,
+    /// Boot menu entry that copies the whole system to RAM (the medium can then be removed).
+    pub ram_entry: bool,
+}
+impl Default for IsoSettings {
+    fn default() -> Self {
+        IsoSettings { label: String::new(), ram_entry: true }
+    }
+}
+
+/// Bootable USB stick.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UsbSettings {
+    /// `persistent`: the installed system itself, changes are kept.
+    /// `live`: the ISO written to the stick, every boot starts fresh.
+    pub mode: UsbMode,
+    /// Persistent mode: grow the system to fill the whole stick at first boot.
+    pub grow: bool,
+}
+impl Default for UsbSettings {
+    fn default() -> Self {
+        UsbSettings { mode: UsbMode::Persistent, grow: true }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Output {
     pub target: OutputTarget,
     pub image_format: ImageFormat,
     pub vm: VmSettings,
+    pub iso: IsoSettings,
+    pub usb: UsbSettings,
+}
+
+impl Output {
+    /// Live media: the ISO, or the ISO written to a USB stick.
+    pub fn is_live(&self) -> bool {
+        self.target == OutputTarget::Iso || (self.target == OutputTarget::Usb && self.usb.mode == UsbMode::Live)
+    }
+    /// File extension of the final artifact.
+    pub fn artifact_ext(&self) -> &'static str {
+        match self.target {
+            _ if self.is_live() => "iso",
+            OutputTarget::Usb | OutputTarget::Install => "raw",
+            _ => self.image_format.as_str(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

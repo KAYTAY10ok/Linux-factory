@@ -17,6 +17,8 @@ pub struct HostReport {
     pub ovmf: Option<String>,
     pub kvm: bool,
     pub is_root: bool,
+    /// Tools missing on this host to assemble an ISO natively.
+    pub iso_tools_missing: Vec<String>,
 }
 
 /// Find an executable in PATH.
@@ -82,6 +84,11 @@ pub fn detect() -> HostReport {
         ovmf: crate::vm::find_ovmf().map(|(c, _)| c.display().to_string()),
         kvm: std::path::Path::new("/dev/kvm").exists(),
         is_root: is_root(),
+        iso_tools_missing: ["xorriso", "mkfs.fat", "mcopy", "zstd"]
+            .into_iter()
+            .filter(|t| which(t).is_none())
+            .map(String::from)
+            .collect(),
     }
 }
 

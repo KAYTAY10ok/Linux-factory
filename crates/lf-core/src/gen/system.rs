@@ -389,7 +389,7 @@ fn kernel_files(ctx: &Ctx, files: &mut Files) {
         for (key, v) in &k.sysctl {
             let _ = writeln!(c, "{key} = {v}");
         }
-        files.root("/etc/sysctl.d/80-linux-factory.conf", c);
+        files.root("/etc/sysctl.d/99-linux-factory.conf", c);
     }
     let encrypt = r.disk.encryption;
     match ctx.comps.initramfs {
@@ -527,6 +527,10 @@ pub fn kernel_cmdline(ctx: &Ctx) -> Vec<String> {
     }
     if !sys.kernel.blacklist.is_empty() {
         args.push(format!("module_blacklist={}", sys.kernel.blacklist.join(",")));
+    }
+    // zram already compresses swap in RAM: zswap on top only adds work.
+    if r.disk.swap == Swap::Zram && !sys.kernel.cmdline.iter().any(|a| a.starts_with("zswap.enabled")) {
+        args.push("zswap.enabled=0".into());
     }
     for a in &sys.kernel.cmdline {
         if !args.contains(a) {
@@ -760,6 +764,7 @@ pub fn postinst(ctx: &Ctx) -> Result<String, RenderError> {
         }
     }
     s.push_str("command -v fc-cache >/dev/null && fc-cache -f >/dev/null 2>&1 || true\n");
+    s.push_str(&super::live::postinst_block(ctx));
     s.push_str("echo 'linux-factory: image configured'\n");
     Ok(s)
 }
@@ -785,6 +790,9 @@ pub fn firstboot(ctx: &Ctx) -> String {
     out.push_str(
         "# First boot provisioning. Log: journalctl -u linux-factory-firstboot\nset -u\nDONE=/var/lib/linux-factory/firstboot.done\nmkdir -p /var/lib/linux-factory\nstep() { echo \"==> linux-factory: $*\"; }\nfail() { echo \"!! linux-factory: $*\" >&2; }\n\n",
     );
+    if super::live::grows(r) {
+        out.push_str(super::live::GROW_STEP);
+    }
     let nvidia = r.system.graphics.drivers.contains(&GpuDriver::Nvidia);
     let rpmfusion = ctx.distro == Distro::Fedora && r.system.package_manager.nonfree;
     let nvidia_firstboot = nvidia && matches!(ctx.distro, Distro::Fedora | Distro::Ubuntu);
@@ -890,6 +898,8 @@ Wants=network-online.target
 After=network-online.target
 Before=display-manager.service greetd.service
 ConditionPathExists=!/var/lib/linux-factory/firstboot.done
+# Live sessions (ISO, live USB) start fresh every time: nothing to provision.
+ConditionKernelCommandLine=!rd.live.image
 
 [Service]
 Type=oneshot

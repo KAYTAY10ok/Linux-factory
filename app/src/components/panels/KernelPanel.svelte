@@ -20,7 +20,10 @@
     ['fs.inotify.max_user_watches', '524288', 'IDE / gros projets', 'IDE / big projects'],
   ];
   const missing = $derived(PRESETS.filter(([key]) => !(key in k.sysctl)));
+  import LowLayerBanner from '../ui/LowLayerBanner.svelte';
 </script>
+
+<LowLayerBanner node="kernel" what={{ fr: "Le noyau pilote processeurs, mémoire et pilotes.", en: "The kernel drives processors, memory and drivers." }} />
 
 <Section title={tr('Noyau', 'Kernel')} hint={tr('La variante du noyau Linux installée dans l’image.', 'The Linux kernel flavor installed in the image.')}>
   <div class="flavors">
@@ -41,7 +44,7 @@
   </Row>
 </Section>
 
-<Section title="sysctl" count={Object.keys(k.sysctl).length} hint={tr('Paramètres du noyau au démarrage (/etc/sysctl.d/80-linux-factory.conf).', 'Kernel parameters at boot (/etc/sysctl.d/80-linux-factory.conf).')}>
+<Section title="sysctl" count={Object.keys(k.sysctl).length} hint={tr('Paramètres du noyau au démarrage (/etc/sysctl.d/99-linux-factory.conf).', 'Kernel parameters at boot (/etc/sysctl.d/99-linux-factory.conf).')}>
   <KeyValue bind:map={k.sysctl} keyPlaceholder={tr('clé (ex. kernel.sysrq)', 'key (e.g. kernel.sysrq)')} valuePlaceholder={tr('valeur', 'value')} />
   {#if missing.length}
     <div class="presets">

@@ -399,6 +399,22 @@ pub fn resolve(recipe: &Recipe, catalog: &Catalog) -> Resolved {
     }
 
     // Storage.
+    match recipe.disk.filesystem {
+        Filesystem::Ext4 => {
+            r.native.insert("e2fsprogs".into());
+        }
+        Filesystem::Xfs => {
+            r.native.insert("xfsprogs".into());
+        }
+        _ => {}
+    }
+    // Live media and systems that grow to fill their disk (sfdisk is in `fdisk` on Debian).
+    if recipe.output.is_live() {
+        r.native.extend(info.live.packages.iter().cloned());
+    }
+    if (recipe.output.is_live() || crate::gen::live::grows(recipe)) && matches!(d, Distro::Debian | Distro::Ubuntu) {
+        r.native.insert("fdisk".into());
+    }
     if recipe.disk.filesystem == Filesystem::Btrfs {
         add("btrfs-progs", &mut r);
         if recipe.disk.snapshots {

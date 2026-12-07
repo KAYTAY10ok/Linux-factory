@@ -20,7 +20,10 @@
     if (i >= 0) g.drivers.splice(i, 1);
     else g.drivers.push(d);
   }
+  import LowLayerBanner from '../ui/LowLayerBanner.svelte';
 </script>
+
+<LowLayerBanner node="cpu" what={{ fr: "L’image doit correspondre au matériel visé.", en: "The image must match the target hardware." }} />
 
 <Section title={tr('Processeur', 'Processor')}>
   <Row label={tr('Architecture', 'Architecture')} path="base.arch">

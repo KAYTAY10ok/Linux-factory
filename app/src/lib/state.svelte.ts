@@ -41,8 +41,10 @@ export const app = $state({
   tab: 'architecture',
   /** Node selected in the architecture diagram. */
   archNode: '' as string,
+  /** Low architecture zones (kernel, boot, storage, hardware) unlocked for editing this session. */
+  unlocked: {} as Record<string, boolean>,
   palette: false,
-  dialog: '' as '' | 'new' | 'about',
+  dialog: '' as '' | 'new' | 'about' | 'usb',
   console: [] as ConsoleLine[],
   layout: { side: savedLayout.side ?? 260, inspector: savedLayout.inspector ?? 340, bottom: savedLayout.bottom ?? 210 },
   workspace: 1,
@@ -50,6 +52,8 @@ export const app = $state({
   savedJson: '' as string,
   bottom: 'problems' as BottomTab,
   build: null as BuildState | null,
+  /** USB stick being written. */
+  flash: null as BuildState | null,
   host: null as any,
   workdir: '',
   toasts: [] as Toast[],
@@ -82,7 +86,7 @@ export function toast(text: string, kind: Toast['kind'] = 'info', ms = 3500) {
   setTimeout(() => (app.toasts = app.toasts.filter((t) => t.id !== id)), ms);
 }
 
-const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
+export const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 export const recipeJson = () => JSON.stringify(app.recipe);
 export const dirty = () => app.ready && recipeJson() !== app.savedJson;
 
@@ -357,7 +361,7 @@ async function poll() {
     b.artifact = s.artifact;
     b.error = s.error;
     if (s.state === 'running') pollTimer = setTimeout(poll, 700);
-    else toast(s.state === 'done' ? tr('Image prête !', 'Image ready!') : tr('La construction a échoué', 'The build failed'), s.state === 'done' ? 'ok' : 'error', 6000);
+    else toast(s.state === 'done' ? (s.artifact?.endsWith('.iso') ? tr('ISO prête !', 'ISO ready!') : tr('Image prête !', 'Image ready!')) : tr('La construction a échoué', 'The build failed'), s.state === 'done' ? 'ok' : 'error', 6000);
   } catch (e) {
     toast(String(e), 'error');
   }
@@ -374,6 +378,42 @@ export async function runVm(path?: string) {
     toast(tr('Machine virtuelle démarrée', 'Virtual machine started'), 'ok');
   } catch (e) {
     toast(String(e), 'error', 8000);
+  }
+}
+
+/** What the build produces, for buttons and menus. */
+export function outputKind(): 'vm' | 'iso' | 'usb' {
+  const o = app.recipe.output;
+  if (o.target === 'iso' || (o.target === 'usb' && o.usb.mode === 'live')) return 'iso';
+  return o.target === 'usb' ? 'usb' : 'vm';
+}
+
+/** Write an image to a USB stick. The engine checks every rule again. */
+export async function startUsbWrite(image: string, device: string, confirm: string) {
+  if (app.flash?.state === 'running') return;
+  try {
+    const r = await call<{ id: number }>('usb_write_start', { image, device, confirm, lang: app.lang });
+    app.flash = { id: r.id, state: 'running', lines: [], next: 0, dir: device, artifact: null, error: null };
+    pollFlash();
+  } catch (e) {
+    toast(String(e).replace(/^Error: /, ''), 'error', 8000);
+  }
+}
+async function pollFlash() {
+  const f = app.flash;
+  if (!f) return;
+  try {
+    const s = await call<BuildState>('build_status', { id: f.id, since: f.next });
+    f.lines.push(...s.lines);
+    if (f.lines.length > 2000) f.lines.splice(0, f.lines.length - 2000);
+    f.next = s.next;
+    f.state = s.state;
+    f.error = s.error;
+    f.artifact = s.artifact;
+    if (s.state === 'running') setTimeout(pollFlash, 600);
+    else toast(s.state === 'done' ? tr('Clé USB prête : tu peux la retirer', 'USB stick ready: you can remove it') : tr('L’écriture a échoué', 'Writing failed'), s.state === 'done' ? 'ok' : 'error', 8000);
+  } catch (e) {
+    toast(String(e), 'error');
   }
 }
 
@@ -429,7 +469,7 @@ export const SECTIONS: { id: string; group: 'system' | 'session' | 'output'; ico
   { id: 'widgets', group: 'session', icon: 'widgets', fr: 'Widgets', en: 'Widgets', keys: ['widgets'] },
   { id: 'dock', group: 'session', icon: 'dock', fr: 'Dock', en: 'Dock', keys: ['dock'] },
   { id: 'startup', group: 'session', icon: 'windows', fr: 'Scène de démarrage', en: 'Startup scene', keys: ['startup'] },
-  { id: 'output', group: 'output', icon: 'rocket', fr: 'Image & VM', en: 'Image & VM', keys: ['output', 'installer', 'extras'] },
+  { id: 'output', group: 'output', icon: 'rocket', fr: 'Sortie : VM, ISO, USB', en: 'Output: VM, ISO, USB', keys: ['output', 'installer', 'extras'] },
 ];
 
 /** Issues that concern a section. */

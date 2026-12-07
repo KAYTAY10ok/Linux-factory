@@ -10,6 +10,7 @@
   import StatusBar from './components/shell/StatusBar.svelte';
   import CommandPalette from './components/shell/CommandPalette.svelte';
   import NewProjectDialog from './components/shell/NewProjectDialog.svelte';
+  import UsbDialog from './components/shell/UsbDialog.svelte';
   import Resizer from './components/shell/Resizer.svelte';
   import ArchitectureView from './components/arch/ArchitectureView.svelte';
   import CodeView from './components/code/CodeView.svelte';
@@ -126,6 +127,7 @@
 
   <CommandPalette />
   <NewProjectDialog />
+  <UsbDialog />
 
   {#if drag.active && drag.data}
     <div class="ghost" style="left:{drag.x + 12}px; top:{drag.y + 12}px">{drag.data.label}</div>

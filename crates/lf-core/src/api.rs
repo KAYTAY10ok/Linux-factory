@@ -40,6 +40,9 @@ pub const COMMANDS: &[&str] = &[
     "build_status",
     "list_images",
     "vm_start",
+    "usb_devices",
+    "usb_image",
+    "usb_write_start",
 ];
 
 /// Run one API command.
@@ -137,6 +140,25 @@ pub fn dispatch(cmd: &str, args: Value) -> ApiResult {
         "build_status" => build_status(&args),
         "list_images" => list_images(&args),
         "vm_start" => vm_start(&args),
+        "usb_devices" => usb_devices(),
+        "usb_image" => {
+            // The image a recipe builds, or a file the user picked (`path`).
+            let path = match str_arg(&args, "path") {
+                Some(p) if !p.trim().is_empty() => expand_home(p.trim()),
+                _ => crate::usb::recipe_image(&recipe_arg(&args)?, &workdir(&args)),
+            };
+            let (size, problem) = match crate::usb::writable_image(&path) {
+                Ok(n) => (n, None),
+                Err(e) => (0, Some(e)),
+            };
+            Ok(json!({
+                "path": path.display().to_string(),
+                "exists": path.is_file(),
+                "size": size,
+                "problem": problem,
+            }))
+        }
+        "usb_write_start" => usb_write_start(&args),
         other => Err(format!("unknown command `{other}`")),
     }
 }
@@ -233,6 +255,7 @@ fn catalog() -> ApiResult {
         OutputTarget,
         ImageFormat,
         InstallerMode,
+        UsbMode,
         Initramfs,
         NetManager,
         WifiBackend,
@@ -380,37 +403,72 @@ fn with_job(id: u64, f: impl FnOnce(&mut Job)) {
     }
 }
 
-fn build_start(args: &Value) -> ApiResult {
-    let r = recipe_arg(args)?;
-    let runner: Runner = str_arg(args, "runner").unwrap_or("auto").parse()?;
-    let (dir, ctx) = write_context(&r, None, &workdir(args))?;
+/// Run `work` in the background as a job polled with `build_status`. It
+/// returns the artifact path and the line announcing it.
+fn start_job<F>(dir: String, work: F) -> u64
+where
+    F: FnOnce(&mut dyn FnMut(&str)) -> Result<(String, String), String> + Send + 'static,
+{
     let id = NEXT_JOB.fetch_add(1, Ordering::Relaxed);
-    jobs()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(id, Job { state: "running", dir: dir.display().to_string(), ..Job::default() });
-    let format = r.output.image_format;
-    let image_id = ctx.image_id.clone();
-    let dir_s = dir.display().to_string();
+    jobs().lock().unwrap_or_else(|e| e.into_inner()).insert(id, Job { state: "running", dir, ..Job::default() });
     std::thread::spawn(move || {
-        with_job(id, |j| j.lines.push(format!("==> build context written to {}", dir.display())));
-        let result = build::build_context_dir(&dir, &image_id, format, runner, |line| {
-            with_job(id, |j| j.lines.push(line.to_string()));
-        });
+        let mut log = |line: &str| with_job(id, |j| j.lines.push(line.to_string()));
+        let result = work(&mut log);
         with_job(id, |j| match result {
-            Ok(path) => {
+            Ok((artifact, line)) => {
                 j.state = "done";
-                j.lines.push(format!("==> image ready: {}", path.display()));
-                j.artifact = Some(path.display().to_string());
+                j.lines.push(line);
+                j.artifact = Some(artifact);
             }
             Err(e) => {
                 j.state = "failed";
                 j.lines.push(format!("!! {e}"));
-                j.error = Some(e.to_string());
+                j.error = Some(e);
             }
         });
     });
+    id
+}
+
+fn build_start(args: &Value) -> ApiResult {
+    let r = recipe_arg(args)?;
+    let runner: Runner = str_arg(args, "runner").unwrap_or("auto").parse()?;
+    let (dir, ctx) = write_context(&r, None, &workdir(args))?;
+    let output = r.output.clone();
+    let image_id = ctx.image_id.clone();
+    let dir_s = dir.display().to_string();
+    let id = start_job(dir_s.clone(), move |log| {
+        log(&format!("==> build context written to {}", dir.display()));
+        let path = build::build_context_dir(&dir, &image_id, &output, runner, |l| log(l)).map_err(|e| e.to_string())?;
+        Ok((path.display().to_string(), format!("==> image ready: {}", path.display())))
+    });
     Ok(json!({ "id": id, "dir": dir_s }))
+}
+
+fn usb_devices() -> ApiResult {
+    match crate::usb::list() {
+        Ok(d) => Ok(json!({ "os": std::env::consts::OS, "devices": d })),
+        Err(e) => Ok(json!({ "os": std::env::consts::OS, "devices": [], "error": e })),
+    }
+}
+
+/// Write an image to a USB stick. Every safety rule is checked again here,
+/// against a fresh listing, whatever the editor showed.
+fn usb_write_start(args: &Value) -> ApiResult {
+    let lang = lang_arg(args);
+    let image = path_arg(args, "image")?;
+    let target = str_arg(args, "device").ok_or("missing `device`")?;
+    let confirm = str_arg(args, "confirm").unwrap_or("");
+    let size = crate::usb::writable_image(&image).map_err(|e| e.get(lang).to_string())?;
+    let devices = crate::usb::list()?;
+    let dev = crate::usb::check(&devices, target, size, confirm).map_err(|e| e.get(lang).to_string())?;
+    let steps = crate::usb::write_plan(&dev, &image)?;
+    let id = start_job(dev.path.clone(), move |log| {
+        log(&format!("==> {} → {} ({}, {:.1} GB)", image.display(), dev.path, dev.model, dev.size as f64 / 1e9));
+        build::run_plan(&steps, |l| log(l)).map_err(|e| e.to_string())?;
+        Ok((dev.path.clone(), format!("==> stick ready: {} — safe to remove", dev.path)))
+    });
+    Ok(json!({ "id": id }))
 }
 
 fn build_status(args: &Value) -> ApiResult {
@@ -440,7 +498,7 @@ fn list_images(args: &Value) -> ApiResult {
             for f in files.flatten() {
                 let p = f.path();
                 let ext = p.extension().and_then(|x| x.to_str()).unwrap_or("");
-                if ImageFormat::ALL.iter().any(|fmt| fmt.as_str() == ext) {
+                if ext == "iso" || ImageFormat::ALL.iter().any(|fmt| fmt.as_str() == ext) {
                     let size = f.metadata().map(|m| m.len()).unwrap_or(0);
                     out.push(json!({ "path": p.display().to_string(), "size": size, "format": ext }));
                 }
@@ -463,6 +521,9 @@ fn vm_start(args: &Value) -> ApiResult {
         opts.gl = s.gl;
     }
     opts.snapshot = args.get("snapshot").and_then(Value::as_bool).unwrap_or(false);
+    if vm::is_iso(&path) {
+        opts.disks.extend(vm::install_test_disk(&path));
+    }
     let child = vm::launch(&path, &opts)?;
     Ok(json!({ "pid": child.id() }))
 }

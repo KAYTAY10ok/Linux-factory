@@ -6,6 +6,7 @@
   import Icon from '../Icon.svelte';
   import { app, tr } from '../../lib/state.svelte';
   import { call } from '../../lib/api';
+  import type { Recipe } from '../../lib/types';
 
   const r = $derived(app.recipe);
   const s = $derived(r.security);
@@ -26,7 +27,8 @@
   function markCustom() {
     if (s.profile !== 'custom') s.profile = 'custom';
   }
-  const TOGGLES: [string, string, string, string, string][] = [
+  type BoolKey = { [K in keyof Recipe['security']]: Recipe['security'][K] extends boolean ? K : never }[keyof Recipe['security']];
+  const TOGGLES: [BoolKey, string, string, string, string][] = [
     ['apparmor', 'AppArmor', 'AppArmor', 'Confinement des applications', 'Application confinement'],
     ['fail2ban', 'fail2ban', 'fail2ban', 'Bannit les IP qui forcent les connexions', 'Bans IPs that brute-force logins'],
     ['kernel_hardening', 'Noyau durci', 'Kernel hardening', 'sysctl et options de démarrage restrictives', 'Restrictive sysctl and boot options'],

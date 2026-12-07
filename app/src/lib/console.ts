@@ -6,7 +6,7 @@ import { call } from './api';
 import {
   app, applyTheme, diffAssignments, i18n, openTab, print, runVm, saveRecipe, startBuild, toast, tr,
 } from './state.svelte';
-import type { Recipe } from './types';
+import type { Recipe, UsbDevice } from './types';
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 
@@ -23,7 +23,8 @@ export const COMMANDS: { name: string; args: string; fr: string; en: string }[] 
   { name: 'theme', args: '<id>', fr: 'appliquer un thème', en: 'apply a theme' },
   { name: 'list', args: 'distros|themes|packs|apps|options', fr: 'catalogue', en: 'catalog' },
   { name: 'build', args: '', fr: 'construire l’image', en: 'build the image' },
-  { name: 'run', args: '', fr: 'démarrer la VM', en: 'start the VM' },
+  { name: 'run', args: '', fr: 'démarrer la VM (ou l’ISO)', en: 'start the VM (or the ISO)' },
+  { name: 'usb', args: '[list]', fr: 'clés USB : liste, ou fenêtre d’écriture', en: 'USB sticks: list, or the write dialog' },
   { name: 'save', args: '', fr: 'enregistrer la recette', en: 'save the recipe' },
   { name: 'clear', args: '', fr: 'vider le terminal', en: 'clear the terminal' },
 ];
@@ -181,6 +182,21 @@ export async function exec(line: string) {
       case 'save':
         await saveRecipe();
         break;
+      case 'usb': {
+        if (args[0] !== 'list') {
+          app.dialog = 'usb';
+          break;
+        }
+        const r = await call<{ devices: UsbDevice[]; error?: string }>('usb_devices');
+        if (r.error) throw new Error(r.error);
+        if (!r.devices.length) print(tr('aucun disque trouvé', 'no disk found'));
+        for (const d of r.devices) {
+          const why = d.refused ? `  — ${i18n(d.refused)}` : '';
+          print(`${d.refused ? '○' : '●'} ${d.path.padEnd(14)} ${(d.size / 1e9).toFixed(1).padStart(6)} GB  ${(d.bus || '?').padEnd(5)} ${d.model}${why}`);
+        }
+        print(tr('● utilisable · ○ refusé. Écrire : usb (ouvre la fenêtre)', '● usable · ○ refused. Write: usb (opens the dialog)'));
+        break;
+      }
       default:
         throw new Error(`${tr('commande inconnue', 'unknown command')} « ${cmd} » — help`);
     }

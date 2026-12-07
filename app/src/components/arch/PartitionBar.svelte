@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Disk layout as drawn by systemd-repart: ESP · root · swap · home.
+  // Disk layout as drawn by systemd-repart: ESP · swap · root · home (the last one can grow).
   import Icon from '../Icon.svelte';
   import { app, tr } from '../../lib/state.svelte';
 
@@ -10,11 +10,9 @@
     const swap = d.swap === 'partition' ? d.swap_size_gb : 0;
     const home = d.home_partition ? d.home_size_gb : 0;
     const root = Math.max(0, d.size_gb - esp - swap - home);
-    const out = [
-      { id: 'esp', label: 'ESP', mount: d.bootloader === 'grub' ? '/efi' : '/efi', fs: 'vfat', gb: esp, lock: false },
-      { id: 'root', label: 'root', mount: '/', fs: d.filesystem, gb: root, lock: d.encryption },
-    ];
+    const out = [{ id: 'esp', label: 'ESP', mount: '/efi', fs: 'vfat', gb: esp, lock: false }];
     if (swap) out.push({ id: 'swap', label: 'swap', mount: '[SWAP]', fs: 'swap', gb: swap, lock: d.encryption });
+    out.push({ id: 'root', label: 'root', mount: '/', fs: d.filesystem, gb: root, lock: d.encryption });
     if (home) out.push({ id: 'home', label: 'home', mount: '/home', fs: d.filesystem, gb: home, lock: d.encryption });
     return out;
   });

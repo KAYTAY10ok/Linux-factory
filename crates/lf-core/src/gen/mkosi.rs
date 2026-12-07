@@ -95,13 +95,15 @@ pub fn repart(ctx: &Ctx) -> Vec<(String, String)> {
             let _ = writeln!(root, "MakeDirectories={}\nSubvolumes={}", subvols.join(" "), subvols.join(" "));
         }
     }
-    out.push(("mkosi.repart/10-root.conf".into(), root));
+    // Swap sits before root so that root (or /home) is the last partition: a
+    // system written to a larger disk can then grow into the free space.
     if swap_gb > 0 {
         out.push((
-            "mkosi.repart/20-swap.conf".into(),
+            "mkosi.repart/05-swap.conf".into(),
             format!("[Partition]\nType=swap\nFormat=swap\nSizeMinBytes={swap_gb}G\nSizeMaxBytes={swap_gb}G\n"),
         ));
     }
+    out.push(("mkosi.repart/10-root.conf".into(), root));
     if home_gb > 0 {
         out.push((
             "mkosi.repart/30-home.conf".into(),
@@ -122,9 +124,10 @@ pub fn layout(d: &Disk) -> (u32, u32, u32, u32) {
 
 fn build_sh(ctx: &Ctx) -> String {
     let id = ctx.recipe.image_id();
-    let fmt = ctx.recipe.output.image_format;
-    let convert = match fmt {
-        ImageFormat::Raw => String::new(),
+    let out = &ctx.recipe.output;
+    let convert = match out.artifact_ext() {
+        "iso" => "sh ./build-iso.sh\n".to_string(),
+        "raw" => format!("echo \"==> mkosi.output/{id}.raw\"\n"),
         f => format!("qemu-img convert -p -O {f} \"mkosi.output/{id}.raw\" \"mkosi.output/{id}.{f}\"\necho \"==> mkosi.output/{id}.{f}\"\n"),
     };
     format!(

@@ -12,9 +12,12 @@
   const d = $derived(r.disk);
   const inst = $derived(r.installer);
   const autoOpts = $derived(d.filesystem === 'btrfs' ? 'compress=zstd:1,noatime' : 'noatime');
+  import LowLayerBanner from '../ui/LowLayerBanner.svelte';
 </script>
 
-<Section title={tr('Disposition', 'Layout')} hint={tr('Table GPT créée par systemd-repart. L’image s’agrandit au premier démarrage pour remplir le disque.', 'GPT table created by systemd-repart. The image grows to fill the disk on first boot.')}>
+<LowLayerBanner node="disk" what={{ fr: "Les partitions se changent difficilement après l’installation.", en: "Partitions are hard to change after installing." }} />
+
+<Section title={tr('Disposition', 'Layout')} hint={tr('Table GPT créée par systemd-repart. Sur une clé USB persistante et après installation, la dernière partition s’agrandit au premier démarrage pour remplir le disque.', 'GPT table created by systemd-repart. On a persistent USB stick and after installing, the last partition grows on first boot to fill the disk.')}>
   <PartitionBar />
   <Row label={tr('Taille de l’image', 'Image size')} path="disk.size_gb"><Slider bind:value={d.size_gb} min={8} max={256} unit="G" /></Row>
   <Row label={tr('Partition EFI', 'EFI partition')} path="disk.esp_size_mb"><Slider bind:value={d.esp_size_mb} min={256} max={4096} step={64} unit="M" /></Row>

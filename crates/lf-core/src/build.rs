@@ -2,14 +2,14 @@
 //! or inside a container (Windows, macOS, Linux without mkosi).
 
 use crate::host::{self, HostReport};
-use crate::recipe::ImageFormat;
+use crate::recipe::Output;
 use serde::{Deserialize, Serialize};
-use std::io::{BufRead, BufReader, IsTerminal};
+use std::io::{BufReader, IsTerminal};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 
-pub const BUILDER_IMAGE: &str = "linux-factory-builder:0.1";
+pub const BUILDER_IMAGE: &str = "linux-factory-builder:0.2";
 pub const BUILDER_DOCKERFILE: &str = include_str!("../../../builder/Dockerfile");
 const CACHE_VOLUME: &str = "linux-factory-cache";
 
@@ -45,6 +45,9 @@ pub struct Step {
     /// Skip this step if this command succeeds (used to avoid rebuilding the builder image).
     #[serde(skip)]
     pub skip_if: Option<(String, Vec<String>)>,
+    /// Progress written to this file by a detached (elevated) process.
+    #[serde(skip)]
+    pub tail: Option<PathBuf>,
 }
 impl Step {
     fn new(label: &str, program: &str, args: &[&str]) -> Step {
@@ -54,6 +57,7 @@ impl Step {
             args: args.iter().map(|s| s.to_string()).collect(),
             cwd: None,
             skip_if: None,
+            tail: None,
         }
     }
     pub fn display(&self) -> String {
@@ -82,10 +86,17 @@ pub enum BuildError {
     Io(#[from] std::io::Error),
 }
 
-/// Choose how to run mkosi on this host.
-pub fn choose_runner(pref: Runner, host: &HostReport) -> Result<Runner, BuildError> {
+/// Choose how to run mkosi on this host. `live`: the build ends with the ISO
+/// assembly, which natively needs xorriso, mtools and mkfs.fat too.
+pub fn choose_runner(pref: Runner, host: &HostReport, live: bool) -> Result<Runner, BuildError> {
     let linux = host.os == "linux";
+    let iso_ok = !live || host.iso_tools_missing.is_empty();
     match pref {
+        Runner::Native if linux && host.mkosi.is_some() && !iso_ok => Err(BuildError::NoRunner(format!(
+            "the ISO needs {} on this host, or use --runner docker / l'ISO nécessite {} sur cette machine, ou --runner docker",
+            host.iso_tools_missing.join(", "),
+            host.iso_tools_missing.join(", ")
+        ))),
         Runner::Native if !linux => Err(BuildError::NoRunner(
             "native builds need Linux; use --runner docker (Docker Desktop) / les constructions natives nécessitent Linux".into(),
         )),
@@ -97,7 +108,7 @@ pub fn choose_runner(pref: Runner, host: &HostReport) -> Result<Runner, BuildErr
         )),
         Runner::Podman if host.podman.is_none() => Err(BuildError::NoRunner("podman not found / podman introuvable".into())),
         Runner::Auto => {
-            if linux && host.mkosi.is_some() {
+            if linux && host.mkosi.is_some() && iso_ok {
                 Ok(Runner::Native)
             } else if host.docker_running {
                 Ok(Runner::Docker)
@@ -115,16 +126,29 @@ pub fn choose_runner(pref: Runner, host: &HostReport) -> Result<Runner, BuildErr
     }
 }
 
-/// Output image path (after conversion).
-pub fn artifact_path(dir: &Path, image_id: &str, format: ImageFormat) -> PathBuf {
-    dir.join("mkosi.output").join(format!("{image_id}.{}", format.as_str()))
+/// Final artifact: the converted VM image, the raw disk image (USB, install)
+/// or the ISO.
+pub fn artifact_path(dir: &Path, image_id: &str, output: &Output) -> PathBuf {
+    dir.join("mkosi.output").join(format!("{image_id}.{}", output.artifact_ext()))
+}
+
+/// Run a step as root: directly, with sudo in a terminal, or with the
+/// graphical polkit prompt (desktop app, no terminal to ask for a password).
+fn as_root(label: &str, program: &str, args: &[&str], host: &HostReport) -> Step {
+    if host.is_root {
+        return Step::new(label, program, args);
+    }
+    let elevate = if std::io::stdin().is_terminal() || host::which("pkexec").is_none() { "sudo" } else { "pkexec" };
+    let mut a = vec![program];
+    a.extend(args);
+    Step::new(&format!("{label} ({elevate})"), elevate, &a)
 }
 
 /// Commands to build the context in `dir`.
 pub fn plan(
     dir: &Path,
     image_id: &str,
-    format: ImageFormat,
+    output: &Output,
     runner: Runner,
     host: &HostReport,
 ) -> Result<Vec<Step>, BuildError> {
@@ -132,27 +156,28 @@ pub fn plan(
     // Windows verbatim paths (\\?\C:\...) are not understood by Docker.
     let dir_s = dir.display().to_string().trim_start_matches(r"\\?\").to_string();
     let raw = format!("mkosi.output/{image_id}.raw");
-    let out = format!("mkosi.output/{image_id}.{}", format.as_str());
+    let ext = output.artifact_ext();
+    let out = format!("mkosi.output/{image_id}.{ext}");
+    let convert = !matches!(ext, "raw" | "iso");
+    let iso = ext == "iso";
     let mut steps = Vec::new();
     match runner {
         Runner::Native | Runner::Auto => {
-            let mkosi_args = ["-C", dir_s.as_str(), "--tools-tree=default", "--force", "build"];
-            let mut s = if host.is_root {
-                Step::new("mkosi build", "mkosi", &mkosi_args)
-            } else {
-                // mkosi needs root. Without a terminal (desktop app) sudo cannot
-                // ask for the password: use the graphical polkit prompt instead.
-                let elevate =
-                    if std::io::stdin().is_terminal() || host::which("pkexec").is_none() { "sudo" } else { "pkexec" };
-                let mut args = vec!["mkosi"];
-                args.extend(mkosi_args);
-                Step::new(&format!("mkosi build ({elevate})"), elevate, &args)
-            };
+            let mut s = as_root(
+                "mkosi build",
+                "mkosi",
+                &["-C", dir_s.as_str(), "--tools-tree=default", "--force", "build"],
+                host,
+            );
             s.cwd = Some(dir.clone());
             steps.push(s);
-            if format != ImageFormat::Raw {
-                let mut c =
-                    Step::new("convert image", "qemu-img", &["convert", "-p", "-O", format.as_str(), &raw, &out]);
+            if iso {
+                let mut i = as_root("assemble the ISO", "sh", &["./build-iso.sh"], host);
+                i.cwd = Some(dir.clone());
+                steps.push(i);
+            }
+            if convert {
+                let mut c = Step::new("convert image", "qemu-img", &["convert", "-p", "-O", ext, &raw, &out]);
                 c.cwd = Some(dir.clone());
                 steps.push(c);
             }
@@ -191,7 +216,14 @@ pub fn plan(
                     "build",
                 ],
             ));
-            if format != ImageFormat::Raw {
+            if iso {
+                steps.push(Step::new(
+                    "assemble the ISO (container)",
+                    engine,
+                    &["run", "--rm", "-v", &vol, "-w", "/work", BUILDER_IMAGE, "sh", "./build-iso.sh"],
+                ));
+            }
+            if convert {
                 steps.push(Step::new(
                     "convert image",
                     engine,
@@ -206,7 +238,7 @@ pub fn plan(
                         "qemu-img",
                         "convert",
                         "-O",
-                        format.as_str(),
+                        ext,
                         &raw,
                         &out,
                     ],
@@ -215,6 +247,31 @@ pub fn plan(
         }
     }
     Ok(steps)
+}
+
+/// Forward lines ended by `\n` or `\r` (progress meters redraw with `\r`).
+fn read_lines(r: impl std::io::Read, tx: &mpsc::Sender<String>) {
+    let mut reader = BufReader::new(r);
+    let mut buf = Vec::new();
+    let mut byte = [0u8; 1];
+    loop {
+        match std::io::Read::read(&mut reader, &mut byte) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {
+                if byte[0] == b'\n' || byte[0] == b'\r' {
+                    if !buf.is_empty() {
+                        let _ = tx.send(String::from_utf8_lossy(&buf).into_owned());
+                        buf.clear();
+                    }
+                } else {
+                    buf.push(byte[0]);
+                }
+            }
+        }
+    }
+    if !buf.is_empty() {
+        let _ = tx.send(String::from_utf8_lossy(&buf).into_owned());
+    }
 }
 
 /// Run steps, streaming merged stdout/stderr lines to `on_line`.
@@ -245,21 +302,35 @@ pub fn run_plan(steps: &[Step], mut on_line: impl FnMut(&str)) -> Result<(), Bui
         let mut readers = Vec::new();
         if let Some(out) = child.stdout.take() {
             let tx = tx.clone();
-            readers.push(std::thread::spawn(move || {
-                for line in BufReader::new(out).lines().map_while(Result::ok) {
-                    let _ = tx.send(line);
-                }
-            }));
+            readers.push(std::thread::spawn(move || read_lines(out, &tx)));
         }
         if let Some(err) = child.stderr.take() {
             let tx = tx.clone();
-            readers.push(std::thread::spawn(move || {
-                for line in BufReader::new(err).lines().map_while(Result::ok) {
-                    let _ = tx.send(line);
-                }
-            }));
+            readers.push(std::thread::spawn(move || read_lines(err, &tx)));
         }
         drop(tx);
+        if let Some(log) = &step.tail {
+            // Forward what the detached process writes to its log while it runs.
+            let mut seen = 0usize;
+            let mut forward = |on_line: &mut dyn FnMut(&str)| {
+                if let Ok(text) = std::fs::read_to_string(log) {
+                    if text.len() > seen {
+                        for l in text[seen..].lines().filter(|l| !l.trim().is_empty()) {
+                            on_line(l.trim_start_matches('\u{feff}'));
+                        }
+                        seen = text.len();
+                    }
+                }
+            };
+            loop {
+                forward(&mut on_line);
+                if child.try_wait()?.is_some() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(400));
+            }
+            forward(&mut on_line);
+        }
         for line in rx {
             on_line(&line);
         }
@@ -278,15 +349,15 @@ pub fn run_plan(steps: &[Step], mut on_line: impl FnMut(&str)) -> Result<(), Bui
 pub fn build_context_dir(
     dir: &Path,
     image_id: &str,
-    format: ImageFormat,
+    output: &Output,
     pref: Runner,
     on_line: impl FnMut(&str),
 ) -> Result<PathBuf, BuildError> {
     let host = host::detect();
-    let runner = choose_runner(pref, &host)?;
-    let steps = plan(dir, image_id, format, runner, &host)?;
+    let runner = choose_runner(pref, &host, output.is_live())?;
+    let steps = plan(dir, image_id, output, runner, &host)?;
     run_plan(&steps, on_line)?;
-    Ok(artifact_path(dir, image_id, format))
+    Ok(artifact_path(dir, image_id, output))
 }
 
 #[cfg(test)]
@@ -306,24 +377,41 @@ mod tests {
             ovmf: None,
             kvm: false,
             is_root: true,
+            iso_tools_missing: vec![],
         }
     }
 
     #[test]
     fn runner_choice() {
-        assert_eq!(choose_runner(Runner::Auto, &host("linux", true, true)).unwrap(), Runner::Native);
-        assert_eq!(choose_runner(Runner::Auto, &host("macos", false, true)).unwrap(), Runner::Docker);
-        assert_eq!(choose_runner(Runner::Auto, &host("windows", false, true)).unwrap(), Runner::Docker);
-        assert!(choose_runner(Runner::Auto, &host("windows", false, false)).is_err());
-        assert!(choose_runner(Runner::Native, &host("macos", true, false)).is_err());
+        assert_eq!(choose_runner(Runner::Auto, &host("linux", true, true), false).unwrap(), Runner::Native);
+        assert_eq!(choose_runner(Runner::Auto, &host("macos", false, true), false).unwrap(), Runner::Docker);
+        assert_eq!(choose_runner(Runner::Auto, &host("windows", false, true), false).unwrap(), Runner::Docker);
+        assert!(choose_runner(Runner::Auto, &host("windows", false, false), false).is_err());
+        assert!(choose_runner(Runner::Native, &host("macos", true, false), false).is_err());
+        // An ISO needs xorriso & co natively: fall back to the container.
+        let mut h = host("linux", true, true);
+        h.iso_tools_missing = vec!["xorriso".into()];
+        assert_eq!(choose_runner(Runner::Auto, &h, true).unwrap(), Runner::Docker);
+        assert!(choose_runner(Runner::Native, &h, true).is_err());
     }
 
     #[test]
     fn docker_plan_mounts_context() {
         let tmp = std::env::temp_dir();
-        let steps = plan(&tmp, "my-os", ImageFormat::Qcow2, Runner::Docker, &host("macos", false, true)).unwrap();
+        let mut out = Output::default();
+        let steps = plan(&tmp, "my-os", &out, Runner::Docker, &host("macos", false, true)).unwrap();
         assert_eq!(steps.len(), 3);
         assert!(steps[1].args.iter().any(|a| a.ends_with(":/work")));
         assert!(steps[2].args.contains(&"mkosi.output/my-os.qcow2".to_string()));
+
+        out.target = crate::recipe::OutputTarget::Iso;
+        let steps = plan(&tmp, "my-os", &out, Runner::Docker, &host("macos", false, true)).unwrap();
+        assert_eq!(steps.len(), 3);
+        assert!(steps[2].args.contains(&"./build-iso.sh".to_string()));
+        assert_eq!(artifact_path(&tmp, "my-os", &out).extension().unwrap(), "iso");
+
+        out.target = crate::recipe::OutputTarget::Usb;
+        let steps = plan(&tmp, "my-os", &out, Runner::Docker, &host("macos", false, true)).unwrap();
+        assert_eq!(steps.len(), 2, "a persistent USB stick takes the raw disk image as is");
     }
 }

@@ -1,0 +1,472 @@
+//! Live media and installation: the bootable ISO (UEFI, hybrid: it also boots
+//! once written to a USB stick), the installer it carries (`lf-install`), and
+//! growing a written system so it fills its disk.
+//!
+//! Pipeline for live targets:
+//! 1. `mkosi.postinst.chroot` (inside the image): builds a second initrd with
+//!    dracut's `dmsquash-live` module, able to boot from the ISO.
+//! 2. `mkosi.finalize` (build host, mkosi tools tree): packs the finished
+//!    system into a squashfs and keeps the live boot files, then removes them
+//!    from the tree, so the installable disk image stays clean.
+//! 3. mkosi writes the installable disk image (`<id>.raw`).
+//! 4. `build-iso.sh` (builder container or host): EFI boot image with
+//!    systemd-boot, then the ISO with xorriso.
+
+use super::{sh_quote, system, Ctx, Files};
+use crate::recipe::*;
+use std::fmt::Write;
+
+/// Where the live boot files wait inside the image tree until `mkosi.finalize`.
+pub const LIVE_DIR: &str = "/usr/lib/linux-factory/live";
+pub const INSTALLER: &str = "/usr/local/sbin/lf-install";
+const INSTALLER_DESKTOP: &str = "/usr/share/applications/lf-install.desktop";
+const LIVE_ISSUE: &str = "/etc/issue.d/linux-factory-live.issue";
+/// GPT type of an x86-64 root partition.
+pub const ROOT_X86_64: &str = "4f68bce3-e8cd-4db1-96e7-fbcaf984b709";
+
+/// ISO 9660 volume label: A–Z, 0–9 and `_`, at most 32 characters.
+pub fn iso_label(r: &Recipe) -> String {
+    let src = if r.output.iso.label.trim().is_empty() { r.image_id() } else { r.output.iso.label.clone() };
+    let mut l: String =
+        src.trim().chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_uppercase() } else { '_' }).collect();
+    l.truncate(32);
+    let l = l.trim_matches('_').to_string();
+    if l.is_empty() {
+        "LINUX_FACTORY".into()
+    } else {
+        l
+    }
+}
+
+/// Whether the live media carry the installer.
+pub fn has_installer(r: &Recipe) -> bool {
+    r.output.is_live() && r.installer.enabled
+}
+
+/// Whether the system grows to fill its disk at first boot: a persistent USB
+/// stick, or a PC installed from the live media.
+pub fn grows(r: &Recipe) -> bool {
+    (r.output.target == OutputTarget::Usb && r.output.usb.mode == UsbMode::Persistent && r.output.usb.grow)
+        || has_installer(r)
+}
+
+/// First-boot step: move the backup GPT to the end of the disk, extend the last
+/// partition (root or /home) and grow its file system. Harmless when the
+/// partition already fills the disk.
+pub const GROW_STEP: &str = r#"step 'growing the system to fill its disk'
+lf_grow() {
+  src=$(findmnt -no SOURCE / | sed 's/\[.*//')
+  [ -b "$src" ] || return 0
+  disk=$(lsblk -no PKNAME "$src" | head -n1)
+  [ -n "$disk" ] || return 0
+  disk=/dev/$disk
+  sfdisk --relocate gpt-bak-std "$disk" >/dev/null 2>&1 || true
+  last=$(sfdisk -d "$disk" 2>/dev/null | sed -n 's|^\(/dev/[^ ]*\) :.*|\1|p' | tail -n1)
+  [ -n "$last" ] || return 0
+  mp=$(findmnt -no TARGET -S "$last" | head -n1)
+  [ -n "$mp" ] || return 0
+  n=$(printf '%s' "$last" | grep -o '[0-9]*$')
+  echo ', +' | sfdisk --no-reread --force -N "$n" "$disk" >/dev/null 2>&1 || true
+  partx -u "$disk" 2>/dev/null || true
+  case "$(findmnt -no FSTYPE "$mp" | head -n1)" in
+    btrfs) btrfs filesystem resize max "$mp" ;;
+    ext2|ext3|ext4) resize2fs "$last" ;;
+    xfs) xfs_growfs "$mp" ;;
+  esac
+}
+lf_grow || fail 'grow'
+
+"#;
+
+/// Kernel command line of the live entries: the system's own options, minus
+/// those about the installed root file system.
+fn live_cmdline(ctx: &Ctx) -> String {
+    let label = iso_label(ctx.recipe);
+    let mut args =
+        vec![format!("root=live:CDLABEL={label}"), "rd.live.image".into(), "rd.live.overlay.overlayfs=1".into()];
+    args.extend(
+        system::kernel_cmdline(ctx).into_iter().filter(|a| {
+            a != "rw" && !a.starts_with("rootflags=") && !a.starts_with("root=") && !a.starts_with("resume=")
+        }),
+    );
+    args.join(" ")
+}
+
+/// Appended to `mkosi.postinst.chroot`: the live initrd, kernel and boot loader.
+pub fn postinst_block(ctx: &Ctx) -> String {
+    if !ctx.recipe.output.is_live() {
+        return String::new();
+    }
+    format!(
+        r#"
+# ── Live media: initrd that boots from the ISO (dracut dmsquash-live) ──
+LIVE={LIVE_DIR}
+mkdir -p "$LIVE"
+KVER=
+for d in /usr/lib/modules/*/; do
+  k=$(basename "$d")
+  if [ -f "$d/vmlinuz" ] || [ -f "/boot/vmlinuz-$k" ]; then KVER=$k; fi
+done
+[ -n "$KVER" ] || {{ echo "linux-factory: no kernel found for the live system" >&2; exit 1; }}
+if [ -f "/usr/lib/modules/$KVER/vmlinuz" ]; then cp "/usr/lib/modules/$KVER/vmlinuz" "$LIVE/vmlinuz"; else cp "/boot/vmlinuz-$KVER" "$LIVE/vmlinuz"; fi
+echo "linux-factory: live initrd for $KVER"
+dracut --force --no-hostonly --no-hostonly-cmdline --add dmsquash-live --compress zstd --kver "$KVER" "$LIVE/initrd.img"
+for f in /usr/lib/systemd/boot/efi/systemd-bootx64.efi /usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed; do
+  [ -f "$f" ] && cp "$f" "$LIVE/BOOTX64.EFI" && break
+done
+[ -f "$LIVE/BOOTX64.EFI" ] || {{ echo "linux-factory: systemd-boot EFI binary not found" >&2; exit 1; }}
+"#
+    )
+}
+
+fn finalize(ctx: &Ctx) -> String {
+    format!(
+        r#"#!/bin/sh
+{header}# Runs on the build host (mkosi tools tree) once the system tree is complete:
+# packs the live system into a squashfs and keeps its boot files for
+# build-iso.sh. The installable disk image is written afterwards, without them.
+set -eu
+LIVE="$BUILDROOT{LIVE_DIR}"
+[ -f "$LIVE/initrd.img" ] || {{ echo "linux-factory: live initrd missing" >&2; exit 1; }}
+echo "==> live system: squashfs (zstd), this takes a few minutes"
+rm -f "$OUTPUTDIR/$IMAGE_ID.live.squashfs"
+mksquashfs "$BUILDROOT" "$OUTPUTDIR/$IMAGE_ID.live.squashfs" -noappend -comp zstd -Xcompression-level 15 -b 1M -e {live_rel}
+cp "$LIVE/vmlinuz" "$OUTPUTDIR/$IMAGE_ID.live.vmlinuz"
+cp "$LIVE/initrd.img" "$OUTPUTDIR/$IMAGE_ID.live.initrd"
+cp "$LIVE/BOOTX64.EFI" "$OUTPUTDIR/$IMAGE_ID.live.efi"
+# Live-only parts stay out of the installed system.
+rm -rf "$LIVE" "$BUILDROOT{INSTALLER}" "$BUILDROOT{INSTALLER_DESKTOP}" "$BUILDROOT{LIVE_ISSUE}"
+"#,
+        header = ctx.header("#"),
+        live_rel = LIVE_DIR.trim_start_matches('/'),
+    )
+}
+
+fn build_iso(ctx: &Ctx) -> String {
+    let r = ctx.recipe;
+    let id = r.image_id();
+    let label = iso_label(r);
+    let title = r.meta.name.replace(['\n', '\r'], " ");
+    let cmdline = live_cmdline(ctx);
+    let timeout = r.system.boot.timeout.max(3);
+    let mut entries = String::new();
+    let mut entry = |file: &str, suffix: &str, extra: &str| {
+        let opts = if extra.is_empty() { cmdline.clone() } else { format!("{cmdline} {extra}") };
+        let _ = writeln!(
+            entries,
+            "printf '%s\\n' {} {} {} {} {} > \"$TMP/{file}\"\nmcopy -i \"$EFI\" \"$TMP/{file}\" ::/loader/entries/{file}",
+            sh_quote(&format!("title   {title}{suffix}")),
+            // systemd-boot lists entries without a sort key newest-first: keep the menu order.
+            sh_quote(&format!("sort-key lf-{}", &file[..2])),
+            sh_quote("linux   /live/vmlinuz"),
+            sh_quote("initrd  /live/initrd.img"),
+            sh_quote(&format!("options {opts}")),
+        );
+    };
+    entry("01-live.conf", " (live)", "");
+    if r.output.iso.ram_entry {
+        entry("02-live-ram.conf", " (live, en mémoire / in RAM)", "rd.live.ram=1");
+    }
+    entry("03-live-safe.conf", " (live, affichage de secours / safe graphics)", "nomodeset");
+    let installer = if has_installer(r) {
+        format!(
+            r#"if [ ! -f "$OUT/{id}.raw" ]; then
+  echo "!! $OUT/{id}.raw missing: the installer needs the disk image" >&2; exit 1
+fi
+mkdir -p "$STAGE/install"
+echo "==> installer: compressing the disk image (zstd)"
+zstd -T0 -6 -q -f "$OUT/{id}.raw" -o "$STAGE/install/system.raw.zst"
+stat -c %s "$OUT/{id}.raw" > "$STAGE/install/system.size"
+"#
+        )
+    } else {
+        String::new()
+    };
+    format!(
+        r#"#!/bin/sh
+{header}# Assembles the bootable ISO from the mkosi output (run `mkosi build` first).
+# UEFI x86-64; the same file boots from a DVD, a VM or a USB stick.
+# Needs: xorriso, mtools, dosfstools (mkfs.fat){zstd_note}. `lf build` runs it for you.
+set -eu
+cd "$(dirname "$0")"
+OUT=mkosi.output
+ID={id}
+LABEL={label}
+for f in live.squashfs live.vmlinuz live.initrd live.efi; do
+  [ -f "$OUT/$ID.$f" ] || {{ echo "!! $OUT/$ID.$f missing: run mkosi build first" >&2; exit 1; }}
+done
+for t in xorriso mkfs.fat mcopy{zstd_tool}; do
+  command -v "$t" >/dev/null || {{ echo "!! $t is required (or use: lf build --runner docker)" >&2; exit 1; }}
+done
+STAGE="$OUT/iso.d"
+EFI="$OUT/efiboot.img"
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+rm -rf "$STAGE" "$EFI" "$OUT/$ID.iso"
+mkdir -p "$STAGE/LiveOS"
+ln "$OUT/$ID.live.squashfs" "$STAGE/LiveOS/squashfs.img" 2>/dev/null || cp "$OUT/$ID.live.squashfs" "$STAGE/LiveOS/squashfs.img"
+[ -f recipe.lf.toml ] && cp recipe.lf.toml "$STAGE/recipe.lf.toml"
+{installer}
+echo "==> EFI boot image (systemd-boot)"
+KB=$(du -kc "$OUT/$ID.live.vmlinuz" "$OUT/$ID.live.initrd" "$OUT/$ID.live.efi" | tail -n1 | cut -f1)
+mkfs.fat -C -n LF_BOOT "$EFI" $((KB + KB / 8 + 8192)) >/dev/null
+export MTOOLS_SKIP_CHECK=1
+mmd -i "$EFI" ::/EFI ::/EFI/BOOT ::/loader ::/loader/entries ::/live
+mcopy -i "$EFI" "$OUT/$ID.live.efi" ::/EFI/BOOT/BOOTX64.EFI
+mcopy -i "$EFI" "$OUT/$ID.live.vmlinuz" ::/live/vmlinuz
+mcopy -i "$EFI" "$OUT/$ID.live.initrd" ::/live/initrd.img
+printf 'timeout {timeout}\ndefault 01-live.conf\n' > "$TMP/loader.conf"
+mcopy -i "$EFI" "$TMP/loader.conf" ::/loader/loader.conf
+{entries}
+echo "==> ISO (xorriso)"
+xorriso -as mkisofs -o "$OUT/$ID.iso" \
+  -iso-level 3 -full-iso9660-filenames -joliet -joliet-long -rational-rock \
+  -volid "$LABEL" -appid "Linux Factory" -publisher "Linux Factory" \
+  -partition_offset 16 \
+  -append_partition 2 C12A7328-F81F-11D2-BA4B-00A0C93EC93B "$EFI" \
+  -appended_part_as_gpt \
+  -c boot.catalog \
+  -eltorito-alt-boot -e --interval:appended_partition_2:all:: -no-emul-boot \
+  "$STAGE"
+rm -rf "$STAGE" "$EFI"
+echo "==> $OUT/$ID.iso"
+"#,
+        header = ctx.header("#"),
+        id = sh_quote(&id),
+        zstd_note = if has_installer(r) { ", zstd" } else { "" },
+        zstd_tool = if has_installer(r) { " zstd" } else { "" },
+    )
+}
+
+fn installer(ctx: &Ctx) -> String {
+    let r = ctx.recipe;
+    let i = &r.installer;
+    let b = |v: bool| if v { "1" } else { "0" };
+    let fr = r.base.locale.starts_with("fr");
+    let main_user = r.users.first().map(|u| u.name.clone()).unwrap_or_else(|| "user".into());
+    format!(
+        r#"#!/bin/bash
+{header}# Linux Factory installer: writes this system to a disk of this PC.
+# Usage: sudo lf-install
+set -uo pipefail
+
+NAME={name}
+LABEL={label}
+FR={fr}
+AUTO={auto}
+ASK_USER={ask_user}
+ASK_LOCALE={ask_locale}
+ASK_NETWORK={ask_network}
+MAIN_USER={main_user}
+HOST_DEFAULT={host}
+TZ_DEFAULT={tz}
+# systemd-boot finds the root partition by its type; GRUB entries name its PARTUUID.
+NEW_PARTUUIDS={partuuids}
+ROOT_TYPE={ROOT_X86_64}
+WORK=/run/lf-install
+TARGET=$WORK/target
+
+t() {{ if [ "$FR" = 1 ]; then printf '%s\n' "$1"; else printf '%s\n' "$2"; fi; }}
+p() {{ if [ "$FR" = 1 ]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }}
+cleanup() {{ mountpoint -q "$TARGET" 2>/dev/null && umount -R "$TARGET"; true; }}
+die() {{ echo; t "✖ $1" "✖ $2" >&2; cleanup; exit 1; }}
+ask() {{ local a; read -r -p "$1" a </dev/tty || a=""; printf '%s' "$a"; }}
+trap cleanup EXIT
+
+[ "$(id -u)" = 0 ] || {{ t "Lance l'installeur en administrateur : sudo lf-install" "Run the installer as administrator: sudo lf-install"; exit 1; }}
+grep -qw rd.live.image /proc/cmdline || die "l'installeur ne fonctionne que depuis le système live (ISO ou clé live)." "the installer only runs from the live system (ISO or live USB)."
+mkdir -p "$WORK"
+
+# The live medium. It is unmounted when the system was copied to RAM: mount it again.
+MEDIUM=/run/initramfs/live
+if [ ! -f "$MEDIUM/install/system.raw.zst" ]; then
+  MEDIUM=$WORK/medium
+  mkdir -p "$MEDIUM"
+  mountpoint -q "$MEDIUM" || mount -o ro "/dev/disk/by-label/$LABEL" "$MEDIUM" 2>/dev/null || true
+fi
+IMG=$MEDIUM/install/system.raw.zst
+[ -f "$IMG" ] || die "image d'installation introuvable : rebranche le support live." "installation image not found: plug the live medium back in."
+NEED=$(cat "$MEDIUM/install/system.size" 2>/dev/null || echo 0)
+LIVE_DEV=$(findmnt -no SOURCE "$MEDIUM" 2>/dev/null | head -n1)
+LIVE_DISK=""
+if [ -n "$LIVE_DEV" ]; then
+  LIVE_DISK=$(lsblk -no PKNAME "$LIVE_DEV" 2>/dev/null | head -n1)
+  [ -n "$LIVE_DISK" ] || LIVE_DISK=$(basename "$LIVE_DEV")
+fi
+
+echo
+t "  Installation de $NAME" "  Installing $NAME"
+t "  Le système est copié tel quel sur le disque choisi, qui est entièrement effacé." "  The system is copied as is to the chosen disk, which is completely erased."
+echo
+
+# Candidates: whole writable disks, large enough, never the live medium.
+DISKS=()
+while read -r dname dsize dtype dro; do
+  [ "$dtype" = disk ] && [ "$dro" = 0 ] || continue
+  case "$dname" in /dev/zram*|/dev/loop*|/dev/sr*|/dev/ram*) continue ;; esac
+  [ "$(basename "$dname")" = "$LIVE_DISK" ] && continue
+  [ "$dsize" -ge "$NEED" ] || continue
+  DISKS+=("$dname")
+done < <(lsblk -dpnbo NAME,SIZE,TYPE,RO)
+GB=$((NEED / 1073741824 + 1))
+[ ${{#DISKS[@]}} -gt 0 ] || die "aucun disque utilisable (il faut au moins $GB Go)." "no usable disk (at least $GB GB needed)."
+describe() {{ lsblk -dno SIZE,MODEL,TRAN "$1" | sed 's/  */ /g; s/^ //'; }}
+
+DEV=""
+if [ "$AUTO" = 1 ] && [ ${{#DISKS[@]}} -eq 1 ]; then
+  DEV=${{DISKS[0]}}
+  t "Disque choisi : $DEV ($(describe "$DEV"))" "Disk picked: $DEV ($(describe "$DEV"))"
+else
+  t "Disques disponibles :" "Available disks:"
+  i=1
+  for d in "${{DISKS[@]}}"; do printf '  %d) %s  %s\n' "$i" "$d" "$(describe "$d")"; i=$((i + 1)); done
+  n=$(ask "$(p "Numéro du disque : " "Disk number: ")")
+  case "$n" in ''|*[!0-9]*) die "choix invalide." "invalid choice." ;; esac
+  {{ [ "$n" -ge 1 ] && [ "$n" -le ${{#DISKS[@]}} ]; }} || die "choix invalide." "invalid choice."
+  DEV=${{DISKS[$((n - 1))]}}
+fi
+
+NEW_HOST=""; NEW_TZ=""; NEW_PW=""; COPY_NET=0
+if [ "$ASK_LOCALE" = 1 ]; then
+  NEW_HOST=$(ask "$(p "Nom de la machine [$HOST_DEFAULT] : " "Computer name [$HOST_DEFAULT]: ")")
+  if [ -n "$NEW_HOST" ] && ! printf '%s' "$NEW_HOST" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9-]{{0,62}}$'; then
+    t "  nom ignoré (lettres, chiffres et - uniquement)" "  name ignored (letters, digits and - only)"; NEW_HOST=""
+  fi
+  NEW_TZ=$(ask "$(p "Fuseau horaire [$TZ_DEFAULT] : " "Time zone [$TZ_DEFAULT]: ")")
+  case "$NEW_TZ" in *..*) NEW_TZ="" ;; esac
+  if [ -n "$NEW_TZ" ] && [ ! -f "/usr/share/zoneinfo/$NEW_TZ" ]; then
+    t "  fuseau inconnu, $TZ_DEFAULT conservé" "  unknown time zone, keeping $TZ_DEFAULT"; NEW_TZ=""
+  fi
+fi
+if [ "$ASK_USER" = 1 ]; then
+  t "Nouveau mot de passe de $MAIN_USER (vide : garder celui de la recette)" "New password for $MAIN_USER (empty: keep the recipe's)"
+  read -r -s -p "> " a </dev/tty || a=""; echo
+  if [ -n "$a" ]; then
+    read -r -s -p "$(p "Confirme : " "Confirm: ")" c </dev/tty || c=""; echo
+    [ "$a" = "$c" ] || die "les mots de passe ne correspondent pas." "passwords do not match."
+    NEW_PW=$a
+  fi
+fi
+if [ "$ASK_NETWORK" = 1 ] && {{ ls /etc/NetworkManager/system-connections/* >/dev/null 2>&1 || ls /var/lib/iwd/* >/dev/null 2>&1; }}; then
+  a=$(ask "$(p "Garder les réseaux configurés dans cette session ? [O/n] " "Keep the networks set up in this session? [Y/n] ")")
+  case "$a" in [nN]*) ;; *) COPY_NET=1 ;; esac
+fi
+
+echo
+t "⚠  TOUT le contenu de $DEV ($(describe "$DEV")) va être effacé définitivement :" "⚠  EVERYTHING on $DEV ($(describe "$DEV")) will be erased for good:"
+lsblk -po NAME,SIZE,FSTYPE,LABEL,MOUNTPOINT "$DEV" | sed 's/^/   /'
+c=$(ask "$(p "Pour confirmer, tape le nom du disque ($(basename "$DEV")) : " "To confirm, type the disk name ($(basename "$DEV")): ")")
+[ "$c" = "$(basename "$DEV")" ] || die "annulé, rien n'a été modifié." "cancelled, nothing was changed."
+
+for part in $(lsblk -lnpo NAME "$DEV"); do
+  swapoff "$part" 2>/dev/null || true
+  if grep -q "^$part " /proc/mounts; then umount -A "$part" || die "impossible de démonter $part." "cannot unmount $part."; fi
+done
+
+t "==> Écriture du système sur $DEV (ne retire pas le support live)" "==> Writing the system to $DEV (do not remove the live medium)"
+wipefs -aq "$DEV" 2>/dev/null || true
+zstd -dc "$IMG" | dd of="$DEV" bs=4M iflag=fullblock oflag=direct conv=fsync status=progress || die "échec de l'écriture." "write failed."
+sync
+
+t "==> Partitions" "==> Partitions"
+sfdisk --relocate gpt-bak-std "$DEV" >/dev/null 2>&1 || true
+sfdisk --disk-id "$DEV" "$(cat /proc/sys/kernel/random/uuid)" >/dev/null 2>&1 || true
+if [ "$NEW_PARTUUIDS" = 1 ]; then
+  for n in $(sfdisk -d "$DEV" | sed -n 's|^/dev/[^ ]*[^0-9]\([0-9][0-9]*\) :.*|\1|p'); do
+    sfdisk --part-uuid "$DEV" "$n" "$(cat /proc/sys/kernel/random/uuid)" >/dev/null 2>&1 || true
+  done
+fi
+LAST=$(sfdisk -d "$DEV" | sed -n 's|^\(/dev/[^ ]*\) :.*|\1|p' | tail -n1)
+LASTN=$(printf '%s' "$LAST" | grep -o '[0-9]*$')
+if [ -n "$LASTN" ]; then echo ', +' | sfdisk --no-reread --force -N "$LASTN" "$DEV" >/dev/null 2>&1 || true; fi
+partx -u "$DEV" 2>/dev/null || blockdev --rereadpt "$DEV" 2>/dev/null || true
+udevadm settle 2>/dev/null || sleep 2
+
+# Fresh file system identifiers: the same image may be written to several disks.
+for part in $(lsblk -lnpo NAME "$DEV" | tail -n +2); do
+  case "$(blkid -o value -s TYPE "$part" 2>/dev/null)" in
+    btrfs) btrfstune -m "$part" >/dev/null 2>&1 || true ;;
+    ext2|ext3|ext4) {{ e2fsck -fy "$part" && tune2fs -U random "$part"; }} >/dev/null 2>&1 || true ;;
+    xfs) xfs_admin -U generate "$part" >/dev/null 2>&1 || true ;;
+  esac
+done
+
+ROOT=$(lsblk -lnpo NAME,PARTTYPE "$DEV" | awk -v t="$ROOT_TYPE" 'tolower($2) == t {{ print $1; exit }}')
+if [ -n "$ROOT" ] && {{ [ -n "$NEW_HOST$NEW_TZ$NEW_PW" ] || [ "$COPY_NET" = 1 ]; }}; then
+  t "==> Réglages" "==> Settings"
+  mkdir -p "$TARGET"
+  mount "$ROOT" "$TARGET" || die "impossible de monter $ROOT." "cannot mount $ROOT."
+  [ -n "$NEW_HOST" ] && printf '%s\n' "$NEW_HOST" > "$TARGET/etc/hostname"
+  [ -n "$NEW_TZ" ] && ln -sf "../usr/share/zoneinfo/$NEW_TZ" "$TARGET/etc/localtime"
+  if [ -n "$NEW_PW" ]; then
+    printf '%s:%s\n' "$MAIN_USER" "$NEW_PW" | chpasswd -R "$TARGET" || t "  ⚠ mot de passe non modifié" "  ⚠ password not changed"
+  fi
+  if [ "$COPY_NET" = 1 ]; then
+    if [ -d /etc/NetworkManager/system-connections ] && [ -d "$TARGET/etc/NetworkManager" ]; then
+      mkdir -p "$TARGET/etc/NetworkManager/system-connections"
+      cp -a /etc/NetworkManager/system-connections/. "$TARGET/etc/NetworkManager/system-connections/"
+    fi
+    if [ -d /var/lib/iwd ]; then mkdir -p "$TARGET/var/lib/iwd" && cp -a /var/lib/iwd/. "$TARGET/var/lib/iwd/"; fi
+  fi
+  umount "$TARGET"
+fi
+sync
+echo
+t "✔ Installation terminée. Redémarre, puis retire le support live." "✔ Installation complete. Reboot, then remove the live medium."
+t "  Au premier démarrage, le système s'agrandit pour occuper tout le disque." "  On first boot, the system grows to fill the whole disk."
+"#,
+        header = ctx.header("#"),
+        name = sh_quote(&r.meta.name),
+        label = sh_quote(&iso_label(r)),
+        fr = b(fr),
+        auto = b(i.mode == InstallerMode::Automatic),
+        ask_user = b(i.ask_user),
+        ask_locale = b(i.ask_locale),
+        ask_network = b(i.ask_network),
+        main_user = sh_quote(&main_user),
+        host = sh_quote(&r.base.hostname),
+        tz = sh_quote(&r.base.timezone),
+        partuuids = b(r.disk.bootloader != Bootloader::Grub),
+    )
+}
+
+fn installer_desktop(r: &Recipe) -> String {
+    let elevate = match r.system.privilege {
+        Privilege::Sudo => "sudo",
+        Privilege::Doas => "doas",
+        Privilege::Run0 => "run0",
+    };
+    let fr = r.base.locale.starts_with("fr");
+    format!(
+        "[Desktop Entry]\nType=Application\nName={}\nComment={}\nExec={elevate} {INSTALLER}\nIcon=drive-harddisk\nTerminal=true\nCategories=System;\n",
+        if fr { format!("Installer {}", r.meta.name) } else { format!("Install {}", r.meta.name) },
+        if fr { "Copier ce système sur un disque de ce PC" } else { "Copy this system to a disk of this PC" },
+    )
+}
+
+pub fn generate(ctx: &Ctx, files: &mut Files) {
+    let r = ctx.recipe;
+    if !r.output.is_live() {
+        return;
+    }
+    files.exec("mkosi.finalize", finalize(ctx));
+    files.exec("build-iso.sh", build_iso(ctx));
+    let fr = r.base.locale.starts_with("fr");
+    let mut issue = format!("\n  {} — ", r.meta.name);
+    if has_installer(r) {
+        files.root_exec(INSTALLER, installer(ctx));
+        files.root(INSTALLER_DESKTOP, installer_desktop(r));
+        issue.push_str(if fr {
+            "session live. Pour installer sur ce PC : sudo lf-install\n\n"
+        } else {
+            "live session. To install on this PC: sudo lf-install\n\n"
+        });
+    } else {
+        issue.push_str(if fr {
+            "session live (rien n'est conservé)\n\n"
+        } else {
+            "live session (nothing is kept)\n\n"
+        });
+    }
+    files.root(LIVE_ISSUE, issue);
+}

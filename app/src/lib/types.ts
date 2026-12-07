@@ -67,8 +67,14 @@ export interface Recipe {
     apparmor: boolean; fail2ban: boolean; mac_randomization: boolean; kernel_hardening: boolean; usbguard: boolean;
     firejail: boolean; auto_updates: boolean; ssh_server: boolean; wireguard: boolean; tor: boolean;
   };
-  installer: { mode: string; ask_disk: boolean; ask_network: boolean; ask_user: boolean; ask_locale: boolean };
-  output: { target: string; image_format: string; vm: { memory_mb: number; cpus: number; gl: boolean } };
+  installer: { enabled: boolean; mode: string; ask_disk: boolean; ask_network: boolean; ask_user: boolean; ask_locale: boolean };
+  output: {
+    target: string;
+    image_format: string;
+    vm: { memory_mb: number; cpus: number; gl: boolean };
+    iso: { label: string; ram_entry: boolean };
+    usb: { mode: string; grow: boolean };
+  };
   extras: { factory_tool: boolean; firstboot_commands: string[] };
 }
 
@@ -88,11 +94,23 @@ export interface SystemConfig {
 }
 
 /** Architecture layers computed by the engine (`stack`). */
+export type RiskLevel = 'safe' | 'low' | 'medium' | 'high' | 'critical';
+export interface Risk { level: RiskLevel; breaks: I18n; recover: I18n }
+export interface KnobChoice { value: string; label: I18n; risk: RiskLevel; why: I18n }
+/** A quick option of an architecture component (see lf-core `knobs`). */
+export interface Knob {
+  id: string; label: I18n; help: I18n;
+  kind: 'key' | 'cmdline' | 'sysctl' | 'member';
+  target: string; item?: string; ty: 'bool' | 'number' | 'choice';
+  choices: KnobChoice[]; min: number; max: number;
+  value: string; default: string; risk: RiskLevel; why: I18n;
+}
 export interface StackNode {
   id: string; title: I18n; value: string; detail: I18n; section: string; keys: string[];
   packages: string[]; units: string[]; files: string[]; off: boolean;
+  risk: Risk; knobs: Knob[];
 }
-export interface StackLayer { id: string; title: I18n; nodes: StackNode[] }
+export interface StackLayer { id: string; title: I18n; zone: 'user' | 'kernel' | 'boot' | 'storage' | 'hardware'; risk: RiskLevel; nodes: StackNode[] }
 export interface Stack {
   name: string; distro: string; release: string; arch: string; layers: StackLayer[];
   totals: { packages: number; first_boot: number; units: number; files: number };
@@ -130,6 +148,13 @@ export interface Preview {
   ok: boolean; error?: string; image_id?: string; files?: PreviewFile[]; issues: Issue[];
   palette?: Palette; terminal?: string[]; components?: any; resolved?: any; stack?: Stack;
 }
+/** A disk as seen by the USB writer; `refused` says why it cannot be written. */
+export interface UsbDevice {
+  path: string; id: string; model: string; size: number; bus: string;
+  removable: boolean; system: boolean; read_only: boolean; mounts: string[];
+  refused: { fr: string; en: string } | null;
+}
+
 export interface BuildState {
   id: number; state: 'running' | 'done' | 'failed'; lines: string[]; next: number;
   dir: string; artifact: string | null; error: string | null;

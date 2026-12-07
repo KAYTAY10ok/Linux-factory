@@ -17,7 +17,10 @@
   const DEFAULT_INITRAMFS: Record<string, string> = { arch: 'mkinitcpio', debian: 'initramfs-tools', ubuntu: 'initramfs-tools', fedora: 'dracut' };
   // The command line actually written in mkosi.conf.
   const finalCmdline = $derived((app.preview?.files?.find((f) => f.path === 'mkosi.conf')?.text ?? '').match(/^KernelCommandLine=(.*)$/m)?.[1] ?? '');
+  import LowLayerBanner from '../ui/LowLayerBanner.svelte';
 </script>
+
+<LowLayerBanner node="bootloader" what={{ fr: "Le chargeur et l’initramfs lancent le noyau.", en: "The bootloader and the initramfs start the kernel." }} />
 
 <Section title={tr('Chargeur d’amorçage', 'Boot loader')} hint={tr('UEFI uniquement (GPT). systemd-boot démarre une image noyau unifiée (UKI) ; GRUB reste le choix classique.', 'UEFI only (GPT). systemd-boot boots a unified kernel image (UKI); GRUB is the classic choice.')}>
   <Row label={tr('Chargeur', 'Loader')} path="disk.bootloader">

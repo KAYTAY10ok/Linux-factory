@@ -4,7 +4,7 @@
 use crate::catalog::{Catalog, Lang};
 use crate::color::Rgba;
 use crate::recipe::*;
-use crate::resolve::{components, resolve, startup_app_id};
+use crate::resolve::{components, resolve, startup_app_id, Resolved};
 use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -443,16 +443,15 @@ pub fn validate(recipe: &Recipe, catalog: &Catalog) -> Vec<Issue> {
 
     // ── Disk ──
     let disk = &recipe.disk;
-    let target = recipe.output.target;
     if disk.size_gb < 8 {
         r.error("disk.size", "disk.size_gb", "Image trop petite (8 Go minimum).", "Image too small (8 GB minimum).");
     }
-    if disk.bootloader == Bootloader::Limine && target == OutputTarget::Vm {
+    if disk.bootloader == Bootloader::Limine {
         r.warn(
             "boot.limine",
             "disk.bootloader",
-            "Limine n'est pas encore géré pour les images VM : systemd-boot utilisé.",
-            "Limine is not yet supported for VM images: using systemd-boot.",
+            "Limine n'est pas encore géré : systemd-boot utilisé.",
+            "Limine is not supported yet: using systemd-boot.",
         );
     }
     if disk.secure_boot {
@@ -463,12 +462,12 @@ pub fn validate(recipe: &Recipe, catalog: &Catalog) -> Vec<Issue> {
             "Secure Boot is not supported yet in v0.1 (disable it in firmware).",
         );
     }
-    if disk.encryption && target == OutputTarget::Vm {
+    if disk.encryption {
         r.warn(
-            "disk.encryption_vm",
+            "disk.encryption_todo",
             "disk.encryption",
-            "Le chiffrement LUKS sera appliqué par l'installeur ; l'image VM de test n'est pas chiffrée.",
-            "LUKS encryption is applied by the installer; the test VM image is not encrypted.",
+            "Le chiffrement LUKS n'est pas encore appliqué : l'image, la clé USB et le système installé ne sont pas chiffrés.",
+            "LUKS encryption is not applied yet: the image, the USB stick and the installed system are not encrypted.",
         );
     }
     if disk.snapshots && disk.filesystem != Filesystem::Btrfs {
@@ -549,17 +548,79 @@ pub fn validate(recipe: &Recipe, catalog: &Catalog) -> Vec<Issue> {
     validate_system(recipe, catalog, &release, &mut r);
 
     // ── Output ──
-    if target != OutputTarget::Vm {
-        r.error(
-            "output.planned",
-            "output.target",
-            format!("La sortie « {target} » arrive dans une prochaine version ; la v0.1 produit des images VM."),
-            format!("Output “{target}” is coming in a later version; v0.1 produces VM images."),
-        );
-    }
+    validate_output(recipe, &res, &mut r);
     let mut out = r.0;
     out.sort_by_key(|i| i.level);
     out
+}
+
+fn validate_output(recipe: &Recipe, res: &Resolved, r: &mut Report) {
+    let o = &recipe.output;
+    let size = recipe.disk.size_gb;
+    match o.target {
+        OutputTarget::Install => r.error(
+            "output.install",
+            "output.target",
+            "L'installation directe sur ce PC n'est pas encore disponible : choisis la cible « iso » (ou une clé USB live), elle contient l'installeur.",
+            "Installing directly on this PC is not available yet: pick the “iso” target (or a live USB stick), it carries the installer.",
+        ),
+        OutputTarget::Usb if o.usb.mode == UsbMode::Persistent => {
+            r.info(
+                "usb.persistent",
+                "output.usb.mode",
+                format!("Clé persistante : le système complet est écrit sur la clé et garde tes modifications. Il faut une clé d'au moins {size} Go{}.", if o.usb.grow { " ; le système s'agrandit ensuite pour l'occuper entièrement" } else { "" }),
+                format!("Persistent stick: the whole system is written to the stick and keeps your changes. The stick needs at least {size} GB{}.", if o.usb.grow { "; the system then grows to fill it" } else { "" }),
+            );
+            if size > 32 {
+                r.warn(
+                    "usb.size",
+                    "disk.size_gb",
+                    format!("Image de {size} Go : beaucoup de clés sont plus petites. 16 à 24 Go suffisent, le système s'agrandit au premier démarrage."),
+                    format!("{size} GB image: many sticks are smaller. 16 to 24 GB is enough, the system grows on first boot."),
+                );
+            }
+        }
+        _ => {}
+    }
+    if o.is_live() {
+        r.info(
+            "iso.uefi",
+            "output.target",
+            "ISO hybride UEFI x86-64 : démarre depuis un DVD, une VM ou une clé USB. Les PC en BIOS ancien ne sont pas pris en charge ; désactive Secure Boot.",
+            "Hybrid UEFI x86-64 ISO: boots from a DVD, a VM or a USB stick. Legacy BIOS PCs are not supported; disable Secure Boot.",
+        );
+        if res.needs_firstboot_network() {
+            r.warn(
+                "iso.firstboot",
+                "output.target",
+                "Les applications installées au premier démarrage (Flatpak, pipx, AUR, scripts) sont absentes de la session live ; elles s'installent après lf-install.",
+                "Apps installed on first boot (Flatpak, pipx, AUR, scripts) are missing from the live session; they are installed after lf-install.",
+            );
+        }
+        if recipe.installer.enabled {
+            r.info(
+                "iso.installer",
+                "installer.enabled",
+                "L'ISO contient l'installeur (sudo lf-install) et l'image du disque : elle est environ deux fois plus grosse.",
+                "The ISO carries the installer (sudo lf-install) and the disk image: it is about twice as large.",
+            );
+        }
+        let label = &o.iso.label;
+        if !label.is_empty() && (label.len() > 32 || !label.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')) {
+            r.info(
+                "iso.label",
+                "output.iso.label",
+                format!(
+                    "Étiquette ajustée : « {} » (A–Z, 0–9, _ ; 32 caractères au plus).",
+                    crate::gen::live::iso_label(recipe)
+                ),
+                format!(
+                    "Label adjusted to “{}” (A–Z, 0–9, _; at most 32 characters).",
+                    crate::gen::live::iso_label(recipe)
+                ),
+            );
+        }
+    }
 }
 
 /// Characters allowed in values written to configuration files and scripts.
@@ -595,6 +656,82 @@ fn validate_system(recipe: &Recipe, catalog: &Catalog, release: &str, r: &mut Re
                 "system.kernel.cmdline",
                 format!("Paramètre noyau invalide : « {p} » (un paramètre par entrée, sans espace)."),
                 format!("Invalid kernel parameter: “{p}” (one parameter per entry, no spaces)."),
+            );
+        }
+    }
+    // Parameters that can stop the image from booting, or open it up.
+    let cl = &sys.kernel.cmdline;
+    let param = |p: &str| crate::knobs::cmdline_value(cl, p);
+    for p in ["root", "init", "rootflags", "rootfstype"] {
+        if !param(p).is_empty() {
+            r.warn(
+                "kernel.cmdline_core",
+                "system.kernel.cmdline",
+                format!("« {p}= » remplace ce que Linux Factory règle lui-même : une valeur fausse empêche le système de démarrer."),
+                format!("“{p}=” overrides what Linux Factory sets itself: a wrong value stops the system from booting."),
+            );
+        }
+    }
+    if param("mitigations") == "off" {
+        r.warn(
+            "kernel.mitigations_off",
+            "system.kernel.cmdline",
+            "mitigations=off retire les protections contre Spectre, Meltdown et les autres failles du processeur.",
+            "mitigations=off removes the protections against Spectre, Meltdown and other processor flaws.",
+        );
+    }
+    if !param("nomodeset").is_empty() && recipe.desktop.environment != Environment::None {
+        r.warn(
+            "kernel.nomodeset",
+            "system.kernel.cmdline",
+            "nomodeset désactive les pilotes graphiques : la session graphique ne démarrera pas. À réserver au dépannage, depuis le menu de démarrage.",
+            "nomodeset turns graphics drivers off: the graphical session will not start. Keep it for troubleshooting, from the boot menu.",
+        );
+    }
+    if !param("lockdown").is_empty() && sys.graphics.drivers.contains(&GpuDriver::Nvidia) {
+        r.warn(
+            "kernel.lockdown_nvidia",
+            "system.kernel.cmdline",
+            "Le verrouillage du noyau refuse les modules non signés : le pilote NVIDIA ne se chargera pas.",
+            "Kernel lockdown refuses unsigned modules: the NVIDIA driver will not load.",
+        );
+    }
+    // Drivers needed to find and mount the system disk.
+    let root_fs = recipe.disk.filesystem.as_str();
+    for m in &sys.kernel.blacklist {
+        let m = m.replace('-', "_");
+        if m == root_fs {
+            r.error(
+                "kernel.blacklist_rootfs",
+                "system.kernel.blacklist",
+                format!(
+                    "Bloquer « {m} » empêche de monter le système de fichiers racine : le système ne démarrera pas."
+                ),
+                format!("Blocking “{m}” stops the root file system from mounting: the system will not boot."),
+            );
+        } else if [
+            "nvme",
+            "nvme_core",
+            "ahci",
+            "libahci",
+            "sd_mod",
+            "xhci_hcd",
+            "xhci_pci",
+            "usb_storage",
+            "uas",
+            "virtio_blk",
+            "virtio_scsi",
+            "dm_mod",
+            "vfat",
+            "fat",
+        ]
+        .contains(&m.as_str())
+        {
+            r.warn(
+                "kernel.blacklist_storage",
+                "system.kernel.blacklist",
+                format!("Bloquer « {m} » peut empêcher de trouver le disque ou la clé USB au démarrage."),
+                format!("Blocking “{m}” can stop the disk or the USB stick from being found at boot."),
             );
         }
     }
@@ -932,5 +1069,20 @@ mod tests {
         assert!(codes.contains(&"hyprland.unavailable"));
         assert!(codes.contains(&"user.name"));
         assert!(codes.contains(&"color.invalid"));
+    }
+
+    #[test]
+    fn warns_about_low_layer_risks() {
+        let c = Catalog::get();
+        let mut rec = Recipe::from_theme("catppuccin");
+        rec.system.kernel.cmdline = ["mitigations=off", "nomodeset", "init=/bin/sh"].map(String::from).to_vec();
+        rec.system.kernel.blacklist = vec!["btrfs".into(), "nvme".into()];
+        let issues = validate(&rec, c);
+        let code = |c: &str, l: Level| issues.iter().any(|i| i.code == c && i.level == l);
+        assert!(code("kernel.mitigations_off", Level::Warning));
+        assert!(code("kernel.nomodeset", Level::Warning));
+        assert!(code("kernel.cmdline_core", Level::Warning));
+        assert!(code("kernel.blacklist_rootfs", Level::Error), "btrfs is the root file system");
+        assert!(code("kernel.blacklist_storage", Level::Warning));
     }
 }

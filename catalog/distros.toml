@@ -32,6 +32,10 @@ zen = ["linux-zen"]
 "systemd-boot" = []
 grub = ["grub", "efibootmgr"]
 
+# Live media (ISO, live USB): dracut dmsquash-live initrd + systemd-boot for the ISO menu.
+[distros.arch.live]
+packages = ["dracut", "zstd"]
+
 
 [distros.debian]
 name = "Debian"
@@ -61,6 +65,10 @@ default = ["linux-image-amd64"]
 [distros.debian.bootloaders]
 "systemd-boot" = ["systemd-boot", "systemd-boot-efi"]
 grub = ["grub-efi-amd64"]
+
+# Live media (ISO, live USB): dracut dmsquash-live initrd + systemd-boot for the ISO menu.
+[distros.debian.live]
+packages = ["dracut-live", "dmsetup", "systemd-boot-efi", "zstd"]
 
 
 [distros.ubuntu]
@@ -92,6 +100,10 @@ lowlatency = ["linux-image-lowlatency"]
 "systemd-boot" = ["systemd-boot", "systemd-boot-efi"]
 grub = ["grub-efi-amd64"]
 
+# Live media (ISO, live USB): dracut dmsquash-live initrd + systemd-boot for the ISO menu.
+[distros.ubuntu.live]
+packages = ["dracut-live", "dmsetup", "systemd-boot-efi", "zstd"]
+
 
 [distros.fedora]
 name = "Fedora"
@@ -122,3 +134,7 @@ default = ["kernel"]
 [distros.fedora.bootloaders]
 "systemd-boot" = ["systemd-boot-unsigned"]
 grub = ["grub2-efi-x64", "shim-x64", "grub2-tools"]
+
+# Live media (ISO, live USB): dracut dmsquash-live initrd + systemd-boot for the ISO menu.
+[distros.fedora.live]
+packages = ["dracut-live", "systemd-boot-unsigned", "zstd"]

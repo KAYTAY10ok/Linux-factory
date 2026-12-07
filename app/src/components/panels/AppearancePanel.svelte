@@ -38,7 +38,7 @@
       toast(String(e), 'error');
     }
   }
-  const COLOR_KEYS: [keyof Palette, string, string][] = [
+  const COLOR_KEYS: [Exclude<keyof Palette, 'terminal'>, string, string][] = [
     ['background', 'Fond', 'Background'],
     ['surface', 'Surface', 'Surface'],
     ['foreground', 'Texte', 'Text'],
