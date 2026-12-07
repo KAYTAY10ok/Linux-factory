@@ -13,6 +13,9 @@ pub struct I18n {
     pub en: String,
 }
 impl I18n {
+    pub fn new(fr: &str, en: &str) -> I18n {
+        I18n { fr: fr.into(), en: en.into() }
+    }
     pub fn get(&self, lang: Lang) -> &str {
         match lang {
             Lang::Fr if !self.fr.is_empty() => &self.fr,
@@ -80,8 +83,18 @@ pub struct DistroInfo {
     /// Extra packages for live media (ISO, live USB).
     #[serde(default)]
     pub live: LiveInfo,
+    /// Encrypted disk (LUKS2).
+    #[serde(default)]
+    pub luks: LuksInfo,
     #[serde(default)]
     pub desc: I18n,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct LuksInfo {
+    /// Packages the boot initrd needs to unlock the disk (systemd-cryptsetup).
+    #[serde(default)]
+    pub initrd: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

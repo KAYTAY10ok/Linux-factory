@@ -9,9 +9,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 
-pub const BUILDER_IMAGE: &str = "linux-factory-builder:0.2";
+pub const BUILDER_IMAGE: &str = "linux-factory-builder:0.3";
 pub const BUILDER_DOCKERFILE: &str = include_str!("../../../builder/Dockerfile");
 const CACHE_VOLUME: &str = "linux-factory-cache";
+/// LUKS passphrase of an encrypted image, written in the build context only
+/// for the time of the build (mode 0600), then removed.
+pub const PASSPHRASE_FILE: &str = "mkosi.passphrase";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
@@ -50,6 +53,9 @@ pub struct Step {
     pub tail: Option<PathBuf>,
 }
 impl Step {
+    pub fn from_args(label: &str, program: &str, args: &[&str]) -> Step {
+        Step::new(label, program, args)
+    }
     fn new(label: &str, program: &str, args: &[&str]) -> Step {
         Step {
             label: label.into(),
@@ -88,15 +94,29 @@ pub enum BuildError {
 
 /// Choose how to run mkosi on this host. `live`: the build ends with the ISO
 /// assembly, which natively needs xorriso, mtools and mkfs.fat too.
-pub fn choose_runner(pref: Runner, host: &HostReport, live: bool) -> Result<Runner, BuildError> {
+/// `secure_boot`: keys are made with openssl, and a signed ISO needs sbsigntools.
+pub fn choose_runner(pref: Runner, host: &HostReport, live: bool, secure_boot: bool) -> Result<Runner, BuildError> {
     let linux = host.os == "linux";
     let iso_ok = !live || host.iso_tools_missing.is_empty();
+    let signing_missing: Vec<String> = if secure_boot {
+        host.signing_tools_missing.iter().filter(|t| live || t.as_str() == "openssl").cloned().collect()
+    } else {
+        vec![]
+    };
+    let native_ok = linux && host.mkosi.is_some() && iso_ok && signing_missing.is_empty();
     match pref {
         Runner::Native if linux && host.mkosi.is_some() && !iso_ok => Err(BuildError::NoRunner(format!(
             "the ISO needs {} on this host, or use --runner docker / l'ISO nécessite {} sur cette machine, ou --runner docker",
             host.iso_tools_missing.join(", "),
             host.iso_tools_missing.join(", ")
         ))),
+        Runner::Native if linux && host.mkosi.is_some() && !signing_missing.is_empty() => {
+            Err(BuildError::NoRunner(format!(
+                "Secure Boot signing needs {} on this host (openssl, sbsigntools), or use --runner docker / la signature Secure Boot nécessite {} sur cette machine, ou --runner docker",
+                signing_missing.join(", "),
+                signing_missing.join(", ")
+            )))
+        }
         Runner::Native if !linux => Err(BuildError::NoRunner(
             "native builds need Linux; use --runner docker (Docker Desktop) / les constructions natives nécessitent Linux".into(),
         )),
@@ -108,7 +128,7 @@ pub fn choose_runner(pref: Runner, host: &HostReport, live: bool) -> Result<Runn
         )),
         Runner::Podman if host.podman.is_none() => Err(BuildError::NoRunner("podman not found / podman introuvable".into())),
         Runner::Auto => {
-            if linux && host.mkosi.is_some() && iso_ok {
+            if native_ok {
                 Ok(Runner::Native)
             } else if host.docker_running {
                 Ok(Runner::Docker)
@@ -144,6 +164,20 @@ fn as_root(label: &str, program: &str, args: &[&str], host: &HostReport) -> Step
     Step::new(&format!("{label} ({elevate})"), elevate, &a)
 }
 
+/// What a build signs or encrypts.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Protection {
+    /// The image is encrypted with the passphrase in [`PASSPHRASE_FILE`].
+    pub encrypted: bool,
+    /// Signed for Secure Boot with the user's keys ([`crate::secureboot`]).
+    pub secure_boot: bool,
+}
+impl Protection {
+    pub fn of(r: &crate::recipe::Recipe) -> Protection {
+        Protection { encrypted: crate::gen::live::encrypted_image(r), secure_boot: r.disk.secure_boot }
+    }
+}
+
 /// Commands to build the context in `dir`.
 pub fn plan(
     dir: &Path,
@@ -151,10 +185,24 @@ pub fn plan(
     output: &Output,
     runner: Runner,
     host: &HostReport,
+    prot: Protection,
 ) -> Result<Vec<Step>, BuildError> {
+    plan_with_keys(dir, image_id, output, runner, host, prot, &crate::secureboot::keys_dir())
+}
+
+pub fn plan_with_keys(
+    dir: &Path,
+    image_id: &str,
+    output: &Output,
+    runner: Runner,
+    host: &HostReport,
+    prot: Protection,
+    keys: &Path,
+) -> Result<Vec<Step>, BuildError> {
+    use crate::secureboot::{self as sb, CERT, KEY};
     let dir = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
     // Windows verbatim paths (\\?\C:\...) are not understood by Docker.
-    let dir_s = dir.display().to_string().trim_start_matches(r"\\?\").to_string();
+    let dir_s = sb::docker_path(&dir);
     let raw = format!("mkosi.output/{image_id}.raw");
     let ext = output.artifact_ext();
     let out = format!("mkosi.output/{image_id}.{ext}");
@@ -163,16 +211,30 @@ pub fn plan(
     let mut steps = Vec::new();
     match runner {
         Runner::Native | Runner::Auto => {
-            let mut s = as_root(
-                "mkosi build",
-                "mkosi",
-                &["-C", dir_s.as_str(), "--tools-tree=default", "--force", "build"],
-                host,
-            );
+            if prot.secure_boot {
+                steps.extend(sb::keygen_step(keys, None, BUILDER_IMAGE)?);
+            }
+            let pass = format!("--passphrase={}", dir.join(PASSPHRASE_FILE).display());
+            let sb_key = format!("--secure-boot-key={}", keys.join(KEY).display());
+            let sb_cert = format!("--secure-boot-certificate={}", keys.join(CERT).display());
+            let mut args = vec!["-C", dir_s.as_str(), "--tools-tree=default", "--force"];
+            if prot.encrypted {
+                args.push(pass.as_str());
+            }
+            if prot.secure_boot {
+                args.extend([sb_key.as_str(), sb_cert.as_str()]);
+            }
+            args.push("build");
+            let mut s = as_root("mkosi build", "mkosi", &args, host);
             s.cwd = Some(dir.clone());
             steps.push(s);
             if iso {
-                let mut i = as_root("assemble the ISO", "sh", &["./build-iso.sh"], host);
+                let keys_s = keys.display().to_string();
+                let mut a = vec!["./build-iso.sh"];
+                if prot.secure_boot {
+                    a.push(keys_s.as_str());
+                }
+                let mut i = as_root("assemble the ISO", "sh", &a, host);
                 i.cwd = Some(dir.clone());
                 steps.push(i);
             }
@@ -194,34 +256,47 @@ pub fn plan(
             );
             b.skip_if = Some((engine.into(), vec!["image".into(), "inspect".into(), BUILDER_IMAGE.into()]));
             steps.push(b);
+            if prot.secure_boot {
+                steps.extend(sb::keygen_step(keys, Some(engine), BUILDER_IMAGE)?);
+            }
             let vol = format!("{dir_s}:/work");
             let cache = format!("{CACHE_VOLUME}:/work/mkosi.cache");
-            steps.push(Step::new(
-                "mkosi build (container)",
-                engine,
-                &[
-                    "run",
-                    "--rm",
-                    "--privileged",
-                    "-v",
-                    &vol,
-                    "-v",
-                    &cache,
-                    "-w",
-                    "/work",
-                    BUILDER_IMAGE,
-                    "mkosi",
-                    "--tools-tree=default",
-                    "--force",
-                    "build",
-                ],
-            ));
+            let keys_vol = format!("{}:/keys:ro", sb::docker_path(keys));
+            let mut args = vec!["run", "--rm", "--privileged", "-v", &vol, "-v", &cache];
+            if prot.secure_boot {
+                args.extend(["-v", keys_vol.as_str()]);
+            }
+            args.extend(["-w", "/work", BUILDER_IMAGE]);
+            // Shared folders of Docker Desktop do not keep the 0600 mode mkosi
+            // wants for secrets: copy them inside the container first.
+            let mut script = String::new();
+            let mut mkosi = String::from("exec mkosi --tools-tree=default --force");
+            if prot.encrypted {
+                script.push_str(&format!("install -m 600 {PASSPHRASE_FILE} /run/lf.passphrase && "));
+                mkosi.push_str(" --passphrase=/run/lf.passphrase");
+            }
+            if prot.secure_boot {
+                script.push_str(&format!("install -m 600 /keys/{KEY} /run/lf-sb.key && "));
+                mkosi.push_str(&format!(" --secure-boot-key=/run/lf-sb.key --secure-boot-certificate=/keys/{CERT}"));
+            }
+            script.push_str(&mkosi);
+            script.push_str(" build");
+            if prot.encrypted || prot.secure_boot {
+                args.extend(["sh", "-c", script.as_str()]);
+            } else {
+                args.extend(["mkosi", "--tools-tree=default", "--force", "build"]);
+            }
+            steps.push(Step::new("mkosi build (container)", engine, &args));
             if iso {
-                steps.push(Step::new(
-                    "assemble the ISO (container)",
-                    engine,
-                    &["run", "--rm", "-v", &vol, "-w", "/work", BUILDER_IMAGE, "sh", "./build-iso.sh"],
-                ));
+                let mut a = vec!["run", "--rm", "-v", &vol];
+                if prot.secure_boot {
+                    a.extend(["-v", keys_vol.as_str()]);
+                }
+                a.extend(["-w", "/work", BUILDER_IMAGE, "sh", "./build-iso.sh"]);
+                if prot.secure_boot {
+                    a.push("/keys");
+                }
+                steps.push(Step::new("assemble the ISO (container)", engine, &a));
             }
             if convert {
                 steps.push(Step::new(
@@ -351,13 +426,61 @@ pub fn build_context_dir(
     image_id: &str,
     output: &Output,
     pref: Runner,
+    passphrase: Option<&str>,
+    secure_boot: bool,
     on_line: impl FnMut(&str),
 ) -> Result<PathBuf, BuildError> {
     let host = host::detect();
-    let runner = choose_runner(pref, &host, output.is_live())?;
-    let steps = plan(dir, image_id, output, runner, &host)?;
-    run_plan(&steps, on_line)?;
+    let runner = choose_runner(pref, &host, output.is_live(), secure_boot)?;
+    let prot = Protection { encrypted: passphrase.is_some(), secure_boot };
+    let steps = plan(dir, image_id, output, runner, &host, prot)?;
+    with_passphrase(dir, passphrase, || run_plan(&steps, on_line))?;
     Ok(artifact_path(dir, image_id, output))
+}
+
+/// Run `f` with the LUKS passphrase written in the build context (owner-only),
+/// and remove it afterwards, whatever happened.
+pub fn with_passphrase<T>(
+    dir: &Path,
+    passphrase: Option<&str>,
+    f: impl FnOnce() -> Result<T, BuildError>,
+) -> Result<T, BuildError> {
+    let Some(pass) = passphrase else { return f() };
+    let path = dir.join(PASSPHRASE_FILE);
+    write_secret(&path, pass)?;
+    let out = f();
+    let _ = std::fs::remove_file(&path);
+    out
+}
+
+fn write_secret(path: &Path, secret: &str) -> std::io::Result<()> {
+    let _ = std::fs::remove_file(path);
+    let mut o = std::fs::OpenOptions::new();
+    o.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        o.mode(0o600);
+    }
+    // No trailing newline: mkosi and cryptsetup read the file as is.
+    std::io::Write::write_all(&mut o.open(path)?, secret.as_bytes())
+}
+
+/// Check a LUKS passphrase chosen for an encrypted image.
+pub fn check_passphrase(p: &str) -> Result<(), crate::catalog::I18n> {
+    if p.chars().count() < 8 {
+        return Err(crate::catalog::I18n::new(
+            "La phrase de passe du chiffrement doit faire au moins 8 caractères.",
+            "The encryption passphrase needs at least 8 characters.",
+        ));
+    }
+    if p.contains(['\n', '\r', '\0']) {
+        return Err(crate::catalog::I18n::new(
+            "La phrase de passe ne peut pas contenir de retour à la ligne.",
+            "The passphrase cannot contain a line break.",
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -378,40 +501,111 @@ mod tests {
             kvm: false,
             is_root: true,
             iso_tools_missing: vec![],
+            signing_tools_missing: vec![],
         }
     }
 
     #[test]
     fn runner_choice() {
-        assert_eq!(choose_runner(Runner::Auto, &host("linux", true, true), false).unwrap(), Runner::Native);
-        assert_eq!(choose_runner(Runner::Auto, &host("macos", false, true), false).unwrap(), Runner::Docker);
-        assert_eq!(choose_runner(Runner::Auto, &host("windows", false, true), false).unwrap(), Runner::Docker);
-        assert!(choose_runner(Runner::Auto, &host("windows", false, false), false).is_err());
-        assert!(choose_runner(Runner::Native, &host("macos", true, false), false).is_err());
+        assert_eq!(choose_runner(Runner::Auto, &host("linux", true, true), false, false).unwrap(), Runner::Native);
+        assert_eq!(choose_runner(Runner::Auto, &host("macos", false, true), false, false).unwrap(), Runner::Docker);
+        assert_eq!(choose_runner(Runner::Auto, &host("windows", false, true), false, false).unwrap(), Runner::Docker);
+        assert!(choose_runner(Runner::Auto, &host("windows", false, false), false, false).is_err());
+        assert!(choose_runner(Runner::Native, &host("macos", true, false), false, false).is_err());
         // An ISO needs xorriso & co natively: fall back to the container.
         let mut h = host("linux", true, true);
         h.iso_tools_missing = vec!["xorriso".into()];
-        assert_eq!(choose_runner(Runner::Auto, &h, true).unwrap(), Runner::Docker);
-        assert!(choose_runner(Runner::Native, &h, true).is_err());
+        assert_eq!(choose_runner(Runner::Auto, &h, true, false).unwrap(), Runner::Docker);
+        assert!(choose_runner(Runner::Native, &h, true, false).is_err());
     }
 
     #[test]
     fn docker_plan_mounts_context() {
         let tmp = std::env::temp_dir();
         let mut out = Output::default();
-        let steps = plan(&tmp, "my-os", &out, Runner::Docker, &host("macos", false, true)).unwrap();
+        let steps =
+            plan(&tmp, "my-os", &out, Runner::Docker, &host("macos", false, true), Protection::default()).unwrap();
         assert_eq!(steps.len(), 3);
         assert!(steps[1].args.iter().any(|a| a.ends_with(":/work")));
         assert!(steps[2].args.contains(&"mkosi.output/my-os.qcow2".to_string()));
 
         out.target = crate::recipe::OutputTarget::Iso;
-        let steps = plan(&tmp, "my-os", &out, Runner::Docker, &host("macos", false, true)).unwrap();
+        let steps =
+            plan(&tmp, "my-os", &out, Runner::Docker, &host("macos", false, true), Protection::default()).unwrap();
         assert_eq!(steps.len(), 3);
         assert!(steps[2].args.contains(&"./build-iso.sh".to_string()));
         assert_eq!(artifact_path(&tmp, "my-os", &out).extension().unwrap(), "iso");
 
         out.target = crate::recipe::OutputTarget::Usb;
-        let steps = plan(&tmp, "my-os", &out, Runner::Docker, &host("macos", false, true)).unwrap();
+        let steps =
+            plan(&tmp, "my-os", &out, Runner::Docker, &host("macos", false, true), Protection::default()).unwrap();
         assert_eq!(steps.len(), 2, "a persistent USB stick takes the raw disk image as is");
+    }
+
+    #[test]
+    fn encrypted_builds_get_the_passphrase() {
+        let tmp = std::env::temp_dir().join(format!("lf-pass-{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let out = Output::default();
+        let enc = Protection { encrypted: true, secure_boot: false };
+        let native = plan(&tmp, "my-os", &out, Runner::Native, &host("linux", true, false), enc).unwrap();
+        assert!(native[0].args.iter().any(|a| a.starts_with("--passphrase=") && a.ends_with(PASSPHRASE_FILE)));
+        let docker = plan(&tmp, "my-os", &out, Runner::Docker, &host("macos", false, true), enc).unwrap();
+        let script = docker[1].args.last().unwrap();
+        assert!(script.contains("install -m 600") && script.contains("--passphrase=/run/lf.passphrase"));
+        let clear =
+            plan(&tmp, "my-os", &out, Runner::Native, &host("linux", true, false), Protection::default()).unwrap();
+        assert!(!clear[0].args.iter().any(|a| a.starts_with("--passphrase")));
+
+        // The file exists only during the build, without a trailing newline, owner-only.
+        let file = tmp.join(PASSPHRASE_FILE);
+        with_passphrase(&tmp, Some("correct horse"), || {
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), "correct horse");
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+            }
+            Err::<(), _>(BuildError::NoRunner("boom".into()))
+        })
+        .unwrap_err();
+        assert!(!file.exists(), "removed even when the build fails");
+        assert!(check_passphrase("short").is_err());
+        assert!(check_passphrase("line\nbreak!").is_err());
+        assert!(check_passphrase("long enough").is_ok());
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn secure_boot_plans_sign_with_the_user_keys() {
+        let tmp = std::env::temp_dir().join(format!("lf-sbplan-{}", std::process::id()));
+        let keys = tmp.join("keys");
+        std::fs::create_dir_all(&tmp).unwrap();
+        let out = Output { target: crate::recipe::OutputTarget::Iso, ..Default::default() };
+        let sb = Protection { encrypted: false, secure_boot: true };
+        // Keys missing: they are created first, then used by mkosi and build-iso.sh.
+        let native =
+            plan_with_keys(&tmp, "my-os", &out, Runner::Native, &host("linux", true, false), sb, &keys).unwrap();
+        assert!(native[0].label.contains("Secure Boot keys"));
+        assert!(native[1].args.iter().any(|a| a.starts_with("--secure-boot-key=") && a.ends_with("db.key")));
+        assert!(native[2].args.iter().any(|a| a.ends_with("keys")), "build-iso.sh gets the keys");
+        let docker =
+            plan_with_keys(&tmp, "my-os", &out, Runner::Docker, &host("macos", false, true), sb, &keys).unwrap();
+        let build = docker.iter().find(|s| s.label.starts_with("mkosi build")).unwrap();
+        assert!(build.args.iter().any(|a| a.ends_with(":/keys:ro")));
+        assert!(build.args.last().unwrap().contains("--secure-boot-key=/run/lf-sb.key"));
+        let iso = docker.iter().find(|s| s.label.starts_with("assemble")).unwrap();
+        assert_eq!(iso.args.last().unwrap(), "/keys");
+        // A signed ISO needs sbsigntools natively, else the container.
+        let mut h = host("linux", true, true);
+        h.signing_tools_missing = vec!["sbsign".into()];
+        assert_eq!(choose_runner(Runner::Auto, &h, true, true).unwrap(), Runner::Docker);
+        assert_eq!(
+            choose_runner(Runner::Auto, &h, false, true).unwrap(),
+            Runner::Native,
+            "mkosi signs disk images itself"
+        );
+        assert!(choose_runner(Runner::Native, &h, true, true).is_err());
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

@@ -45,6 +45,17 @@ pub fn mkosi_conf(ctx: &Ctx) -> String {
         _ => "systemd-boot",
     };
     let _ = writeln!(s, "\n[Content]\nBootable=yes\nBootloader={bootloader}");
+    if r.disk.encryption {
+        // The boot initrd unlocks the root partition: systemd finds it by its
+        // type and asks for the passphrase (systemd-gpt-auto-generator).
+        let mut initrd = info.luks.initrd.clone();
+        if ctx.distro == Distro::Debian && ctx.release == "bookworm" {
+            initrd.retain(|p| p != "systemd-cryptsetup");
+        }
+        if !initrd.is_empty() {
+            let _ = writeln!(s, "InitrdPackages={}", initrd.join(" "));
+        }
+    }
     let cmdline = system::kernel_cmdline(ctx);
     let _ = writeln!(s, "KernelCommandLine={}", cmdline.join(" "));
     let _ = writeln!(s, "Hostname={}", r.base.hostname);
@@ -65,6 +76,12 @@ pub fn mkosi_conf(ctx: &Ctx) -> String {
     for p in pkgs {
         let _ = writeln!(s, "    {p}");
     }
+    if r.disk.secure_boot {
+        // Signed with the user's keys (lf build passes --secure-boot-key and
+        // --secure-boot-certificate); systemd-boot enrolls them once, in
+        // Setup Mode, from /loader/keys/auto.
+        s.push_str("\n[Validation]\nSecureBoot=yes\nSecureBootAutoEnroll=yes\n");
+    }
     s
 }
 
@@ -80,7 +97,9 @@ pub fn repart(ctx: &Ctx) -> Vec<(String, String)> {
         ),
     )];
     let (_, root_gb, swap_gb, home_gb) = layout(d);
-    let mut root = format!("[Partition]\nType=root\nFormat={fs}\nCopyFiles=/\nSizeMinBytes={root_gb}G\n");
+    // LUKS2 with the passphrase given at build time (mkosi --passphrase).
+    let encrypt = if super::live::encrypted_image(ctx.recipe) { "Encrypt=key-file\n" } else { "" };
+    let mut root = format!("[Partition]\nType=root\nFormat={fs}\nCopyFiles=/\nSizeMinBytes={root_gb}G\n{encrypt}");
     if d.home_partition {
         root.push_str("ExcludeFilesTarget=/home/\n");
     }
@@ -107,7 +126,7 @@ pub fn repart(ctx: &Ctx) -> Vec<(String, String)> {
     if home_gb > 0 {
         out.push((
             "mkosi.repart/30-home.conf".into(),
-            format!("[Partition]\nType=home\nFormat={fs}\nCopyFiles=/home:/\nSizeMinBytes={home_gb}G\n"),
+            format!("[Partition]\nType=home\nFormat={fs}\nCopyFiles=/home:/\nSizeMinBytes={home_gb}G\n{encrypt}"),
         ));
     }
     out
@@ -130,8 +149,21 @@ fn build_sh(ctx: &Ctx) -> String {
         "raw" => format!("echo \"==> mkosi.output/{id}.raw\"\n"),
         f => format!("qemu-img convert -p -O {f} \"mkosi.output/{id}.raw\" \"mkosi.output/{id}.{f}\"\necho \"==> mkosi.output/{id}.{f}\"\n"),
     };
+    let mut mkosi = String::new();
+    let mut args = String::from("--tools-tree=default --force");
+    if super::live::encrypted_image(ctx.recipe) {
+        mkosi.push_str("# Encrypted disk (LUKS2): the passphrase is read from mkosi.passphrase\n# (mode 0600, no trailing newline). `lf build` writes it for the build only.\n[ -f mkosi.passphrase ] || { echo \"!! write the LUKS passphrase to mkosi.passphrase (chmod 600)\" >&2; exit 1; }\n");
+        args.push_str(" --passphrase=mkosi.passphrase");
+    }
+    if ctx.recipe.disk.secure_boot {
+        mkosi.push_str("# Secure Boot: the folder of your keys (db.key, db.crt, db.cer), made once by `lf build`.\nSB=${LF_SECURE_BOOT_KEYS:?set LF_SECURE_BOOT_KEYS to the folder of your Secure Boot keys (~/LinuxFactory/secureboot)}\n");
+        args.push_str(" --secure-boot-key=\"$SB/db.key\" --secure-boot-certificate=\"$SB/db.crt\"");
+    }
+    let _ = writeln!(mkosi, "mkosi {args} build");
+    let convert =
+        if ctx.recipe.disk.secure_boot { convert.replace("build-iso.sh", "build-iso.sh \"$SB\"") } else { convert };
     format!(
-        "#!/bin/sh\n{}# Builds the image natively on Linux (needs mkosi {MKOSI_VERSION}+ and root).\n# On Windows/macOS use `lf build`, which runs this inside a container.\nset -eu\ncd \"$(dirname \"$0\")\"\nmkosi --tools-tree=default --force build\n{convert}",
+        "#!/bin/sh\n{}# Builds the image natively on Linux (needs mkosi {MKOSI_VERSION}+ and root).\n# On Windows/macOS use `lf build`, which runs this inside a container.\nset -eu\ncd \"$(dirname \"$0\")\"\n{mkosi}{convert}",
         ctx.header("#")
     )
 }

@@ -433,13 +433,25 @@ where
 fn build_start(args: &Value) -> ApiResult {
     let r = recipe_arg(args)?;
     let runner: Runner = str_arg(args, "runner").unwrap_or("auto").parse()?;
+    // An image encrypted at build time needs its passphrase now; it is never
+    // stored in the recipe.
+    let passphrase = if gen::live::encrypted_image(&r) {
+        let p = str_arg(args, "passphrase").unwrap_or("").to_string();
+        build::check_passphrase(&p).map_err(|e| e.get(lang_arg(args)).to_string())?;
+        Some(p)
+    } else {
+        None
+    };
     let (dir, ctx) = write_context(&r, None, &workdir(args))?;
     let output = r.output.clone();
+    let secure_boot = r.disk.secure_boot;
     let image_id = ctx.image_id.clone();
     let dir_s = dir.display().to_string();
     let id = start_job(dir_s.clone(), move |log| {
         log(&format!("==> build context written to {}", dir.display()));
-        let path = build::build_context_dir(&dir, &image_id, &output, runner, |l| log(l)).map_err(|e| e.to_string())?;
+        let path =
+            build::build_context_dir(&dir, &image_id, &output, runner, passphrase.as_deref(), secure_boot, |l| log(l))
+                .map_err(|e| e.to_string())?;
         Ok((path.display().to_string(), format!("==> image ready: {}", path.display())))
     });
     Ok(json!({ "id": id, "dir": dir_s }))
@@ -521,6 +533,7 @@ fn vm_start(args: &Value) -> ApiResult {
         opts.gl = s.gl;
     }
     opts.snapshot = args.get("snapshot").and_then(Value::as_bool).unwrap_or(false);
+    opts.secure_boot = vm::built_for_secure_boot(&path);
     if vm::is_iso(&path) {
         opts.disks.extend(vm::install_test_disk(&path));
     }

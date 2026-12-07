@@ -7,7 +7,7 @@
   import Slider from '../ui/Slider.svelte';
   import Segmented from '../ui/Segmented.svelte';
   import Icon from '../Icon.svelte';
-  import { app, downloadToml, exportContext, isTauri, issues, outputKind, runVm, startBuild, tr } from '../../lib/state.svelte';
+  import { app, downloadToml, encryptedImage, exportContext, isTauri, issues, outputKind, passphraseProblem, runVm, secret, startBuild, tr } from '../../lib/state.svelte';
 
   const r = $derived(app.recipe);
   const o = $derived(r.output);
@@ -17,7 +17,11 @@
   const kind = $derived(outputKind());
   const live = $derived(kind === 'iso');
   const isoMissing: string[] = $derived(h?.iso_tools_missing ?? []);
-  const nativeOk = $derived(!!h && h.os === 'linux' && !!h.mkosi && (!live || isoMissing.length === 0));
+  // Secure Boot: openssl makes the keys; a signed ISO also needs sbsigntools.
+  const signMissing: string[] = $derived(
+    r.disk.secure_boot ? (h?.signing_tools_missing ?? []).filter((t: string) => live || t === 'openssl') : [],
+  );
+  const nativeOk = $derived(!!h && h.os === 'linux' && !!h.mkosi && (!live || isoMissing.length === 0) && signMissing.length === 0);
   const canBuild = $derived(!!h && (nativeOk || h.docker_running || h.podman));
   const canRun = $derived(!!h && h.qemu && h.ovmf);
   const building = $derived(app.build?.state === 'running');
@@ -149,6 +153,11 @@
           <Icon name={isoMissing.length ? 'x' : 'check'} size={13} /> {tr('Outils ISO', 'ISO tools')}{isoMissing.length ? ` (${tr('manque', 'missing')} ${isoMissing.join(', ')} : ${tr('le conteneur les fournit', 'the container provides them')})` : ''}
         </div>
       {/if}
+      {#if r.disk.secure_boot && h.os === 'linux'}
+        <div class="wide" class:ok={!signMissing.length} title={signMissing.join(', ')}>
+          <Icon name={signMissing.length ? 'x' : 'check'} size={13} /> {tr('Signature Secure Boot', 'Secure Boot signing')}{signMissing.length ? ` (${tr('manque', 'missing')} ${signMissing.join(', ')} : ${tr('le conteneur les fournit', 'the container provides them')})` : ''}
+        </div>
+      {/if}
     </div>
     {#if !canBuild}
       <p class="note">{tr('Pour construire, installe Docker Desktop (Windows, macOS, Linux) ou mkosi (Linux). La première construction télécharge l’outil et les paquets.', 'To build, install Docker Desktop (Windows, macOS, Linux) or mkosi (Linux). The first build downloads the tool and the packages.')}</p>
@@ -157,15 +166,32 @@
       <p class="note">{tr('Pour tester en VM : QEMU avec le firmware UEFI (Linux : qemu + ovmf/edk2 ; macOS : brew install qemu ; Windows : qemu.org).', 'To test in a VM: QEMU with UEFI firmware (Linux: qemu + ovmf/edk2; macOS: brew install qemu; Windows: qemu.org).')}</p>
     {/if}
   {/if}
+  {#if r.disk.encryption}
+    <div class="luks">
+      <div class="luks-head"><Icon name="lock" size={14} /> {tr('Disque chiffré (LUKS2)', 'Encrypted disk (LUKS2)')}</div>
+      {#if encryptedImage()}
+        <p class="note">{tr('Phrase de passe demandée à chaque démarrage. Elle sert à la construction puis est effacée : elle n’est jamais enregistrée dans la recette. Oubliée, les données sont perdues.', 'Passphrase asked at every boot. It is used for the build, then erased: it is never saved in the recipe. Forget it and the data is lost.')}</p>
+        <Row label={tr('Phrase de passe', 'Passphrase')}>
+          <input type="password" autocomplete="new-password" bind:value={secret.luks} placeholder={tr('8 caractères au moins', 'at least 8 characters')} />
+        </Row>
+        <Row label={tr('Confirmation', 'Confirm')}>
+          <input type="password" autocomplete="new-password" bind:value={secret.confirm} />
+        </Row>
+        {#if secret.luks && passphraseProblem()}<p class="note err">{passphraseProblem()}</p>{/if}
+      {:else}
+        <p class="note">{tr('Le système live reste en clair. L’installeur chiffre le disque et demande la phrase de passe pendant l’installation.', 'The live system stays in clear. The installer encrypts the disk and asks for the passphrase during installation.')}</p>
+      {/if}
+    </div>
+  {/if}
   <Row label={tr('Méthode', 'Method')}>
     <select bind:value={runner}>
       <option value="auto">{tr('Automatique', 'Automatic')}</option>
-      <option value="native" disabled={live && isoMissing.length > 0}>mkosi (Linux)</option>
+      <option value="native" disabled={(live && isoMissing.length > 0) || signMissing.length > 0}>mkosi (Linux)</option>
       <option value="docker">Docker</option>
       <option value="podman">Podman</option>
     </select>
   </Row>
-  <button class="primary" disabled={building || errors > 0} onclick={() => startBuild(runner)}>
+  <button class="primary" disabled={building || errors > 0 || !!passphraseProblem()} onclick={() => startBuild(runner)}>
     <Icon name="hammer" size={15} /> {buildLabel}
   </button>
   {#if errors}<p class="note err">{errors} {tr('erreur(s) à corriger d’abord', 'error(s) to fix first')}</p>{/if}
@@ -218,4 +244,19 @@
   .row2:empty { display: none; }
   .artifact { display: flex; gap: 6px; align-items: center; font-size: 11.5px; }
   code { font-family: ui-monospace, Menlo, monospace; font-size: 11px; word-break: break-all; color: var(--fg-2); }
+  .luks {
+    border: 1px solid var(--line);
+    border-left: 2px solid var(--accent);
+    padding: 8px 10px;
+    margin: 6px 0 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .luks-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+  }
 </style>

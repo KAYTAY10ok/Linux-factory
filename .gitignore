@@ -9,5 +9,6 @@
 *.qcow2
 *.raw
 mkosi.cache/
+mkosi.pkgcache/
 mkosi.output/
 .DS_Store

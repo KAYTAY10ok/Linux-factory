@@ -274,10 +274,10 @@ pub fn risk(node: &str) -> Risk {
         ),
         "encryption" => (
             Medium,
-            "Pas encore appliqué : l’image n’est pas chiffrée. Une fois disponible : mot de passe perdu = données perdues.",
-            "Not applied yet: the image is not encrypted. Once available: a lost passphrase means lost data.",
-            "Laisse désactivé tant que la fonction n’est pas prête.",
-            "Leave it off until the feature is ready.",
+            "Phrase de passe perdue = données perdues : personne ne peut la retrouver. Sans clavier au démarrage (serveur, écran cassé), le système reste bloqué à la demande.",
+            "A lost passphrase means lost data: nobody can recover it. With no keyboard at boot (server, broken screen), the system waits at the prompt.",
+            "Note la phrase de passe ailleurs. Une phrase oubliée ne se récupère pas : seule une réinstallation rend le disque utilisable.",
+            "Write the passphrase down somewhere else. A forgotten one cannot be recovered: only a reinstall makes the disk usable again.",
         ),
         "swap" => (
             Low,
@@ -296,10 +296,10 @@ pub fn risk(node: &str) -> Risk {
         // ── Boot ──
         "uefi" => (
             High,
-            "Le micrologiciel UEFI choisit quoi démarrer : une image non signée ne démarre pas si Secure Boot est actif, et un vieux BIOS (non UEFI) ne la voit pas.",
-            "The UEFI firmware chooses what to boot: an unsigned image does not boot while Secure Boot is on, and an old (non-UEFI) BIOS does not see it.",
-            "Dans le setup du PC (F2, Suppr ou Échap au démarrage) : désactive Secure Boot et active le mode UEFI. Linux Factory ne modifie jamais le micrologiciel.",
-            "In the PC setup (F2, Del or Esc at power-on): turn Secure Boot off and enable UEFI mode. Linux Factory never changes the firmware.",
+            "Le micrologiciel UEFI choisit quoi démarrer : une image non signée par une clé qu’il connaît ne démarre pas si Secure Boot est actif, et un vieux BIOS (non UEFI) ne la voit pas.",
+            "The UEFI firmware chooses what to boot: an image not signed by a key it knows does not boot while Secure Boot is on, and an old (non-UEFI) BIOS does not see it.",
+            "Dans le setup du PC (F2, Suppr ou Échap au démarrage) : désactive Secure Boot, ou passe-le en mode Setup pour enrôler tes clés, et active le mode UEFI. Linux Factory ne modifie le micrologiciel que si tu enrôles tes clés depuis le menu de démarrage.",
+            "In the PC setup (F2, Del or Esc at power-on): turn Secure Boot off, or put it in Setup Mode to enroll your keys, and enable UEFI mode. Linux Factory changes the firmware only when you enroll your keys from the boot menu.",
         ),
         "bootloader" => (
             High,
@@ -777,8 +777,8 @@ pub fn knobs(node: &str, r: &Recipe, catalog: &Catalog) -> Vec<Knob> {
             vec![
                 c("true", "activé", "on").risk(
                     High,
-                    "Pas encore géré : l’image n’est pas signée. Sur un PC où Secure Boot est actif, elle ne démarre pas tant qu’il n’est pas désactivé dans le setup.",
-                    "Not supported yet: the image is not signed. On a PC with Secure Boot on, it does not boot until you turn it off in the setup.",
+                    "Signée avec TES clés : le PC doit les enrôler une fois (mode Setup), ce qui remplace les clés du constructeur. Sur certains portables, des cartes (GPU) signées par Microsoft ne démarrent plus ; une mise à jour du noyau faite sur la machine n’est pas signée.",
+                    "Signed with YOUR keys: the PC must enroll them once (Setup Mode), which replaces the maker's keys. On some laptops, cards (GPUs) signed by Microsoft stop working; a kernel update made on the machine is not signed.",
                 ),
                 c("false", "désactivé", "off"),
             ],
@@ -925,8 +925,8 @@ pub fn knobs(node: &str, r: &Recipe, catalog: &Catalog) -> Vec<Knob> {
             vec![
                 c("true", "activé", "on").risk(
                     Medium,
-                    "Pas encore appliqué : l’image n’est pas chiffrée malgré cette option.",
-                    "Not applied yet: the image is not encrypted despite this option.",
+                    "LUKS2 : la phrase de passe est demandée à chaque démarrage. Perdue, les données le sont aussi. Demande systemd-boot.",
+                    "LUKS2: the passphrase is asked at every boot. Lose it and the data is lost too. Needs systemd-boot.",
                 ),
                 c("false", "désactivé", "off"),
             ],

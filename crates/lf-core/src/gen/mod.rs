@@ -88,7 +88,7 @@ impl BuildContext {
     /// files are overwritten; build caches/outputs are kept.
     pub fn write_to(&self, dir: &std::path::Path) -> std::io::Result<()> {
         // Clean previously generated trees so removed files do not linger.
-        for sub in [ROOT, "mkosi.repart", "mkosi.sandbox", "mkosi.conf.d"] {
+        for sub in [ROOT, "mkosi.repart", "mkosi.sandbox", "mkosi.skeleton", "mkosi.conf.d"] {
             let p = dir.join(sub);
             if p.exists() {
                 std::fs::remove_dir_all(&p)?;
@@ -550,5 +550,81 @@ mod tests {
         let fb = ctx.file(&format!("{ROOT}{LF_LIB}/firstboot.sh")).unwrap().text().unwrap().to_string();
         assert!(!fb.contains("lf_grow"), "a VM disk does not grow");
         syntax_ok(&ctx);
+    }
+
+    #[test]
+    fn secure_boot_signing() {
+        let c = Catalog::get();
+        for d in Distro::ALL {
+            let mut r = rec("nord", *d);
+            r.disk.secure_boot = true;
+            let ctx = render(&r, c, &RenderOptions::default()).unwrap_or_else(|e| panic!("{d}: {e:?}"));
+            let text = |p: &str| ctx.file(p).and_then(|f| f.text()).unwrap().to_string();
+            assert!(text("mkosi.conf").contains("[Validation]\nSecureBoot=yes\nSecureBootAutoEnroll=yes"), "{d}");
+            assert!(text("build.sh").contains("--secure-boot-key=\"$SB/db.key\""));
+            r.output.target = OutputTarget::Iso;
+            let ctx = render(&r, c, &RenderOptions::default()).unwrap();
+            let iso = ctx.file("build-iso.sh").and_then(|f| f.text()).unwrap().to_string();
+            assert!(iso.contains("SB=${1:?"), "the keys folder is required");
+            assert!(iso.contains("sbsign --key \"$SB/db.key\""));
+            assert!(iso.contains("sbvarsign --key") && iso.contains("::/loader/keys/linux-factory"));
+            assert!(iso.contains("secure-boot-enroll if-safe"));
+            assert!(iso.contains(crate::secureboot::OWNER_GUID));
+            assert!(ctx.files.iter().all(|f| !f.path.ends_with(".key")), "no private key in a build context");
+            syntax_ok(&ctx);
+        }
+        // Without Secure Boot, nothing is signed.
+        let mut r = rec("nord", Distro::Arch);
+        r.output.target = OutputTarget::Iso;
+        let ctx = render(&r, c, &RenderOptions::default()).unwrap();
+        let iso = ctx.file("build-iso.sh").and_then(|f| f.text()).unwrap().to_string();
+        assert!(!iso.contains("sbsign") && !iso.contains("secure-boot-enroll"));
+        assert!(!ctx.file("mkosi.conf").unwrap().text().unwrap().contains("SecureBoot"));
+    }
+
+    #[test]
+    fn luks_encryption() {
+        let c = Catalog::get();
+        for d in Distro::ALL {
+            // VM / persistent stick: mkosi encrypts the image itself.
+            let mut r = rec("nord", *d);
+            r.disk.encryption = true;
+            r.disk.home_partition = true;
+            let ctx = render(&r, c, &RenderOptions::default()).unwrap_or_else(|e| panic!("{d}: {e:?}"));
+            let text = |p: &str| ctx.file(p).and_then(|f| f.text()).unwrap().to_string();
+            assert!(text("mkosi.repart/10-root.conf").contains("Encrypt=key-file"), "{d}");
+            assert!(text("mkosi.repart/30-home.conf").contains("Encrypt=key-file"), "{d}");
+            assert!(!text("mkosi.repart/00-esp.conf").contains("Encrypt"), "the ESP stays in clear");
+            let conf = text("mkosi.conf");
+            let initrd = &c.distro(*d).luks.initrd;
+            assert!(
+                !initrd.is_empty() && conf.contains(&format!("InitrdPackages={}", initrd.join(" "))),
+                "{d}: {conf}"
+            );
+            assert!(ctx.resolved.native.contains("cryptsetup"));
+            assert!(text("build.sh").contains("--passphrase=mkosi.passphrase"));
+            assert!(ctx.files.iter().all(|f| !f.path.contains("passphrase")), "no passphrase is ever rendered");
+
+            // ISO: the image stays clear, the installer encrypts the disk it writes.
+            r.output.target = OutputTarget::Iso;
+            let ctx = render(&r, c, &RenderOptions::default()).unwrap();
+            let text = |p: &str| ctx.file(p).and_then(|f| f.text()).unwrap().to_string();
+            assert!(!text("mkosi.repart/10-root.conf").contains("Encrypt"), "{d}");
+            assert!(text("mkosi.conf").contains("InitrdPackages="), "the installed system unlocks its disk");
+            let inst = text(&format!("{ROOT}{}", live::INSTALLER));
+            assert!(inst.contains("ENCRYPT=1") && inst.contains("cryptsetup reencrypt --encrypt --type luks2"));
+            assert!(inst.contains("--passphrase-file"));
+            let fb = text(&format!("{ROOT}{LF_LIB}/firstboot.sh"));
+            assert!(fb.contains("cryptsetup resize"), "growth follows the LUKS device");
+            syntax_ok(&ctx);
+        }
+        // Debian 12 has systemd-cryptsetup inside systemd.
+        let mut r = rec("nord", Distro::Debian);
+        r.base.release = "bookworm".into();
+        r.desktop.environment = Environment::Gnome;
+        r.disk.encryption = true;
+        let ctx = render(&r, c, &RenderOptions::default()).unwrap();
+        assert!(!ctx.resolved.native.contains("systemd-cryptsetup"));
+        assert!(!ctx.file("mkosi.conf").unwrap().text().unwrap().contains("InitrdPackages=systemd-cryptsetup"));
     }
 }

@@ -27,7 +27,10 @@
     <select bind:value={d.bootloader}>{#each loaders as l}<option value={l}>{label(l, app.lang)}</option>{/each}</select>
   </Row>
   <Row label={tr('Délai du menu', 'Menu timeout')} path="system.boot.timeout"><Slider bind:value={r.system.boot.timeout} min={0} max={30} unit="s" /></Row>
-  <Toggle bind:checked={d.secure_boot} label={tr('Secure Boot (signature de l’image)', 'Secure Boot (image signing)')} />
+  <Toggle bind:checked={d.secure_boot} label={tr('Secure Boot (signée avec tes clés)', 'Secure Boot (signed with your keys)')} />
+  {#if d.secure_boot}
+    <p class="hint-sb">{tr('Tes clés sont créées une fois (~/LinuxFactory/secureboot) : sauvegarde-les. Le PC les enrôle en mode Setup : tout seul en VM, depuis le menu de démarrage sur un PC. Enrôler remplace les clés du constructeur.', 'Your keys are created once (~/LinuxFactory/secureboot): back them up. The PC enrolls them in Setup Mode: by itself in a VM, from the boot menu on a PC. Enrolling replaces the maker’s keys.')}</p>
+  {/if}
 </Section>
 
 <Section title="Initramfs" hint={tr('Le mini-système chargé en mémoire qui monte la racine (et la déchiffre).', 'The small in-memory system that mounts (and unlocks) the root.')}>
@@ -56,4 +59,5 @@
 <style>
   .final { display: flex; flex-direction: column; gap: 4px; }
   .final code { font: 11px/1.5 var(--mono); color: var(--accent-2); background: var(--bg-0); border: 1px solid var(--line); padding: 5px 7px; word-break: break-all; }
+  .hint-sb { margin: 2px 0 6px; font-size: 11.5px; color: var(--muted); line-height: 1.45; }
 </style>

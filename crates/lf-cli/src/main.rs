@@ -820,7 +820,7 @@ fn build_cmd(
     let (dir, ctx) = api::write_context(&r, None, &base).map_err(|e| anyhow!(e))?;
     ui::ok(&format!("{} → {}", t("Contexte de build généré", "Build context written"), dir.display()));
     let host = host::detect();
-    let runner = match build::choose_runner(runner, &host, r.output.is_live()) {
+    let runner = match build::choose_runner(runner, &host, r.output.is_live(), r.disk.secure_boot) {
         Ok(r) => r,
         // A dry run still shows what would run, with Docker as the fallback.
         Err(e) if dry_run => {
@@ -833,7 +833,9 @@ fn build_cmd(
         }
         Err(e) => return Err(e.into()),
     };
-    let steps = build::plan(&dir, &ctx.image_id, &r.output, runner, &host)?;
+    let prot = build::Protection::of(&r);
+    let encrypted = prot.encrypted;
+    let steps = build::plan(&dir, &ctx.image_id, &r.output, runner, &host, prot)?;
     if dry_run {
         for s in &steps {
             let cwd = s.cwd.as_ref().map(|c| format!("(cd {}) ", c.display())).unwrap_or_default();
@@ -841,6 +843,7 @@ fn build_cmd(
         }
         return Ok(());
     }
+    let passphrase = if encrypted { Some(luks_passphrase()?) } else { None };
     ui::title(&format!("{} ({:?})", t("Construction de l'image", "Building the image"), runner));
     println!(
         "{}",
@@ -849,16 +852,15 @@ fn build_cmd(
             "The first build downloads packages: expect 5 to 30 minutes."
         ))
     );
-    build::run_plan(
-        &steps,
-        |line| {
+    build::with_passphrase(&dir, passphrase.as_deref(), || {
+        build::run_plan(&steps, |line| {
             if line.starts_with("==>") {
                 println!("{}", ui::cyan(line))
             } else {
                 println!("{line}")
             }
-        },
-    )?;
+        })
+    })?;
     let artifact = build::artifact_path(&dir, &ctx.image_id, &r.output);
     ui::ok(&format!("{} {}", t("Image prête :", "Image ready:"), artifact.display()));
     if r.output.target == OutputTarget::Usb || r.output.is_live() {
@@ -883,6 +885,36 @@ fn build_cmd(
         println!("{} lf run {}", ui::dim(t("Tester :", "Test:")), recipe.display());
     }
     Ok(())
+}
+
+/// Passphrase of an image encrypted at build time: `LF_LUKS_PASSPHRASE`, or
+/// asked twice in the terminal. Never stored.
+fn luks_passphrase() -> Result<String> {
+    use std::io::IsTerminal;
+    let p = match std::env::var("LF_LUKS_PASSPHRASE") {
+        Ok(p) if !p.is_empty() => p,
+        _ if std::io::stdin().is_terminal() => {
+            println!(
+                "{}",
+                ui::yellow(t(
+                    "Disque chiffré (LUKS2) : choisis la phrase de passe demandée à chaque démarrage. Sans elle, les données sont perdues.",
+                    "Encrypted disk (LUKS2): choose the passphrase asked at every boot. Without it, the data is lost."
+                ))
+            );
+            inquire::Password::new(t("Phrase de passe", "Passphrase"))
+                .with_display_mode(inquire::PasswordDisplayMode::Masked)
+                .with_custom_confirmation_message(t("Confirme la phrase de passe", "Confirm the passphrase"))
+                .prompt()?
+        }
+        _ => {
+            return Err(anyhow!(t(
+                "Disque chiffré : donne la phrase de passe dans LF_LUKS_PASSPHRASE (aucun terminal pour la demander).",
+                "Encrypted disk: give the passphrase in LF_LUKS_PASSPHRASE (no terminal to ask for it)."
+            )))
+        }
+    };
+    build::check_passphrase(&p).map_err(|e| anyhow!(e.get(ui::lang()).to_string()))?;
+    Ok(p)
 }
 
 fn run_vm(
@@ -916,6 +948,26 @@ fn run_vm(
     }
     if !image.is_file() && !dry_run {
         bail!("{} {} — lf build", t("image introuvable :", "image not found:"), image.display());
+    }
+    opts.secure_boot = vm::built_for_secure_boot(&image);
+    if opts.secure_boot {
+        if vm::find_ovmf_secboot().is_some() {
+            println!(
+                "{}",
+                ui::dim(t(
+                    "Secure Boot : firmware en mode Setup, systemd-boot enrôle tes clés au premier démarrage.",
+                    "Secure Boot: firmware in Setup Mode, systemd-boot enrolls your keys on first boot."
+                ))
+            );
+        } else {
+            println!(
+                "{}",
+                ui::yellow(t(
+                    "Secure Boot : firmware OVMF « secboot » introuvable, la VM démarre sans vérification.",
+                    "Secure Boot: no OVMF \"secboot\" firmware found, the VM boots without verification."
+                ))
+            );
+        }
     }
     if vm::is_iso(&image) && !dry_run {
         if let Some(d) = vm::install_test_disk(&image) {
@@ -1164,11 +1216,11 @@ fn doctor() -> Result<()> {
         },
     );
     println!();
-    match build::choose_runner(Runner::Auto, &h, false) {
+    match build::choose_runner(Runner::Auto, &h, false, false) {
         Ok(r) => ui::ok(&format!("{} {r:?}", t("Construction possible avec", "Can build with"))),
         Err(e) => println!("{} {e}", ui::yellow("!")),
     }
-    match build::choose_runner(Runner::Auto, &h, true) {
+    match build::choose_runner(Runner::Auto, &h, true, false) {
         Ok(r) => ui::ok(&format!("{} {r:?}", t("ISO possible avec", "ISO possible with"))),
         Err(e) => println!("{} {e}", ui::yellow("!")),
     }

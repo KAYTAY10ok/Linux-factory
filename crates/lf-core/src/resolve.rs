@@ -426,6 +426,10 @@ pub fn resolve(recipe: &Recipe, catalog: &Catalog) -> Resolved {
     }
     if recipe.disk.encryption {
         add("cryptsetup", &mut r);
+        // Debian 12 still ships systemd-cryptsetup inside systemd.
+        if d == Distro::Debian && recipe.base.release == "bookworm" {
+            r.native.remove("systemd-cryptsetup");
+        }
     }
 
     // Security.

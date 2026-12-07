@@ -36,6 +36,10 @@ grub = ["grub", "efibootmgr"]
 [distros.arch.live]
 packages = ["dracut", "zstd"]
 
+# Encrypted disk (LUKS2): what the boot initrd needs to unlock it.
+[distros.arch.luks]
+initrd = ["cryptsetup"]
+
 
 [distros.debian]
 name = "Debian"
@@ -53,7 +57,7 @@ repositories = ["main", "contrib", "non-free", "non-free-firmware"]
 base = [
   "systemd", "systemd-sysv", "udev", "dbus", "nano", "less",
   "man-db", "git", "curl", "wget", "unzip", "ca-certificates", "locales", "kbd",
-  "firmware-linux-free", "policykit-1", "xdg-user-dirs",
+  "firmware-linux-free", "polkitd", "xdg-user-dirs",
 ]
 microcode = ["amd64-microcode", "intel-microcode"]
 locale_packages = ["locales"]
@@ -69,6 +73,10 @@ grub = ["grub-efi-amd64"]
 # Live media (ISO, live USB): dracut dmsquash-live initrd + systemd-boot for the ISO menu.
 [distros.debian.live]
 packages = ["dracut-live", "dmsetup", "systemd-boot-efi", "zstd"]
+
+# Encrypted disk (LUKS2): what the boot initrd needs to unlock it.
+[distros.debian.luks]
+initrd = ["systemd-cryptsetup"]
 
 
 [distros.ubuntu]
@@ -104,6 +112,10 @@ grub = ["grub-efi-amd64"]
 [distros.ubuntu.live]
 packages = ["dracut-live", "dmsetup", "systemd-boot-efi", "zstd"]
 
+# Encrypted disk (LUKS2): what the boot initrd needs to unlock it.
+[distros.ubuntu.luks]
+initrd = ["systemd-cryptsetup"]
+
 
 [distros.fedora]
 name = "Fedora"
@@ -138,3 +150,7 @@ grub = ["grub2-efi-x64", "shim-x64", "grub2-tools"]
 # Live media (ISO, live USB): dracut dmsquash-live initrd + systemd-boot for the ISO menu.
 [distros.fedora.live]
 packages = ["dracut-live", "systemd-boot-unsigned", "zstd"]
+
+# Encrypted disk (LUKS2): what the boot initrd needs to unlock it.
+[distros.fedora.luks]
+initrd = ["cryptsetup"]

@@ -568,6 +568,9 @@ name = "cryptsetup"
 category = "system"
 hidden = true
 all = ["cryptsetup"]
+# systemd unlocks the disk at boot with systemd-cryptsetup (its own package on Debian/Ubuntu).
+debian = ["cryptsetup", "systemd-cryptsetup"]
+ubuntu = ["cryptsetup", "systemd-cryptsetup"]
 
 # ───────────────────────── Web ─────────────────────────
 

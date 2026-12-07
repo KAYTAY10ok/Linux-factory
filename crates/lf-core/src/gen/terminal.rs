@@ -88,11 +88,11 @@ fn foot(ctx: &Ctx) -> String {
         h(&ctx.fg().hex()),
         p = a.terminal.padding
     );
-    for i in 0..8 {
-        let _ = writeln!(s, "regular{i}={}", h(&ctx.term[i]));
+    for (i, c) in ctx.term[..8].iter().enumerate() {
+        let _ = writeln!(s, "regular{i}={}", h(c));
     }
-    for i in 0..8 {
-        let _ = writeln!(s, "bright{i}={}", h(&ctx.term[i + 8]));
+    for (i, c) in ctx.term[8..16].iter().enumerate() {
+        let _ = writeln!(s, "bright{i}={}", h(c));
     }
     s
 }

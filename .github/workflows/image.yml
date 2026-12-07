@@ -29,13 +29,21 @@ permissions:
 
 jobs:
   image:
-    name: ISO → live → install → boot (${{ matrix.distro }})
+    name: ISO → live → install → boot (${{ matrix.name }})
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
-        distro: [debian, fedora, arch, ubuntu]
+        include:
+          - { name: debian, distro: debian, set: "" }
+          - { name: fedora, distro: fedora, set: "" }
+          - { name: arch, distro: arch, set: "" }
+          - { name: ubuntu, distro: ubuntu, set: "" }
+          # The installer encrypts the disk (LUKS2), the system unlocks it at boot.
+          - { name: debian-luks, distro: debian, set: "disk.encryption=true" }
+          # Signed with fresh keys, enrolled by systemd-boot, booted with Secure Boot enforced.
+          - { name: arch-secureboot, distro: arch, set: "disk.secure_boot=true" }
     steps:
       - uses: actions/checkout@v4
       - name: Free disk space
@@ -49,7 +57,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
-            qemu-system-x86 qemu-utils ovmf xorriso mtools dosfstools zstd
+            qemu-system-x86 qemu-utils ovmf xorriso mtools dosfstools zstd sbsigntool openssl
           # mkosi sandboxes its tools with user namespaces.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - uses: systemd/mkosi@v25.3
@@ -57,11 +65,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo build -p lf-cli
       - name: Build, boot, install, boot again
-        run: sudo env "PATH=$PATH" .github/scripts/image-test.sh target/debug/lf ${{ matrix.distro }} "$RUNNER_TEMP/image"
+        run: sudo env "PATH=$PATH" .github/scripts/image-test.sh target/debug/lf ${{ matrix.distro }} "$RUNNER_TEMP/image" ${{ matrix.set }}
       - name: Logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: image-${{ matrix.distro }}-logs
+          name: image-${{ matrix.name }}-logs
           path: ${{ runner.temp }}/image/logs
           if-no-files-found: ignore

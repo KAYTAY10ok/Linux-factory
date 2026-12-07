@@ -13,6 +13,7 @@ pub mod knobs;
 pub mod path;
 pub mod recipe;
 pub mod resolve;
+pub mod secureboot;
 pub mod stack;
 pub mod usb;
 pub mod validate;

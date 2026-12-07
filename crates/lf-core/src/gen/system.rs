@@ -170,6 +170,19 @@ pub fn generate(ctx: &Ctx, files: &mut Files) -> Result<(), RenderError> {
         files.add("mkosi.sandbox/etc/apt/preferences.d/linux-factory-backports", pin);
     }
 
+    // ── Fedora: Hyprland left the official repositories after Fedora 42 ──
+    if d == Distro::Fedora && ctx.comps.hyprland {
+        files.root(FEDORA_HYPRLAND_REPO, fedora_hyprland_repo());
+        files.add(format!("mkosi.sandbox{FEDORA_HYPRLAND_REPO}"), fedora_hyprland_repo());
+    }
+
+    // ── Arch: pacman ≥ 7.1 refuses a cache or hook directory that does not
+    // exist, and mkosi 25 does not create them ──
+    if d == Distro::Arch {
+        files.add("mkosi.pkgcache/cache/pacman/pkg/.keep", "");
+        files.add("mkosi.skeleton/etc/pacman.d/hooks/.keep", "");
+    }
+
     // ── First boot ──
     files.root_exec(&format!("{LF_LIB}/firstboot.sh"), firstboot(ctx));
     files.root("/etc/systemd/system/linux-factory-firstboot.service", FIRSTBOOT_UNIT);
@@ -474,6 +487,25 @@ pub fn environment(ctx: &Ctx) -> std::collections::BTreeMap<String, String> {
         env.insert(k.clone(), v.clone());
     }
     env
+}
+
+pub const FEDORA_HYPRLAND_REPO: &str = "/etc/yum.repos.d/linux-factory-hyprland.repo";
+
+/// Hyprland on Fedora: community COPR nett00n/hyprland (a maintained fork of
+/// solopasha/hyprland), at build time and for updates.
+fn fedora_hyprland_repo() -> String {
+    "# Linux Factory: Hyprland is no longer in Fedora's official repositories (since Fedora 43).\n\
+     [copr:copr.fedorainfracloud.org:nett00n:hyprland]\n\
+     name=Copr repo for hyprland owned by nett00n\n\
+     baseurl=https://download.copr.fedorainfracloud.org/results/nett00n/hyprland/fedora-$releasever-$basearch/\n\
+     type=rpm-md\n\
+     skip_if_unavailable=False\n\
+     gpgcheck=1\n\
+     gpgkey=https://download.copr.fedorainfracloud.org/results/nett00n/hyprland/pubkey.gpg\n\
+     repo_gpgcheck=0\n\
+     enabled=1\n\
+     enabled_metadata=1\n"
+        .to_string()
 }
 
 fn backports(ctx: &Ctx) -> (String, String) {
@@ -797,7 +829,7 @@ pub fn firstboot(ctx: &Ctx) -> String {
     let rpmfusion = ctx.distro == Distro::Fedora && r.system.package_manager.nonfree;
     let nvidia_firstboot = nvidia && matches!(ctx.distro, Distro::Fedora | Distro::Ubuntu);
     if res.needs_firstboot_network() || rpmfusion || nvidia_firstboot {
-        out.push_str("step 'waiting for network'\nfor i in $(seq 1 60); do ping -c1 -W2 1.1.1.1 >/dev/null 2>&1 && break; sleep 2; done\n\n");
+        out.push_str("step 'waiting for network'\nfor _ in $(seq 1 60); do ping -c1 -W2 1.1.1.1 >/dev/null 2>&1 && break; sleep 2; done\n\n");
     }
     if r.disk.swap == Swap::File {
         let size = r.disk.swap_size_gb.max(1);

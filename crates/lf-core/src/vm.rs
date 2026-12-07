@@ -14,10 +14,13 @@ pub struct VmOptions {
     pub snapshot: bool,
     /// Extra virtual disks (e.g. a blank disk to try the installer on).
     pub disks: Vec<PathBuf>,
+    /// Secure Boot firmware, variables in Setup Mode: systemd-boot enrolls
+    /// the image's keys on first boot, then only signed code runs.
+    pub secure_boot: bool,
 }
 impl Default for VmOptions {
     fn default() -> Self {
-        VmOptions { memory_mb: 4096, cpus: 4, gl: true, snapshot: false, disks: vec![] }
+        VmOptions { memory_mb: 4096, cpus: 4, gl: true, snapshot: false, disks: vec![], secure_boot: false }
     }
 }
 
@@ -63,13 +66,44 @@ pub fn find_ovmf() -> Option<(PathBuf, Option<PathBuf>)> {
     })
 }
 
+/// Whether an image was built signed for Secure Boot: its build context
+/// (`<dir>/mkosi.output/<image>`) keeps the recipe it was built from.
+pub fn built_for_secure_boot(image: &Path) -> bool {
+    let Some(dir) = image.parent().and_then(Path::parent) else { return false };
+    std::fs::read_to_string(dir.join("recipe.lf.toml"))
+        .ok()
+        .and_then(|t| crate::recipe::Recipe::from_toml(&t).ok())
+        .is_some_and(|r| r.disk.secure_boot)
+}
+
+/// UEFI firmware with Secure Boot (needs SMM): `(code, empty vars template)`.
+pub fn find_ovmf_secboot() -> Option<(PathBuf, PathBuf)> {
+    let candidates: &[(&str, &str)] = &[
+        ("/usr/share/OVMF/OVMF_CODE_4M.secboot.fd", "/usr/share/OVMF/OVMF_VARS_4M.fd"),
+        ("/usr/share/OVMF/OVMF_CODE.secboot.fd", "/usr/share/OVMF/OVMF_VARS.fd"),
+        ("/usr/share/edk2/x64/OVMF_CODE.secboot.4m.fd", "/usr/share/edk2/x64/OVMF_VARS.4m.fd"),
+        ("/usr/share/edk2/ovmf/OVMF_CODE.secboot.fd", "/usr/share/edk2/ovmf/OVMF_VARS.fd"),
+        ("/usr/share/edk2-ovmf/x64/OVMF_CODE.secboot.fd", "/usr/share/edk2-ovmf/x64/OVMF_VARS.fd"),
+        ("/usr/share/qemu/ovmf-x86_64-smm-code.bin", "/usr/share/qemu/ovmf-x86_64-vars.bin"),
+    ];
+    candidates
+        .iter()
+        .find(|(c, v)| Path::new(c).is_file() && Path::new(v).is_file())
+        .map(|(c, v)| (PathBuf::from(c), PathBuf::from(v)))
+}
+
 /// Build the QEMU command line for an image.
 pub fn qemu_command(image: &Path, opts: &VmOptions) -> Result<Step, String> {
     let qemu = which("qemu-system-x86_64").ok_or_else(|| {
         "QEMU not found: install qemu (Linux: package manager, macOS: brew install qemu, Windows: qemu.org) / QEMU introuvable".to_string()
     })?;
-    let (code, vars) =
-        find_ovmf().ok_or_else(|| "UEFI firmware (OVMF/edk2) not found / firmware UEFI introuvable".to_string())?;
+    let secboot = if opts.secure_boot { find_ovmf_secboot() } else { None };
+    let (code, vars) = match &secboot {
+        Some((c, v)) => (c.clone(), Some(v.clone())),
+        None => {
+            find_ovmf().ok_or_else(|| "UEFI firmware (OVMF/edk2) not found / firmware UEFI introuvable".to_string())?
+        }
+    };
     let format = match image.extension().and_then(|e| e.to_str()) {
         Some("iso") => "iso",
         Some("qcow2") => "qcow2",
@@ -80,7 +114,10 @@ pub fn qemu_command(image: &Path, opts: &VmOptions) -> Result<Step, String> {
     let os = std::env::consts::OS;
     let mut args: Vec<String> = Vec::new();
     let mut push = |a: &[&str]| args.extend(a.iter().map(|s| s.to_string()));
-    push(&["-name", "Linux Factory VM", "-machine", "q35"]);
+    push(&["-name", "Linux Factory VM", "-machine", if secboot.is_some() { "q35,smm=on" } else { "q35" }]);
+    if secboot.is_some() {
+        push(&["-global", "driver=cfi.pflash01,property=secure,value=on"]);
+    }
     match os {
         "linux" if Path::new("/dev/kvm").exists() => push(&["-accel", "kvm", "-cpu", "host"]),
         "macos" if std::env::consts::ARCH == "x86_64" => push(&["-accel", "hvf", "-cpu", "host"]),
@@ -91,7 +128,7 @@ pub fn qemu_command(image: &Path, opts: &VmOptions) -> Result<Step, String> {
     push(&["-drive", &format!("if=pflash,format=raw,readonly=on,file={}", code.display())]);
     if let Some(v) = vars {
         // Each image gets its own writable copy of the UEFI variables.
-        let local = image.with_extension("efivars.fd");
+        let local = image.with_extension(if secboot.is_some() { "sb-efivars.fd" } else { "efivars.fd" });
         if !local.exists() {
             std::fs::copy(&v, &local).map_err(|e| e.to_string())?;
         }

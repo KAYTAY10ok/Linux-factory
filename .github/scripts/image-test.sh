@@ -25,8 +25,25 @@ RECIPE=$WORK/ci-$DISTRO.lf.toml
 "$LF" init --force --lang en -o "$RECIPE" --name "ci-$DISTRO" --distro "$DISTRO" \
   --user ci --password ci-password --no-suggested --target iso --size 12 \
   --kernel-param console=ttyS0,115200
+# Boot messages on the serial console, to see what failed.
+"$LF" set "$RECIPE" appearance.boot.quiet=false appearance.boot.plymouth=false
 if [ $# -gt 0 ]; then "$LF" set "$RECIPE" "$@"; fi
 "$LF" validate "$RECIPE"
+# Encrypted disk: the passphrase reaches the VMs as systemd credentials
+# (SMBIOS), as a person would type it.
+LUKS=$("$LF" get "$RECIPE" disk.encryption)
+PASS=ci-luks-passphrase
+echo "encryption: $LUKS"
+# Secure Boot: firmware that enforces it, variables empty (Setup Mode), so
+# systemd-boot enrolls the keys the image carries, then reboots.
+SB=$("$LF" get "$RECIPE" disk.secure_boot)
+echo "secure boot: $SB"
+if [ "$SB" = true ]; then
+  OVMF_CODE=${OVMF_SECBOOT_CODE:-/usr/share/OVMF/OVMF_CODE_4M.secboot.fd}
+  FW_MACHINE=(-machine q35,smm=on,accel=kvm -global driver=cfi.pflash01,property=secure,value=on)
+else
+  FW_MACHINE=(-machine q35,accel=kvm -no-reboot)
+fi
 
 step "build (mkosi + ISO)"
 "$LF" build "$RECIPE" --runner native --workdir "$WORK" 2>&1 | tee "$LOGS/build.log"
@@ -38,14 +55,25 @@ LABEL=$(blkid -o value -s LABEL "$ISO")
 echo "ISO label: $LABEL"
 
 QPID=
-vm() { # serial log, then QEMU arguments
+vm() { # serial log, then QEMU arguments (a -machine of their own, or the plain one)
   local log=$1
   shift
   : >"$log"
-  qemu-system-x86_64 -machine q35,accel=kvm -cpu host -m 4096 -smp 2 \
-    -display none -monitor none -serial "file:$log" -no-reboot \
+  local machine=(-machine q35,accel=kvm -no-reboot)
+  if [ "$1" = -machine ]; then machine=(); fi
+  qemu-system-x86_64 "${machine[@]}" -cpu host -m 4096 -smp 2 \
+    -display none -monitor none -serial "file:$log" \
     -nic user,model=virtio-net-pci "$@" &
   QPID=$!
+}
+secure_boot_on() { # serial log
+  [ "$SB" = true ] || return 0
+  if ! grep -aq 'Secure boot enabled' "$1"; then
+    show "$1"
+    echo "!! the system booted, but not with Secure Boot enforced" >&2
+    exit 1
+  fi
+  echo "secure boot: enforced"
 }
 uefi() { # vars file → firmware arguments
   cp "$OVMF_VARS" "$1"
@@ -67,13 +95,14 @@ show() { echo "---- last lines of $1"; tail -n 80 "$1" | tr -d '\r'; echo "----"
 
 step "boot the ISO (UEFI, systemd-boot, live root)"
 mapfile -t FW < <(uefi "$WORK/vars-live.fd")
-vm "$LOGS/live.log" "${FW[@]}" -drive "file=$ISO,media=cdrom,readonly=on"
+vm "$LOGS/live.log" "${FW_MACHINE[@]}" "${FW[@]}" -drive "file=$ISO,media=cdrom,readonly=on"
 if ! wait_for "$LOGS/live.log" ' login: ' 900; then
   show "$LOGS/live.log"
   echo "!! the live system did not reach the login prompt" >&2
   exit 1
 fi
 grep -aE 'Failed to start|FAILED' "$LOGS/live.log" | tr -d '\r' || true
+secure_boot_on "$LOGS/live.log"
 stop_vm
 echo "live boot: OK"
 
@@ -87,11 +116,17 @@ cp "$OUT/ci-$DISTRO.live.initrd" "$WORK/live/initrd"
 # No $ in the command (systemd would expand it); the result markers are
 # printed in lower case so that the command line echoed by the kernel does not
 # match them.
-RUN="systemd.run=\"/bin/sh -c 'lf-install --disk /dev/vda --yes && echo LF_INSTALL_OK | tr A-Z a-z || echo LF_INSTALL_FAILED | tr A-Z a-z'\""
+EXTRA=""
+CRED=()
+if [ "$LUKS" = true ]; then
+  EXTRA=" --passphrase-file /run/credentials/@system/lf.passphrase"
+  CRED=(-smbios "type=11,value=io.systemd.credential:lf.passphrase=$PASS")
+fi
+RUN="systemd.run=\"/bin/sh -c 'lf-install --disk /dev/vda --yes$EXTRA && echo LF_INSTALL_OK | tr A-Z a-z || echo LF_INSTALL_FAILED | tr A-Z a-z'\""
 vm "$LOGS/install.log" -kernel "$WORK/live/vmlinuz" -initrd "$WORK/live/initrd" \
   -append "root=live:CDLABEL=$LABEL rd.live.image rd.live.overlay.overlayfs=1 console=ttyS0,115200 systemd.journald.forward_to_console=1 $RUN systemd.run_success_action=poweroff systemd.run_failure_action=poweroff" \
   -drive "file=$ISO,media=cdrom,readonly=on" \
-  -drive "file=$WORK/disk.qcow2,if=virtio,format=qcow2,detect-zeroes=on"
+  -drive "file=$WORK/disk.qcow2,if=virtio,format=qcow2,detect-zeroes=on" "${CRED[@]}"
 wait_for "$LOGS/install.log" 'lf_install_(ok|failed)' 1800 || true
 wait "$QPID" 2>/dev/null || true
 QPID=
@@ -104,12 +139,20 @@ echo "install: OK"
 
 step "boot the installed system"
 mapfile -t FW < <(uefi "$WORK/vars-disk.fd")
-vm "$LOGS/installed.log" "${FW[@]}" -drive "file=$WORK/disk.qcow2,if=virtio,format=qcow2"
+CRED=()
+[ "$LUKS" = true ] && CRED=(-smbios "type=11,value=io.systemd.credential:cryptsetup.passphrase=$PASS")
+vm "$LOGS/installed.log" "${FW_MACHINE[@]}" "${FW[@]}" -drive "file=$WORK/disk.qcow2,if=virtio,format=qcow2" "${CRED[@]}"
 if ! wait_for "$LOGS/installed.log" ' login: ' 900; then
   show "$LOGS/installed.log"
   echo "!! the installed system did not reach the login prompt" >&2
   exit 1
 fi
 grep -aE 'Failed to start|FAILED' "$LOGS/installed.log" | tr -d '\r' || true
+secure_boot_on "$LOGS/installed.log"
+if [ "$LUKS" = true ] && ! grep -aqiE 'cryptsetup|Cryptography Setup' "$LOGS/installed.log"; then
+  show "$LOGS/installed.log"
+  echo "!! the installed system booted, but its disk was not unlocked by systemd-cryptsetup" >&2
+  exit 1
+fi
 stop_vm
 echo "installed boot: OK"

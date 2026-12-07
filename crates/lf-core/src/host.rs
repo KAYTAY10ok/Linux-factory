@@ -19,6 +19,8 @@ pub struct HostReport {
     pub is_root: bool,
     /// Tools missing on this host to assemble an ISO natively.
     pub iso_tools_missing: Vec<String>,
+    /// Secure Boot: openssl (keys) and sbsigntools (signed ISO).
+    pub signing_tools_missing: Vec<String>,
 }
 
 /// Find an executable in PATH.
@@ -86,6 +88,11 @@ pub fn detect() -> HostReport {
         is_root: is_root(),
         iso_tools_missing: ["xorriso", "mkfs.fat", "mcopy", "zstd"]
             .into_iter()
+            .filter(|t| which(t).is_none())
+            .map(String::from)
+            .collect(),
+        signing_tools_missing: std::iter::once("openssl")
+            .chain(crate::secureboot::ISO_SIGNING_TOOLS)
             .filter(|t| which(t).is_none())
             .map(String::from)
             .collect(),

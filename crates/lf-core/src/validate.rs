@@ -173,6 +173,14 @@ pub fn validate(recipe: &Recipe, catalog: &Catalog) -> Vec<Issue> {
                 format!("Hyprland is not available on {} {release}. Pick Arch, Fedora, Debian trixie/sid or Ubuntu 26.04.", info.name),
             );
         }
+        if d == Distro::Fedora {
+            r.info(
+                "hyprland.copr",
+                "desktop.environment",
+                "Fedora a retiré Hyprland de ses dépôts officiels : il sera installé depuis le COPR communautaire nett00n/hyprland (signé), qui reste activé pour les mises à jour.",
+                "Fedora dropped Hyprland from its official repositories: it will be installed from the community COPR nett00n/hyprland (signed), which stays enabled for updates.",
+            );
+        }
         if d == Distro::Debian && release == "trixie" {
             r.info(
                 "hyprland.backports",
@@ -455,20 +463,76 @@ pub fn validate(recipe: &Recipe, catalog: &Catalog) -> Vec<Issue> {
         );
     }
     if disk.secure_boot {
-        r.warn(
+        if disk.bootloader == Bootloader::Grub {
+            r.error(
+                "boot.secureboot_grub",
+                "disk.bootloader",
+                "Secure Boot avec tes clés passe par systemd-boot (signé avec l'image noyau unifiée) : choisis systemd-boot.",
+                "Secure Boot with your keys goes through systemd-boot (signed with the unified kernel image): pick systemd-boot.",
+            );
+        }
+        r.info(
             "boot.secureboot",
             "disk.secure_boot",
-            "Secure Boot n'est pas encore géré dans la v0.1 (désactive-le dans le firmware).",
-            "Secure Boot is not supported yet in v0.1 (disable it in firmware).",
+            "Signée avec tes clés (créées une fois dans ~/LinuxFactory/secureboot ; garde-les et sauvegarde-les). Le PC les enrôle une fois, firmware en mode Setup : tout seul en VM, depuis le menu de démarrage sur un PC.",
+            "Signed with your keys (created once in ~/LinuxFactory/secureboot; keep them and back them up). The PC enrolls them once, firmware in Setup Mode: by itself in a VM, from the boot menu on a PC.",
+        );
+        r.warn(
+            "boot.secureboot_updates",
+            "disk.secure_boot",
+            "Une mise à jour du noyau installée sur la machine n'est pas signée par tes clés : reconstruis l'image, ou signe le nouveau noyau (sbsign) avant de redémarrer.",
+            "A kernel update installed on the machine is not signed with your keys: rebuild the image, or sign the new kernel (sbsign) before rebooting.",
         );
     }
     if disk.encryption {
-        r.warn(
-            "disk.encryption_todo",
-            "disk.encryption",
-            "Le chiffrement LUKS n'est pas encore appliqué : l'image, la clé USB et le système installé ne sont pas chiffrés.",
-            "LUKS encryption is not applied yet: the image, the USB stick and the installed system are not encrypted.",
-        );
+        // The boot initrd finds the encrypted root by its partition type
+        // (systemd-gpt-auto-generator); GRUB entries name a partition instead.
+        if disk.bootloader == Bootloader::Grub {
+            r.error(
+                "disk.encryption_grub",
+                "disk.bootloader",
+                "Le chiffrement LUKS passe par systemd-boot : choisis systemd-boot, ou désactive le chiffrement.",
+                "LUKS encryption goes through systemd-boot: pick systemd-boot, or turn encryption off.",
+            );
+        }
+        if crate::gen::live::has_installer(recipe) && disk.filesystem == Filesystem::Xfs {
+            r.error(
+                "disk.encryption_xfs",
+                "disk.filesystem",
+                "L'installeur chiffre le disque sur place, ce qui demande de réduire le système de fichiers : XFS ne se réduit pas. Choisis ext4 ou Btrfs.",
+                "The installer encrypts the disk in place, which needs to shrink the file system: XFS cannot shrink. Pick ext4 or Btrfs.",
+            );
+        }
+        if disk.swap == Swap::Partition {
+            r.warn(
+                "disk.encryption_swap",
+                "disk.swap",
+                "La partition d'échange n'est pas chiffrée : des données en mémoire peuvent s'y retrouver en clair. Préfère zram.",
+                "The swap partition is not encrypted: data from memory can land there in clear. Prefer zram.",
+            );
+        }
+        if crate::gen::live::encrypted_image(recipe) {
+            r.info(
+                "disk.encryption",
+                "disk.encryption",
+                "Disque chiffré (LUKS2) : la phrase de passe est demandée à la construction, puis à chaque démarrage. Elle n'est jamais enregistrée dans la recette.",
+                "Encrypted disk (LUKS2): the passphrase is asked when building, then at every boot. It is never saved in the recipe.",
+            );
+        } else if crate::gen::live::has_installer(recipe) {
+            r.info(
+                "disk.encryption",
+                "disk.encryption",
+                "Le système live reste en clair ; l'installeur chiffre le disque (LUKS2) avec la phrase de passe choisie pendant l'installation.",
+                "The live system stays in clear; the installer encrypts the disk (LUKS2) with the passphrase chosen during installation.",
+            );
+        } else {
+            r.warn(
+                "disk.encryption_live",
+                "disk.encryption",
+                "Sans installeur, un support live n'est jamais chiffré : le chiffrement ne s'applique qu'à une installation.",
+                "Without the installer, live media are never encrypted: encryption only applies to an installation.",
+            );
+        }
     }
     if disk.snapshots && disk.filesystem != Filesystem::Btrfs {
         r.warn(
@@ -583,12 +647,18 @@ fn validate_output(recipe: &Recipe, res: &Resolved, r: &mut Report) {
         _ => {}
     }
     if o.is_live() {
-        r.info(
-            "iso.uefi",
-            "output.target",
-            "ISO hybride UEFI x86-64 : démarre depuis un DVD, une VM ou une clé USB. Les PC en BIOS ancien ne sont pas pris en charge ; désactive Secure Boot.",
-            "Hybrid UEFI x86-64 ISO: boots from a DVD, a VM or a USB stick. Legacy BIOS PCs are not supported; disable Secure Boot.",
-        );
+        let (fr, en) = if recipe.disk.secure_boot {
+            (
+                "ISO hybride UEFI x86-64, signée avec tes clés : démarre depuis un DVD, une VM ou une clé USB. Les PC en BIOS ancien ne sont pas pris en charge ; avec Secure Boot actif, enrôle d'abord tes clés (mode Setup).",
+                "Hybrid UEFI x86-64 ISO, signed with your keys: boots from a DVD, a VM or a USB stick. Legacy BIOS PCs are not supported; with Secure Boot on, enroll your keys first (Setup Mode).",
+            )
+        } else {
+            (
+                "ISO hybride UEFI x86-64 : démarre depuis un DVD, une VM ou une clé USB. Les PC en BIOS ancien ne sont pas pris en charge ; désactive Secure Boot.",
+                "Hybrid UEFI x86-64 ISO: boots from a DVD, a VM or a USB stick. Legacy BIOS PCs are not supported; disable Secure Boot.",
+            )
+        };
+        r.info("iso.uefi", "output.target", fr, en);
         if res.needs_firstboot_network() {
             r.warn(
                 "iso.firstboot",

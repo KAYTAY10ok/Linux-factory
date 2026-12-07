@@ -332,6 +332,17 @@ export async function downloadToml() {
   URL.revokeObjectURL(a.href);
 }
 
+/** Secrets typed for a build: kept in memory only, never in the recipe or the saved state. */
+export const secret = $state({ luks: '', confirm: '' });
+/** mkosi encrypts the image itself (VM, persistent stick); live media stay clear. */
+export const encryptedImage = () => app.recipe.disk.encryption && outputKind() !== 'iso';
+export function passphraseProblem(): string | null {
+  if (!encryptedImage()) return null;
+  if (secret.luks.length < 8) return tr('Phrase de passe du chiffrement : 8 caractères au moins.', 'Encryption passphrase: at least 8 characters.');
+  if (secret.luks !== secret.confirm) return tr('Les deux phrases de passe diffèrent.', 'The two passphrases differ.');
+  return null;
+}
+
 let pollTimer: ReturnType<typeof setTimeout> | undefined;
 export async function startBuild(runner = 'auto') {
   if (app.build?.state === 'running') return;
@@ -340,8 +351,16 @@ export async function startBuild(runner = 'auto') {
     toast(tr('Corrige les erreurs avant de construire', 'Fix the errors before building'), 'error');
     return;
   }
+  const bad = passphraseProblem();
+  if (bad) {
+    goTo('output');
+    toast(bad, 'error', 6000);
+    return;
+  }
   try {
-    const r = await call<{ id: number; dir: string }>('build_start', { recipe: clone(app.recipe), runner });
+    const args: Record<string, unknown> = { recipe: clone(app.recipe), runner };
+    if (encryptedImage()) args.passphrase = secret.luks;
+    const r = await call<{ id: number; dir: string }>('build_start', args);
     app.build = { id: r.id, state: 'running', lines: [], next: 0, dir: r.dir, artifact: null, error: null };
     app.bottom = 'output';
     poll();

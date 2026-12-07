@@ -32,7 +32,7 @@
     <Row label={tr('Sous-volumes', 'Subvolumes')} stack path="disk.subvolumes"><ListEditor bind:items={d.subvolumes} placeholder="/var/lib/docker" suggestions={['/home', '/var/log', '/var/cache', '/var/tmp', '/var/lib/docker', '/var/lib/libvirt', '/opt', '/srv', '/.snapshots']} /></Row>
   {/if}
   <Row label={tr('Options de montage', 'Mount options')} path="disk.mount_options"><input bind:value={d.mount_options} placeholder={`auto : ${autoOpts}`} spellcheck="false" class="mono" /></Row>
-  <Toggle bind:checked={d.encryption} label={tr('Chiffrement LUKS2 (racine, swap et /home)', 'LUKS2 encryption (root, swap and /home)')} />
+  <Toggle bind:checked={d.encryption} label={tr('Chiffrement LUKS2 (racine et /home)', 'LUKS2 encryption (root and /home)')} />
 </Section>
 
 <Section title="Swap">

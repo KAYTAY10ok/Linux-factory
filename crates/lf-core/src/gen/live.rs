@@ -23,6 +23,8 @@ const INSTALLER_DESKTOP: &str = "/usr/share/applications/lf-install.desktop";
 const LIVE_ISSUE: &str = "/etc/issue.d/linux-factory-live.issue";
 /// GPT type of an x86-64 root partition.
 pub const ROOT_X86_64: &str = "4f68bce3-e8cd-4db1-96e7-fbcaf984b709";
+/// GPT type of a /home partition.
+pub const HOME_TYPE: &str = "933ac7e1-2eb4-4f13-b844-0e14e2aef915";
 
 /// ISO 9660 volume label: A–Z, 0–9 and `_`, at most 32 characters.
 pub fn iso_label(r: &Recipe) -> String {
@@ -43,6 +45,14 @@ pub fn has_installer(r: &Recipe) -> bool {
     r.output.is_live() && r.installer.enabled
 }
 
+/// Whether mkosi encrypts the disk image itself (LUKS2, with the passphrase
+/// given at build time): VM, persistent USB stick. Live media stay clear and
+/// the installer encrypts the disk it installs to, with the passphrase typed
+/// during the installation.
+pub fn encrypted_image(r: &Recipe) -> bool {
+    r.disk.encryption && !r.output.is_live()
+}
+
 /// Whether the system grows to fill its disk at first boot: a persistent USB
 /// stick, or a PC installed from the live media.
 pub fn grows(r: &Recipe) -> bool {
@@ -57,20 +67,28 @@ pub const GROW_STEP: &str = r#"step 'growing the system to fill its disk'
 lf_grow() {
   src=$(findmnt -no SOURCE / | sed 's/\[.*//')
   [ -b "$src" ] || return 0
-  disk=$(lsblk -no PKNAME "$src" | head -n1)
+  part=$src
+  # Encrypted root: the partition is the parent of the dm-crypt device.
+  if [ "$(lsblk -dno TYPE "$src")" = crypt ]; then part=/dev/$(lsblk -dno PKNAME "$src" | head -n1); fi
+  disk=$(lsblk -dno PKNAME "$part" | head -n1)
   [ -n "$disk" ] || return 0
   disk=/dev/$disk
   sfdisk --relocate gpt-bak-std "$disk" >/dev/null 2>&1 || true
   last=$(sfdisk -d "$disk" 2>/dev/null | sed -n 's|^\(/dev/[^ ]*\) :.*|\1|p' | tail -n1)
   [ -n "$last" ] || return 0
-  mp=$(findmnt -no TARGET -S "$last" | head -n1)
+  dev=$last
+  crypt=$(lsblk -lnpo NAME,TYPE "$last" | awk '$2 == "crypt" { print $1; exit }')
+  [ -n "$crypt" ] && dev=$crypt
+  mp=$(findmnt -no TARGET -S "$dev" | head -n1)
   [ -n "$mp" ] || return 0
   n=$(printf '%s' "$last" | grep -o '[0-9]*$')
   echo ', +' | sfdisk --no-reread --force -N "$n" "$disk" >/dev/null 2>&1 || true
   partx -u "$disk" 2>/dev/null || true
+  # LUKS2: the volume key is in the kernel keyring, no passphrase needed.
+  if [ -n "$crypt" ]; then cryptsetup resize "$(basename "$crypt")" </dev/null || return 1; fi
   case "$(findmnt -no FSTYPE "$mp" | head -n1)" in
     btrfs) btrfs filesystem resize max "$mp" ;;
-    ext2|ext3|ext4) resize2fs "$last" ;;
+    ext2|ext3|ext4) resize2fs "$dev" ;;
     xfs) xfs_growfs "$mp" ;;
   esac
 }
@@ -142,8 +160,37 @@ rm -rf "$LIVE" "$BUILDROOT{INSTALLER}" "$BUILDROOT{INSTALLER_DESKTOP}" "$BUILDRO
     )
 }
 
+/// build-iso.sh, Secure Boot: the folder of the user's keys is its argument.
+const SB_CHECK: &str = r#"# Secure Boot: signed with the keys of the folder given as argument
+# (db.key, db.crt, db.cer: `lf build` creates them once).
+SB=${1:?usage: build-iso.sh <secure boot keys folder>}
+for f in db.key db.crt db.cer; do
+  [ -f "$SB/$f" ] || { echo "!! $SB/$f missing (lf build creates the keys)" >&2; exit 1; }
+done
+for t in sbsign sbattach sbsiglist sbvarsign; do
+  command -v "$t" >/dev/null || { echo "!! $t is required to sign the ISO (sbsigntools), or use: lf build --runner docker" >&2; exit 1; }
+done"#;
+
+const SB_SIGN: &str = r#"echo "==> Secure Boot: signing the boot loader and the kernel"
+for f in "BOOTX64.EFI:$BOOT_EFI" "vmlinuz:$KERNEL"; do
+  name=${f%%:*}
+  cp "${f#*:}" "$TMP/$name.unsigned"
+  # Distribution signatures make way for the user's own.
+  sbattach --remove "$TMP/$name.unsigned" >/dev/null 2>&1 || true
+  sbsign --key "$SB/db.key" --cert "$SB/db.crt" --output "$TMP/$name" "$TMP/$name.unsigned" >/dev/null
+  rm -f "$TMP/$name.unsigned"
+done
+BOOT_EFI=$TMP/BOOTX64.EFI
+KERNEL=$TMP/vmlinuz
+# Enrollment files: the user's certificate as platform key, key exchange key and db.
+sbsiglist --owner {owner} --type x509 --output "$TMP/db.esl" "$SB/db.cer"
+for v in PK KEK db; do
+  sbvarsign --key "$SB/db.key" --cert "$SB/db.crt" --output "$TMP/$v.auth" "$v" "$TMP/db.esl" >/dev/null
+done"#;
+
 fn build_iso(ctx: &Ctx) -> String {
     let r = ctx.recipe;
+    let sb = r.disk.secure_boot;
     let id = r.image_id();
     let label = iso_label(r);
     let title = r.meta.name.replace(['\n', '\r'], " ");
@@ -186,12 +233,13 @@ stat -c %s "$OUT/{id}.raw" > "$STAGE/install/system.size"
         r#"#!/bin/sh
 {header}# Assembles the bootable ISO from the mkosi output (run `mkosi build` first).
 # UEFI x86-64; the same file boots from a DVD, a VM or a USB stick.
-# Needs: xorriso, mtools, dosfstools (mkfs.fat){zstd_note}. `lf build` runs it for you.
+# Needs: xorriso, mtools, dosfstools (mkfs.fat){zstd_note}{sb_note}. `lf build` runs it for you.
 set -eu
 cd "$(dirname "$0")"
 OUT=mkosi.output
 ID={id}
 LABEL={label}
+{sb_check}
 for f in live.squashfs live.vmlinuz live.initrd live.efi; do
   [ -f "$OUT/$ID.$f" ] || {{ echo "!! $OUT/$ID.$f missing: run mkosi build first" >&2; exit 1; }}
 done
@@ -207,16 +255,20 @@ mkdir -p "$STAGE/LiveOS"
 ln "$OUT/$ID.live.squashfs" "$STAGE/LiveOS/squashfs.img" 2>/dev/null || cp "$OUT/$ID.live.squashfs" "$STAGE/LiveOS/squashfs.img"
 [ -f recipe.lf.toml ] && cp recipe.lf.toml "$STAGE/recipe.lf.toml"
 {installer}
+BOOT_EFI=$OUT/$ID.live.efi
+KERNEL=$OUT/$ID.live.vmlinuz
+{sb_sign}
 echo "==> EFI boot image (systemd-boot)"
-KB=$(du -kc "$OUT/$ID.live.vmlinuz" "$OUT/$ID.live.initrd" "$OUT/$ID.live.efi" | tail -n1 | cut -f1)
+KB=$(du -kc "$KERNEL" "$OUT/$ID.live.initrd" "$BOOT_EFI" | tail -n1 | cut -f1)
 mkfs.fat -C -n LF_BOOT "$EFI" $((KB + KB / 8 + 8192)) >/dev/null
 export MTOOLS_SKIP_CHECK=1
 mmd -i "$EFI" ::/EFI ::/EFI/BOOT ::/loader ::/loader/entries ::/live
-mcopy -i "$EFI" "$OUT/$ID.live.efi" ::/EFI/BOOT/BOOTX64.EFI
-mcopy -i "$EFI" "$OUT/$ID.live.vmlinuz" ::/live/vmlinuz
+mcopy -i "$EFI" "$BOOT_EFI" ::/EFI/BOOT/BOOTX64.EFI
+mcopy -i "$EFI" "$KERNEL" ::/live/vmlinuz
 mcopy -i "$EFI" "$OUT/$ID.live.initrd" ::/live/initrd.img
-printf 'timeout {timeout}\ndefault 01-live.conf\n' > "$TMP/loader.conf"
+printf 'timeout {timeout}\ndefault 01-live.conf\n{sb_loader}' > "$TMP/loader.conf"
 mcopy -i "$EFI" "$TMP/loader.conf" ::/loader/loader.conf
+{sb_keys}
 {entries}
 echo "==> ISO (xorriso)"
 xorriso -as mkisofs -o "$OUT/$ID.iso" \
@@ -235,6 +287,17 @@ echo "==> $OUT/$ID.iso"
         id = sh_quote(&id),
         zstd_note = if has_installer(r) { ", zstd" } else { "" },
         zstd_tool = if has_installer(r) { " zstd" } else { "" },
+        sb_note = if sb { ", sbsigntools" } else { "" },
+        sb_check = if sb { SB_CHECK } else { "" },
+        sb_sign = if sb { SB_SIGN.replace("{owner}", crate::secureboot::OWNER_GUID) } else { String::new() },
+        // systemd-boot enrolls the keys by itself in a VM, and offers it from
+        // its menu on a PC whose firmware is in Setup Mode.
+        sb_loader = if sb { "secure-boot-enroll if-safe\\n" } else { "" },
+        sb_keys = if sb {
+            "mmd -i \"$EFI\" ::/loader/keys ::/loader/keys/linux-factory\nfor v in PK KEK db; do mcopy -i \"$EFI\" \"$TMP/$v.auth\" \"::/loader/keys/linux-factory/$v.auth\"; done"
+        } else {
+            ""
+        },
     )
 }
 
@@ -267,12 +330,19 @@ TZ_DEFAULT={tz}
 # systemd-boot finds the root partition by its type; GRUB entries name its PARTUUID.
 NEW_PARTUUIDS={partuuids}
 ROOT_TYPE={ROOT_X86_64}
+HOME_TYPE={HOME_TYPE}
+# Encrypt root and /home (LUKS2) with a passphrase typed now.
+ENCRYPT={encrypt}
 WORK=/run/lf-install
 TARGET=$WORK/target
 
 t() {{ if [ "$FR" = 1 ]; then printf '%s\n' "$1"; else printf '%s\n' "$2"; fi; }}
 p() {{ if [ "$FR" = 1 ]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }}
-cleanup() {{ mountpoint -q "$TARGET" 2>/dev/null && umount -R "$TARGET"; true; }}
+cleanup() {{
+  mountpoint -q "$TARGET" 2>/dev/null && umount -R "$TARGET"
+  for m in lf-root lf-home; do [ -e "/dev/mapper/$m" ] && cryptsetup close "$m"; done
+  true
+}}
 die() {{ echo; t "✖ $1" "✖ $2" >&2; cleanup; exit 1; }}
 ask() {{ local a; read -r -p "$1" a </dev/tty || a=""; printf '%s' "$a"; }}
 trap cleanup EXIT
@@ -386,6 +456,32 @@ if [ "$ASK_NETWORK" = 1 ] && {{ ls /etc/NetworkManager/system-connections/* >/de
   case "$a" in [nN]*) ;; *) COPY_NET=1 ;; esac
 fi
 
+PW_LUKS=""
+if [ "$ENCRYPT" = 1 ]; then
+  command -v cryptsetup >/dev/null || die "cryptsetup manque dans le système live." "cryptsetup is missing from the live system."
+  if [ -n "$PASS_FILE" ]; then
+    [ -r "$PASS_FILE" ] || die "fichier de phrase de passe illisible : $PASS_FILE" "cannot read the passphrase file: $PASS_FILE"
+    PW_LUKS=$(cat "$PASS_FILE")
+  elif [ "$YES" = 1 ]; then
+    die "ce système chiffre son disque : donne la phrase de passe avec --passphrase-file." "this system encrypts its disk: give the passphrase with --passphrase-file."
+  else
+    echo
+    t "Le disque sera chiffré (LUKS2). Choisis la phrase de passe demandée à chaque démarrage." "The disk will be encrypted (LUKS2). Choose the passphrase asked at every boot."
+    t "  Sans elle, les données sont perdues : personne ne peut la retrouver." "  Without it the data is lost: nobody can recover it."
+    while :; do
+      read -r -s -p "$(p "Phrase de passe : " "Passphrase: ")" a </dev/tty || die "annulé." "cancelled."
+      echo
+      if [ ${{#a}} -lt 8 ]; then t "  au moins 8 caractères" "  at least 8 characters"; continue; fi
+      read -r -s -p "$(p "Confirme : " "Confirm: ")" c </dev/tty || die "annulé." "cancelled."
+      echo
+      [ "$a" = "$c" ] && break
+      t "  les deux saisies diffèrent, recommence" "  the two entries differ, try again"
+    done
+    PW_LUKS=$a
+  fi
+  [ -n "$PW_LUKS" ] || die "phrase de passe vide." "empty passphrase."
+fi
+
 echo
 t "⚠  TOUT le contenu de $DEV ($(describe "$DEV")) va être effacé définitivement :" "⚠  EVERYTHING on $DEV ($(describe "$DEV")) will be erased for good:"
 lsblk -po NAME,SIZE,FSTYPE,LABEL,MOUNTPOINT "$DEV" | sed 's/^/   /'
@@ -416,9 +512,18 @@ if [ "$NEW_PARTUUIDS" = 1 ]; then
 fi
 LAST=$(sfdisk -d "$DEV" | sed -n 's|^\(/dev/[^ ]*\) :.*|\1|p' | tail -n1)
 LASTN=$(printf '%s' "$LAST" | grep -o '[0-9]*$')
-if [ -n "$LASTN" ]; then echo ', +' | sfdisk --no-reread --force -N "$LASTN" "$DEV" >/dev/null 2>&1 || true; fi
-partx -u "$DEV" 2>/dev/null || blockdev --rereadpt "$DEV" 2>/dev/null || true
-udevadm settle 2>/dev/null || sleep 2
+extend_last() {{
+  if [ -n "$LASTN" ]; then echo ', +' | sfdisk --no-reread --force -N "$LASTN" "$DEV" >/dev/null 2>&1 || true; fi
+  partx -u "$DEV" 2>/dev/null || blockdev --rereadpt "$DEV" 2>/dev/null || true
+  udevadm settle 2>/dev/null || sleep 2
+}}
+# An encrypted disk grows after the encryption: only the system's own size is encrypted in place.
+if [ "$ENCRYPT" = 1 ]; then
+  partx -u "$DEV" 2>/dev/null || blockdev --rereadpt "$DEV" 2>/dev/null || true
+  udevadm settle 2>/dev/null || sleep 2
+else
+  extend_last
+fi
 
 # Fresh file system identifiers: the same image may be written to several disks.
 for part in $(lsblk -lnpo NAME "$DEV" | tail -n +2); do
@@ -430,10 +535,70 @@ for part in $(lsblk -lnpo NAME "$DEV" | tail -n +2); do
 done
 
 ROOT=$(lsblk -lnpo NAME,PARTTYPE "$DEV" | awk -v t="$ROOT_TYPE" 'tolower($2) == t {{ print $1; exit }}')
+ROOT_FS=$ROOT
+
+# File system of a partition or mapped device, grown to fill it.
+grow_fs() {{
+  local dev=$1 mnt=$WORK/grow
+  case "$(blkid -o value -s TYPE "$dev" 2>/dev/null)" in
+    ext2|ext3|ext4) resize2fs "$dev" >/dev/null 2>&1 ;;
+    btrfs) mkdir -p "$mnt" && mount "$dev" "$mnt" && {{ btrfs filesystem resize max "$mnt" >/dev/null; umount "$mnt"; }} ;;
+    xfs) mkdir -p "$mnt" && mount "$dev" "$mnt" && {{ xfs_growfs "$mnt" >/dev/null; umount "$mnt"; }} ;;
+  esac
+}}
+
+# In-place LUKS2 encryption: the file system first leaves 64 MiB free at the
+# end of its partition (the header takes 32 MiB), then cryptsetup encrypts
+# what is there and the device is opened under /dev/mapper/<name>.
+lf_luks() {{
+  local part=$1 name=$2 fs psize keep mnt=$WORK/shrink
+  fs=$(blkid -o value -s TYPE "$part")
+  psize=$(blockdev --getsize64 "$part")
+  keep=$(( psize / 1048576 - 64 ))
+  case "$fs" in
+    ext2|ext3|ext4)
+      e2fsck -fy "$part" >/dev/null 2>&1
+      resize2fs "$part" "${{keep}}M" >/dev/null || return 1 ;;
+    btrfs)
+      mkdir -p "$mnt" && mount "$part" "$mnt" || return 1
+      if ! btrfs filesystem resize "${{keep}}m" "$mnt" >/dev/null; then umount "$mnt"; return 1; fi
+      umount "$mnt" ;;
+    *) return 2 ;;
+  esac
+  printf '%s' "$PW_LUKS" | cryptsetup reencrypt --encrypt --type luks2 --reduce-device-size 32M --batch-mode --key-file - "$part" || return 1
+  printf '%s' "$PW_LUKS" | cryptsetup open --key-file - "$part" "$name" || return 1
+}}
+
+if [ "$ENCRYPT" = 1 ]; then
+  t "==> Chiffrement du disque (LUKS2), quelques minutes" "==> Encrypting the disk (LUKS2), a few minutes"
+  [ -n "$ROOT" ] || die "partition racine introuvable." "root partition not found."
+  HOME_PART=$(lsblk -lnpo NAME,PARTTYPE "$DEV" | awk -v t="$HOME_TYPE" 'tolower($2) == t {{ print $1; exit }}')
+  for pair in "$ROOT:lf-root" "$HOME_PART:lf-home"; do
+    part=${{pair%%:*}}
+    name=${{pair##*:}}
+    [ -n "$part" ] || continue
+    lf_luks "$part" "$name"
+    case $? in
+      0) t "  $part chiffrée" "  $part encrypted" ;;
+      2) die "$part : ce système de fichiers ne peut pas être réduit pour le chiffrement (choisis ext4 ou Btrfs)." "$part: this file system cannot shrink for encryption (choose ext4 or Btrfs)." ;;
+      *) die "échec du chiffrement de $part." "encrypting $part failed." ;;
+    esac
+  done
+  # Now the last partition fills the disk, then its LUKS device and file system.
+  extend_last
+  for name in lf-root lf-home; do
+    [ -e "/dev/mapper/$name" ] || continue
+    printf '%s' "$PW_LUKS" | cryptsetup resize --key-file - "$name" || true
+    grow_fs "/dev/mapper/$name"
+  done
+  [ -e /dev/mapper/lf-home ] && cryptsetup close lf-home
+  ROOT_FS=/dev/mapper/lf-root
+fi
+
 if [ -n "$ROOT" ] && {{ [ -n "$NEW_HOST$NEW_TZ$NEW_PW" ] || [ "$COPY_NET" = 1 ]; }}; then
   t "==> Réglages" "==> Settings"
   mkdir -p "$TARGET"
-  mount "$ROOT" "$TARGET" || die "impossible de monter $ROOT." "cannot mount $ROOT."
+  mount "$ROOT_FS" "$TARGET" || die "impossible de monter $ROOT." "cannot mount $ROOT."
   [ -n "$NEW_HOST" ] && printf '%s\n' "$NEW_HOST" > "$TARGET/etc/hostname"
   [ -n "$NEW_TZ" ] && ln -sf "../usr/share/zoneinfo/$NEW_TZ" "$TARGET/etc/localtime"
   if [ -n "$NEW_PW" ]; then
@@ -448,10 +613,15 @@ if [ -n "$ROOT" ] && {{ [ -n "$NEW_HOST$NEW_TZ$NEW_PW" ] || [ "$COPY_NET" = 1 ];
   fi
   umount "$TARGET"
 fi
+[ -e /dev/mapper/lf-root ] && cryptsetup close lf-root
 sync
 echo
 t "✔ Installation terminée. Redémarre, puis retire le support live." "✔ Installation complete. Reboot, then remove the live medium."
-t "  Au premier démarrage, le système s'agrandit pour occuper tout le disque." "  On first boot, the system grows to fill the whole disk."
+if [ "$ENCRYPT" = 1 ]; then
+  t "  La phrase de passe est demandée à chaque démarrage." "  The passphrase is asked at every boot."
+else
+  t "  Au premier démarrage, le système s'agrandit pour occuper tout le disque." "  On first boot, the system grows to fill the whole disk."
+fi
 "#,
         header = ctx.header("#"),
         name = sh_quote(&r.meta.name),
@@ -465,6 +635,7 @@ t "  Au premier démarrage, le système s'agrandit pour occuper tout le disque."
         host = sh_quote(&r.base.hostname),
         tz = sh_quote(&r.base.timezone),
         partuuids = b(r.disk.bootloader != Bootloader::Grub),
+        encrypt = b(r.disk.encryption),
     )
 }
 
