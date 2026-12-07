@@ -24,6 +24,7 @@
     { id: 'a:build', label: tr('Construire l’image', 'Build the image'), detail: 'F5', icon: 'hammer', run: () => startBuild() },
     { id: 'a:vm', label: tr('Tester en VM', 'Test in a VM'), detail: 'F6', icon: 'play', run: () => runVm() },
     { id: 'a:usb', label: tr('Écrire sur une clé USB…', 'Write to a USB stick…'), icon: 'usb', run: () => (app.dialog = 'usb') },
+    { id: 'a:install', label: tr('Installer sur ce PC…', 'Install on this PC…'), icon: 'download', run: () => (app.dialog = 'install') },
     { id: 'a:iso', label: tr('Cible : ISO live', 'Target: live ISO'), icon: 'disc', run: () => { app.recipe.output.target = 'iso'; goTo('output'); } },
     { id: 'a:save', label: tr('Enregistrer', 'Save'), detail: 'Ctrl+S', icon: 'save', run: () => saveRecipe() },
     { id: 'a:open', label: tr('Ouvrir une recette…', 'Open a recipe…'), detail: 'Ctrl+O', icon: 'open', run: openRecipe },

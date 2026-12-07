@@ -25,6 +25,7 @@ export const COMMANDS: { name: string; args: string; fr: string; en: string }[] 
   { name: 'build', args: '', fr: 'construire l’image', en: 'build the image' },
   { name: 'run', args: '', fr: 'démarrer la VM (ou l’ISO)', en: 'start the VM (or the ISO)' },
   { name: 'usb', args: '[list]', fr: 'clés USB : liste, ou fenêtre d’écriture', en: 'USB sticks: list, or the write dialog' },
+  { name: 'install', args: '[list]', fr: 'installer sur un autre disque de ce PC : disques, ou fenêtre d’installation', en: 'install on another disk of this PC: disks, or the install dialog' },
   { name: 'save', args: '', fr: 'enregistrer la recette', en: 'save the recipe' },
   { name: 'clear', args: '', fr: 'vider le terminal', en: 'clear the terminal' },
 ];
@@ -182,19 +183,22 @@ export async function exec(line: string) {
       case 'save':
         await saveRecipe();
         break;
-      case 'usb': {
+      case 'usb':
+      case 'install': {
         if (args[0] !== 'list') {
-          app.dialog = 'usb';
+          app.dialog = cmd === 'install' ? 'install' : 'usb';
           break;
         }
-        const r = await call<{ devices: UsbDevice[]; error?: string }>('usb_devices');
+        const r = await call<{ devices: UsbDevice[]; error?: string }>('usb_devices', { purpose: cmd === 'install' ? 'install' : 'stick' });
         if (r.error) throw new Error(r.error);
         if (!r.devices.length) print(tr('aucun disque trouvé', 'no disk found'));
         for (const d of r.devices) {
           const why = d.refused ? `  — ${i18n(d.refused)}` : '';
           print(`${d.refused ? '○' : '●'} ${d.path.padEnd(14)} ${(d.size / 1e9).toFixed(1).padStart(6)} GB  ${(d.bus || '?').padEnd(5)} ${d.model}${why}`);
         }
-        print(tr('● utilisable · ○ refusé. Écrire : usb (ouvre la fenêtre)', '● usable · ○ refused. Write: usb (opens the dialog)'));
+        print(cmd === 'install'
+          ? tr('● utilisable · ○ refusé. Installer : install (ouvre la fenêtre)', '● usable · ○ refused. Install: install (opens the dialog)')
+          : tr('● utilisable · ○ refusé. Écrire : usb (ouvre la fenêtre)', '● usable · ○ refused. Write: usb (opens the dialog)'));
         break;
       }
       default:

@@ -624,10 +624,11 @@ pub fn run(output: Option<PathBuf>) -> Result<()> {
 
     // ---------------------------------------------------------- output
     ui::title(t("Sortie", "Output"));
-    let targets = [OutputTarget::Vm, OutputTarget::Iso, OutputTarget::Usb];
+    let targets = [OutputTarget::Vm, OutputTarget::Iso, OutputTarget::Usb, OutputTarget::Install];
     r.output.target = pick(t("Que construire ?", "What to build?"), &targets, r.output.target, |o| match o {
         OutputTarget::Iso => t("ISO live + installeur (DVD, VM, clé)", "live ISO + installer (DVD, VM, stick)"),
         OutputTarget::Usb => t("clé USB bootable", "bootable USB stick"),
+        OutputTarget::Install => t("installer sur un autre disque de ce PC", "install on another disk of this PC"),
         _ => t("machine virtuelle de test", "test virtual machine"),
     })?;
     match r.output.target {
@@ -664,6 +665,21 @@ pub fn run(output: Option<PathBuf>) -> Result<()> {
                     ))
                 );
             }
+        }
+        OutputTarget::Install => {
+            r.output.install.boot_entry = pick(
+                t("Démarrage du nouveau système", "Starting the new system"),
+                BootEntry::ALL,
+                r.output.install.boot_entry,
+                |e| match e {
+                    BootEntry::Next => t(
+                        "une fois, au prochain démarrage (le système actuel reste par défaut)",
+                        "once, at the next start (the current system stays the default)",
+                    ),
+                    BootEntry::First => t("par défaut", "by default"),
+                    BootEntry::None => t("depuis le menu de démarrage du firmware", "from the firmware boot menu"),
+                },
+            )?;
         }
         _ => {}
     }

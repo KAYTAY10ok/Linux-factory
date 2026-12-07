@@ -44,7 +44,7 @@ export const app = $state({
   /** Low architecture zones (kernel, boot, storage, hardware) unlocked for editing this session. */
   unlocked: {} as Record<string, boolean>,
   palette: false,
-  dialog: '' as '' | 'new' | 'about' | 'usb',
+  dialog: '' as '' | 'new' | 'about' | 'usb' | 'install',
   console: [] as ConsoleLine[],
   layout: { side: savedLayout.side ?? 260, inspector: savedLayout.inspector ?? 340, bottom: savedLayout.bottom ?? 210 },
   workspace: 1,
@@ -401,17 +401,20 @@ export async function runVm(path?: string) {
 }
 
 /** What the build produces, for buttons and menus. */
-export function outputKind(): 'vm' | 'iso' | 'usb' {
+export function outputKind(): 'vm' | 'iso' | 'usb' | 'install' {
   const o = app.recipe.output;
   if (o.target === 'iso' || (o.target === 'usb' && o.usb.mode === 'live')) return 'iso';
-  return o.target === 'usb' ? 'usb' : 'vm';
+  return o.target === 'usb' ? 'usb' : o.target === 'install' ? 'install' : 'vm';
 }
 
 /** Write an image to a USB stick. The engine checks every rule again. */
-export async function startUsbWrite(image: string, device: string, confirm: string) {
+/// Write an image to a USB stick, or (`install`) install it on a disk of this PC.
+let flashPurpose: 'stick' | 'install' = 'stick';
+export async function startUsbWrite(image: string, device: string, confirm: string, install?: { label: string; boot_entry: string }) {
   if (app.flash?.state === 'running') return;
   try {
-    const r = await call<{ id: number }>('usb_write_start', { image, device, confirm, lang: app.lang });
+    flashPurpose = install ? 'install' : 'stick';
+    const r = await call<{ id: number }>('usb_write_start', { image, device, confirm, lang: app.lang, purpose: flashPurpose, ...install });
     app.flash = { id: r.id, state: 'running', lines: [], next: 0, dir: device, artifact: null, error: null };
     pollFlash();
   } catch (e) {
@@ -430,7 +433,10 @@ async function pollFlash() {
     f.error = s.error;
     f.artifact = s.artifact;
     if (s.state === 'running') setTimeout(pollFlash, 600);
-    else toast(s.state === 'done' ? tr('Clé USB prête : tu peux la retirer', 'USB stick ready: you can remove it') : tr('L’écriture a échoué', 'Writing failed'), s.state === 'done' ? 'ok' : 'error', 8000);
+    else {
+      const ok = flashPurpose === 'install' ? tr('Installé : redémarre l’ordinateur pour lancer le nouveau système', 'Installed: restart the computer to start the new system') : tr('Clé USB prête : tu peux la retirer', 'USB stick ready: you can remove it');
+      toast(s.state === 'done' ? ok : tr('L’écriture a échoué', 'Writing failed'), s.state === 'done' ? 'ok' : 'error', 8000);
+    }
   } catch (e) {
     toast(String(e), 'error');
   }

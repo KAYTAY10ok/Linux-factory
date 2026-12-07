@@ -8,6 +8,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
 use lf_core::build::{self, Runner};
 use lf_core::recipe::*;
+use lf_core::usb::Purpose;
 use lf_core::validate::{self, has_errors};
 use lf_core::{api, host, resolve, vm, Catalog, Lang};
 use serde_json::Value;
@@ -115,6 +116,24 @@ enum Cmd {
     Usb {
         #[command(subcommand)]
         cmd: UsbCmd,
+    },
+    /// Install the system on another disk of this PC / Installer le système sur un autre disque de ce PC
+    Install {
+        /// Recipe (.lf.toml, target "install") or raw disk image (.raw)
+        image: PathBuf,
+        /// Disk: /dev/sdb, /dev/nvme1n1, disk2, PhysicalDrive1. Omitted: list the disks
+        disk: Option<String>,
+        /// Disk name typed again, for scripts (otherwise asked) / Nom du disque, pour les scripts
+        #[arg(long)]
+        confirm: Option<String>,
+        /// UEFI boot entry: next (start it once), first (default system), none
+        #[arg(long)]
+        boot_entry: Option<BootEntry>,
+        #[arg(long)]
+        workdir: Option<PathBuf>,
+        /// Only print the commands
+        #[arg(long)]
+        dry_run: bool,
     },
     /// Boot an image, an ISO or a recipe's image in QEMU / Démarrer en VM
     Run {
@@ -376,9 +395,13 @@ fn run(cmd: Cmd) -> Result<()> {
         Cmd::Build { recipe, target, runner, workdir, dry_run, run } => {
             build_cmd(&recipe, target, runner, workdir, dry_run, run)
         }
-        Cmd::Usb { cmd: UsbCmd::List } => usb_list(),
+        Cmd::Usb { cmd: UsbCmd::List } => usb_list(Purpose::Stick),
         Cmd::Usb { cmd: UsbCmd::Write { image, device, confirm, workdir, dry_run } } => {
-            usb_write(&image, &device, confirm, workdir, dry_run)
+            usb_write(&image, &device, confirm, workdir, dry_run, None)
+        }
+        Cmd::Install { disk: None, .. } => usb_list(Purpose::Install),
+        Cmd::Install { image, disk: Some(disk), confirm, boot_entry, workdir, dry_run } => {
+            usb_write(&image, &disk, confirm, workdir, dry_run, Some(boot_entry))
         }
         Cmd::Run { target, workdir, memory, cpus, no_gl, snapshot, dry_run } => {
             run_vm(&target, workdir, memory, cpus, no_gl, snapshot, dry_run)
@@ -871,6 +894,15 @@ fn build_cmd(
             t("périphérique", "device")
         );
     }
+    if r.output.target == OutputTarget::Install {
+        println!(
+            "{} lf install {}   →   lf install {} <{}>",
+            ui::dim(t("Installer sur ce PC :", "Install on this PC:")),
+            recipe.display(),
+            recipe.display(),
+            t("disque", "disk")
+        );
+    }
     if run_after {
         run_vm(
             &artifact,
@@ -994,8 +1026,8 @@ fn run_vm(
 
 // ---------------------------------------------------------------- USB
 
-fn usb_list() -> Result<()> {
-    let devices = lf_core::usb::list().map_err(|e| anyhow!(e))?;
+fn usb_list(purpose: Purpose) -> Result<()> {
+    let devices = lf_core::usb::list(purpose).map_err(|e| anyhow!(e))?;
     if devices.is_empty() {
         println!("{}", t("Aucun disque trouvé.", "No disk found."));
     }
@@ -1013,36 +1045,57 @@ fn usb_list() -> Result<()> {
             Some(why) => println!("{mark} {}  {}", ui::dim(&info), ui::dim(&format!("({})", why.get(ui::lang())))),
         }
     }
-    println!(
-        "{}",
-        ui::dim(t(
+    let legend = match purpose {
+        Purpose::Stick => t(
             "● utilisable   ○ refusé (disque système, interne ou protégé)",
-            "● usable   ○ refused (system, internal or protected disk)"
-        ))
-    );
+            "● usable   ○ refused (system, internal or protected disk)",
+        ),
+        Purpose::Install => t(
+            "● utilisable   ○ refusé (disque du système, monté ou protégé)\nInstaller : lf install <recette> <disque>",
+            "● usable   ○ refused (system, mounted or protected disk)\nInstall: lf install <recipe> <disk>",
+        ),
+    };
+    println!("{}", ui::dim(legend));
     Ok(())
 }
 
+/// Write an image to a stick, or install it on a disk of this PC when
+/// `install` is given (with the boot entry asked on the command line, if any).
 fn usb_write(
     source: &Path,
     device: &str,
     confirm: Option<String>,
     workdir: Option<PathBuf>,
     dry_run: bool,
+    install: Option<Option<BootEntry>>,
 ) -> Result<()> {
     let lang = ui::lang();
-    let image = if source.to_string_lossy().ends_with(".toml") {
+    let purpose = if install.is_some() { Purpose::Install } else { Purpose::Stick };
+    let (image, mut boot) = if source.to_string_lossy().ends_with(".toml") {
         let r = load(source)?;
-        lf_core::usb::recipe_image(&r, &workdir.unwrap_or_else(host::default_workdir))
+        (
+            lf_core::usb::recipe_image(&r, &workdir.unwrap_or_else(host::default_workdir)),
+            lf_core::usb::Boot::for_recipe(&r),
+        )
     } else {
-        source.to_path_buf()
+        let name = source.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let boot = lf_core::usb::Boot {
+            label: lf_core::usb::boot_label(&name),
+            entry: BootEntry::default(),
+            loader: lf_core::usb::efi_loader().into(),
+        };
+        (source.to_path_buf(), boot)
     };
-    let size = lf_core::usb::writable_image(&image).map_err(|e| anyhow!("{}: {}", image.display(), e.get(lang)))?;
-    let devices = lf_core::usb::list().map_err(|e| anyhow!(e))?;
-    let dev = devices
-        .iter()
-        .find(|d| d.path == device || d.id == device)
-        .ok_or_else(|| anyhow!("{} {device} — lf usb list", t("périphérique introuvable :", "device not found:")))?;
+    if let Some(Some(e)) = install {
+        boot.entry = e;
+    }
+    let size =
+        lf_core::usb::writable_image(&image, purpose).map_err(|e| anyhow!("{}: {}", image.display(), e.get(lang)))?;
+    let devices = lf_core::usb::list(purpose).map_err(|e| anyhow!(e))?;
+    let dev = devices.iter().find(|d| d.path == device || d.id == device).ok_or_else(|| {
+        let list = if purpose == Purpose::Install { "lf install <recipe>" } else { "lf usb list" };
+        anyhow!("{} {device} — {list}", t("périphérique introuvable :", "device not found:"))
+    })?;
     if let Some(why) = &dev.refused {
         bail!("{}: {}", dev.path, why.get(lang));
     }
@@ -1050,18 +1103,33 @@ fn usb_write(
     println!("  {} {}", ui::bold(t("Image :", "Image:")), image.display());
     println!(
         "  {} {} — {} · {} · {}",
-        ui::bold(t("Clé :", "Stick:")),
+        ui::bold(if purpose == Purpose::Install { t("Disque :", "Disk:") } else { t("Clé :", "Stick:") }),
         dev.path,
         if dev.model.is_empty() { "?" } else { &dev.model },
         ui::human_size(dev.size),
         dev.bus
     );
+    if purpose == Purpose::Install {
+        let entry = match boot.entry {
+            BootEntry::Next => t("pour le prochain démarrage seulement", "for the next start only"),
+            BootEntry::First => t("système par défaut", "default system"),
+            BootEntry::None => t("aucune (menu de démarrage du firmware)", "none (firmware boot menu)"),
+        };
+        println!("  {} « {} » — {entry}", ui::bold(t("Entrée UEFI :", "UEFI entry:")), boot.label);
+    }
     println!(
         "  {}",
-        ui::red(t(
-            "⚠ Tout le contenu de cette clé va être effacé définitivement.",
-            "⚠ Everything on this stick will be erased for good."
-        ))
+        ui::red(if purpose == Purpose::Install {
+            t(
+                "⚠ Tout le contenu de ce disque va être effacé définitivement (partitions, fichiers, autres systèmes).",
+                "⚠ Everything on this disk will be erased for good (partitions, files, other systems).",
+            )
+        } else {
+            t(
+                "⚠ Tout le contenu de cette clé va être effacé définitivement.",
+                "⚠ Everything on this stick will be erased for good.",
+            )
+        })
     );
     let typed = match confirm {
         Some(c) => c,
@@ -1075,7 +1143,8 @@ fn usb_write(
         }
     };
     let dev = lf_core::usb::check(&devices, &dev.path, size, &typed).map_err(|e| anyhow!(e.get(lang).to_string()))?;
-    let steps = lf_core::usb::write_plan(&dev, &image).map_err(|e| anyhow!(e))?;
+    let boot = (purpose == Purpose::Install).then_some(boot);
+    let steps = lf_core::usb::write_plan(&dev, &image, boot.as_ref()).map_err(|e| anyhow!(e))?;
     if dry_run {
         for s in &steps {
             println!("{}", s.display());
@@ -1092,7 +1161,19 @@ fn usb_write(
             }
         },
     )?;
-    ui::ok(&format!("{} {}", dev.path, t("est prête, tu peux la retirer.", "is ready, you can remove it.")));
+    if purpose == Purpose::Install {
+        ui::ok(&format!(
+            "{} {} — {}",
+            t("Installé sur", "Installed on"),
+            dev.path,
+            t(
+                "redémarre l'ordinateur pour lancer le nouveau système.",
+                "restart the computer to start the new system."
+            )
+        ));
+    } else {
+        ui::ok(&format!("{} {}", dev.path, t("est prête, tu peux la retirer.", "is ready, you can remove it.")));
+    }
     Ok(())
 }
 

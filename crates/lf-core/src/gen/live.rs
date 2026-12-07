@@ -54,9 +54,11 @@ pub fn encrypted_image(r: &Recipe) -> bool {
 }
 
 /// Whether the system grows to fill its disk at first boot: a persistent USB
-/// stick, or a PC installed from the live media.
+/// stick, a disk of this PC written by `lf install`, or a PC installed from
+/// the live media.
 pub fn grows(r: &Recipe) -> bool {
     (r.output.target == OutputTarget::Usb && r.output.usb.mode == UsbMode::Persistent && r.output.usb.grow)
+        || r.output.target == OutputTarget::Install
         || has_installer(r)
 }
 

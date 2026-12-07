@@ -35,6 +35,7 @@ for d in arch debian ubuntu fedora; do
   render "variant-$d-sb" examples/live-iso.lf.toml "base.distro=$d" base.release= disk.secure_boot=true output.target=iso
 done
 render variant-usb-live examples/live-iso.lf.toml output.target=usb output.usb.mode=live
+render variant-install examples/live-iso.lf.toml output.target=install output.install.boot_entry=first disk.encryption=true
 
 mapfile -t scripts < <(find "$OUT" -type f ! -name '*.lf.toml' -print0 |
   xargs -0 -I{} sh -c 'head -n1 "$1" | grep -qE "^#!.*(/|env )(ba|da)?sh( |$)" && printf "%s\n" "$1"' _ {} | sort)

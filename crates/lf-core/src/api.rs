@@ -140,14 +140,14 @@ pub fn dispatch(cmd: &str, args: Value) -> ApiResult {
         "build_status" => build_status(&args),
         "list_images" => list_images(&args),
         "vm_start" => vm_start(&args),
-        "usb_devices" => usb_devices(),
+        "usb_devices" => usb_devices(&args),
         "usb_image" => {
             // The image a recipe builds, or a file the user picked (`path`).
             let path = match str_arg(&args, "path") {
                 Some(p) if !p.trim().is_empty() => expand_home(p.trim()),
                 _ => crate::usb::recipe_image(&recipe_arg(&args)?, &workdir(&args)),
             };
-            let (size, problem) = match crate::usb::writable_image(&path) {
+            let (size, problem) = match crate::usb::writable_image(&path, purpose_arg(&args)) {
                 Ok(n) => (n, None),
                 Err(e) => (0, Some(e)),
             };
@@ -457,28 +457,46 @@ fn build_start(args: &Value) -> ApiResult {
     Ok(json!({ "id": id, "dir": dir_s }))
 }
 
-fn usb_devices() -> ApiResult {
-    match crate::usb::list() {
-        Ok(d) => Ok(json!({ "os": std::env::consts::OS, "devices": d })),
-        Err(e) => Ok(json!({ "os": std::env::consts::OS, "devices": [], "error": e })),
+/// `purpose`: `stick` (default) or `install` (a disk of this PC).
+fn purpose_arg(args: &Value) -> crate::usb::Purpose {
+    crate::usb::Purpose::parse(str_arg(args, "purpose").unwrap_or(""))
+}
+
+fn usb_devices(args: &Value) -> ApiResult {
+    let os = std::env::consts::OS;
+    let boot_entry = crate::usb::boot_entry_supported();
+    match crate::usb::list(purpose_arg(args)) {
+        Ok(d) => Ok(json!({ "os": os, "devices": d, "boot_entry": boot_entry })),
+        Err(e) => Ok(json!({ "os": os, "devices": [], "error": e, "boot_entry": boot_entry })),
     }
 }
 
-/// Write an image to a USB stick. Every safety rule is checked again here,
-/// against a fresh listing, whatever the editor showed.
+/// Write an image to a USB stick, or install it on a disk of this PC
+/// (`purpose: install`, with `label` and `boot_entry`). Every safety rule is
+/// checked again here, against a fresh listing, whatever the editor showed.
 fn usb_write_start(args: &Value) -> ApiResult {
     let lang = lang_arg(args);
+    let purpose = purpose_arg(args);
     let image = path_arg(args, "image")?;
     let target = str_arg(args, "device").ok_or("missing `device`")?;
     let confirm = str_arg(args, "confirm").unwrap_or("");
-    let size = crate::usb::writable_image(&image).map_err(|e| e.get(lang).to_string())?;
-    let devices = crate::usb::list()?;
+    let size = crate::usb::writable_image(&image, purpose).map_err(|e| e.get(lang).to_string())?;
+    let devices = crate::usb::list(purpose)?;
     let dev = crate::usb::check(&devices, target, size, confirm).map_err(|e| e.get(lang).to_string())?;
-    let steps = crate::usb::write_plan(&dev, &image)?;
+    let boot = (purpose == crate::usb::Purpose::Install).then(|| crate::usb::Boot {
+        label: crate::usb::boot_label(str_arg(args, "label").unwrap_or("")),
+        entry: str_arg(args, "boot_entry").and_then(|e| e.parse().ok()).unwrap_or_default(),
+        loader: crate::usb::efi_loader().into(),
+    });
+    let steps = crate::usb::write_plan(&dev, &image, boot.as_ref())?;
     let id = start_job(dev.path.clone(), move |log| {
         log(&format!("==> {} → {} ({}, {:.1} GB)", image.display(), dev.path, dev.model, dev.size as f64 / 1e9));
         build::run_plan(&steps, |l| log(l)).map_err(|e| e.to_string())?;
-        Ok((dev.path.clone(), format!("==> stick ready: {} — safe to remove", dev.path)))
+        let done = match boot {
+            Some(_) => format!("==> installed on {}: restart the computer to start the new system", dev.path),
+            None => format!("==> stick ready: {} — safe to remove", dev.path),
+        };
+        Ok((dev.path.clone(), done))
     });
     Ok(json!({ "id": id }))
 }

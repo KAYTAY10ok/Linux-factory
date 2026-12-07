@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Output: what the build produces (VM image, live ISO, USB stick), its options, and the build itself.
+  // Output: what the build produces (VM image, live ISO, USB stick, a disk of this PC), its options, and the build itself.
   import Section from '../ui/Section.svelte';
   import Row from '../ui/Row.svelte';
   import Choice from '../ui/Choice.svelte';
@@ -37,7 +37,7 @@
     { id: 'vm', icon: 'system', fr: 'Machine virtuelle', en: 'Virtual machine', dfr: 'Image disque pour QEMU, VirtualBox, VMware', den: 'Disk image for QEMU, VirtualBox, VMware' },
     { id: 'iso', icon: 'disc', fr: 'ISO live', en: 'Live ISO', dfr: 'Démarre sans rien installer, avec l’installeur', den: 'Boots without installing, with the installer' },
     { id: 'usb', icon: 'usb', fr: 'Clé USB', en: 'USB stick', dfr: 'Le système complet sur une clé, ou l’ISO live', den: 'The whole system on a stick, or the live ISO' },
-    { id: 'install', icon: 'download', fr: 'Ce PC', en: 'This PC', dfr: 'Bientôt : passe par l’ISO et son installeur', den: 'Soon: use the ISO and its installer' },
+    { id: 'install', icon: 'download', fr: 'Ce PC', en: 'This PC', dfr: 'Sur un autre disque de cet ordinateur', den: 'On another disk of this computer' },
   ];
 
   const buildLabel = $derived(
@@ -47,7 +47,9 @@
         ? o.target === 'usb' ? tr('Construire l’ISO pour la clé', 'Build the ISO for the stick') : tr('Construire l’ISO', 'Build the ISO')
         : kind === 'usb'
           ? tr('Construire l’image de la clé', 'Build the stick image')
-          : tr('Construire l’image VM', 'Build the VM image'),
+          : kind === 'install'
+            ? tr('Construire le système à installer', 'Build the system to install')
+            : tr('Construire l’image VM', 'Build the VM image'),
   );
   const gb = (n: number) => `${n} ${tr('Go', 'GB')}`;
 </script>
@@ -58,10 +60,12 @@
       <button
         class="target"
         class:on={o.target === t.id}
-        disabled={t.id === 'install'}
         role="radio"
         aria-checked={o.target === t.id}
-        onclick={() => (o.target = t.id)}
+        onclick={() => {
+          o.target = t.id;
+          if (t.id === 'install') o.install ??= { boot_entry: 'next' };
+        }}
       >
         <Icon name={t.icon} size={18} />
         <b>{tr(t.fr, t.en)}</b>
@@ -92,6 +96,26 @@
     {/if}
   {/if}
 
+  {#if o.target === 'install'}
+    <p class="note">{tr(
+      `Le système (${r.disk.size_gb} Go) est écrit sur un autre disque de cet ordinateur, entièrement effacé après confirmation, puis s’agrandit à son premier démarrage. Le disque du système en cours et les disques montés sont toujours refusés.`,
+      `The system (${r.disk.size_gb} GB) is written to another disk of this computer, fully erased after confirmation, then grows at its first boot. The disk of the running system and mounted disks are always refused.`,
+    )}</p>
+    <Row label={tr('Démarrage', 'Start')} hint={tr('Entrée UEFI ajoutée sous Linux (efibootmgr) ; ailleurs, choisis le disque dans le menu de démarrage', 'UEFI entry added on Linux (efibootmgr); elsewhere, pick the disk from the boot menu')}>
+      <Segmented bind:value={o.install.boot_entry} options={[
+        { value: 'next', label: tr('Une fois', 'Once') },
+        { value: 'first', label: tr('Par défaut', 'Default') },
+        { value: 'none', label: tr('Menu firmware', 'Firmware menu') },
+      ]} />
+    </Row>
+    <p class="note">{o.install.boot_entry === 'next'
+      ? tr('Le PC démarre une fois sur le nouveau système ; le système actuel reste celui par défaut.', 'The PC starts the new system once; the current system stays the default.')
+      : o.install.boot_entry === 'first'
+        ? tr('Le nouveau système devient celui par défaut ; l’actuel reste accessible depuis le menu de démarrage (F12, F11, Échap ou F8).', 'The new system becomes the default; the current one stays reachable from the boot menu (F12, F11, Esc or F8).')
+        : tr('Aucune entrée ajoutée : choisis le disque dans le menu de démarrage du firmware (F12, F11, Échap ou F8).', 'No entry added: pick the disk from the firmware boot menu (F12, F11, Esc or F8).')}</p>
+    <p class="note">{tr('Pour remplacer le système actuel, choisis plutôt « ISO live » : démarre dessus et lance son installeur.', 'To replace the current system, pick “Live ISO” instead: boot it and run its installer.')}</p>
+  {/if}
+
   {#if live}
     <Row label={tr('Nom du volume', 'Volume label')} hint={tr('A–Z, 0–9 et _, 32 caractères au plus', 'A–Z, 0–9 and _, 32 characters at most')}>
       <input type="text" maxlength="32" spellcheck="false" placeholder={autoLabel} bind:value={o.iso.label} />
@@ -100,7 +124,7 @@
     <p class="note">{tr('Démarrage UEFI uniquement (pas de BIOS ancien). Fonctionne en DVD, sur clé USB et avec Ventoy.', 'UEFI boot only (no legacy BIOS). Works as a DVD, on a USB stick and with Ventoy.')}</p>
   {/if}
 
-  {#if o.target !== 'usb' || o.usb.mode === 'live'}
+  {#if o.target === 'vm' || live}
     <details class="vm" open={o.target === 'vm'}>
       <summary>{tr('Machine virtuelle de test', 'Test virtual machine')}</summary>
       <Row label={tr('Mémoire', 'Memory')}><Slider bind:value={o.vm.memory_mb} min={1024} max={32768} step={512} unit={tr('Mio', 'MiB')} /></Row>
@@ -204,7 +228,9 @@
         <Icon name="play" size={14} /> {tr('Tester en VM', 'Test in a VM')}
       </button>
     {/if}
-    {#if o.target !== 'vm' || flashable}
+    {#if o.target === 'install'}
+      <button class="secondary" onclick={() => (app.dialog = 'install')}><Icon name="download" size={14} /> {tr('Installer sur ce PC…', 'Install on this PC…')}</button>
+    {:else if o.target !== 'vm' || flashable}
       <button class="secondary" onclick={() => (app.dialog = 'usb')}><Icon name="usb" size={14} /> {tr('Écrire sur une clé USB…', 'Write to a USB stick…')}</button>
     {/if}
   </div>

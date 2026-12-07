@@ -1,16 +1,23 @@
-//! Bootable USB sticks: list the removable disks of this computer, refuse
-//! anything risky, and write an image (raw disk image or hybrid ISO) to the
-//! whole device, byte for byte.
+//! Writing an image to a whole disk, byte for byte: a bootable USB stick
+//! (raw disk image or hybrid ISO), or a second disk of this computer that the
+//! system is installed on (`lf install`, raw disk image only).
 //!
 //! Safety rules, applied again right before writing:
-//! - only whole disks on a removable bus (USB, SD/MMC) or flagged removable;
 //! - never a disk that holds the running system (/, /boot, /efi, /home, swap…);
+//! - a stick: only whole disks on a removable bus (USB, SD/MMC) or flagged
+//!   removable;
+//! - an installation: any other disk, internal or not, as long as none of its
+//!   partitions is mounted (it is not in use);
 //! - never a read-only disk, never a disk smaller than the image;
 //! - the caller must repeat the device name (`confirm`).
+//!
+//! After an installation, a UEFI boot entry can be added (Linux, efibootmgr):
+//! for the next boot only, or as the default.
 
 use crate::build::Step;
 use crate::catalog::I18n;
 use crate::host::{self, which};
+use crate::recipe::BootEntry;
 use serde::Serialize;
 use serde_json::Value;
 use std::io::IsTerminal;
@@ -40,19 +47,44 @@ fn i18n(fr: &str, en: &str) -> I18n {
     I18n { fr: fr.into(), en: en.into() }
 }
 
+/// What the disk is written for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Purpose {
+    /// A bootable USB stick or memory card.
+    #[default]
+    Stick,
+    /// The system installed on a disk of this computer.
+    Install,
+}
+
+impl Purpose {
+    pub fn parse(s: &str) -> Purpose {
+        if s == "install" {
+            Purpose::Install
+        } else {
+            Purpose::Stick
+        }
+    }
+}
+
 const SYSTEM_MOUNTS: &[&str] = &["/", "/boot", "/boot/efi", "/efi", "/home", "/usr", "/var", "[SWAP]"];
 
 impl Device {
-    fn judge(mut self) -> Device {
+    fn judge(mut self, purpose: Purpose) -> Device {
         self.refused = if self.system {
             Some(i18n("disque du système en cours d'exécution", "disk of the running system"))
         } else if self.read_only {
             Some(i18n("protégé en écriture", "write-protected"))
-        } else if !self.removable {
+        } else if purpose == Purpose::Stick && !self.removable {
             Some(i18n(
                 "disque interne (seules les clés et cartes amovibles sont proposées)",
                 "internal disk (only removable sticks and cards are offered)",
             ))
+        } else if purpose == Purpose::Install && !self.mounts.is_empty() {
+            Some(I18n {
+                fr: format!("en cours d'utilisation (monté sur {}) : démonte-le d'abord", self.mounts.join(", ")),
+                en: format!("in use (mounted on {}): unmount it first", self.mounts.join(", ")),
+            })
         } else if self.size == 0 {
             Some(i18n("aucun support inséré", "no medium inserted"))
         } else {
@@ -99,7 +131,7 @@ fn collect_mounts(node: &Value, out: &mut Vec<String>) {
 }
 
 /// Parse `lsblk -J -b -o NAME,PATH,SIZE,MODEL,TRAN,RM,HOTPLUG,TYPE,MOUNTPOINT,RO`.
-pub fn parse_lsblk(json: &str) -> Vec<Device> {
+pub fn parse_lsblk(json: &str, purpose: Purpose) -> Vec<Device> {
     let Ok(v) = serde_json::from_str::<Value>(json) else { return vec![] };
     let mut out = Vec::new();
     for d in v.get("blockdevices").and_then(Value::as_array).into_iter().flatten() {
@@ -129,7 +161,7 @@ pub fn parse_lsblk(json: &str) -> Vec<Device> {
                 mounts,
                 refused: None,
             }
-            .judge(),
+            .judge(purpose),
         );
     }
     out
@@ -148,7 +180,7 @@ pub fn parse_diskutil_list(text: &str) -> Vec<String> {
 }
 
 /// Parse `diskutil info /dev/diskN`.
-pub fn parse_diskutil_info(id: &str, text: &str, system_disk: &str) -> Device {
+pub fn parse_diskutil_info(id: &str, text: &str, system_disk: &str, purpose: Purpose) -> Device {
     let field = |k: &str| {
         text.lines()
             .find_map(|l| l.trim().strip_prefix(k).and_then(|r| r.trim_start().strip_prefix(':')))
@@ -176,7 +208,7 @@ pub fn parse_diskutil_info(id: &str, text: &str, system_disk: &str) -> Device {
         mounts: vec![],
         refused: None,
     }
-    .judge()
+    .judge(purpose)
 }
 
 // ---------------------------------------------------------------- Windows
@@ -184,7 +216,7 @@ pub fn parse_diskutil_info(id: &str, text: &str, system_disk: &str) -> Device {
 const WINDOWS_LIST: &str = "Get-Disk | Select-Object Number,FriendlyName,Size,@{n='Bus';e={\"$($_.BusType)\"}},IsBoot,IsSystem,IsReadOnly | ConvertTo-Json -Compress";
 
 /// Parse the JSON of [`WINDOWS_LIST`] (an object when there is one disk).
-pub fn parse_windows(json: &str) -> Vec<Device> {
+pub fn parse_windows(json: &str, purpose: Purpose) -> Vec<Device> {
     let Ok(v) = serde_json::from_str::<Value>(json) else { return vec![] };
     let list = match v {
         Value::Array(a) => a,
@@ -212,7 +244,7 @@ pub fn parse_windows(json: &str) -> Vec<Device> {
                 mounts: vec![],
                 refused: None,
             }
-            .judge()
+            .judge(purpose)
         })
         .collect()
 }
@@ -228,12 +260,12 @@ fn output(program: &str, args: &[&str]) -> Result<String, String> {
 }
 
 /// Disks of this computer, eligible ones first.
-pub fn list() -> Result<Vec<Device>, String> {
+pub fn list(purpose: Purpose) -> Result<Vec<Device>, String> {
     let mut devices = match std::env::consts::OS {
-        "linux" => parse_lsblk(&output(
-            "lsblk",
-            &["-J", "-b", "-o", "NAME,PATH,SIZE,MODEL,TRAN,RM,HOTPLUG,TYPE,MOUNTPOINT,RO"],
-        )?),
+        "linux" => parse_lsblk(
+            &output("lsblk", &["-J", "-b", "-o", "NAME,PATH,SIZE,MODEL,TRAN,RM,HOTPLUG,TYPE,MOUNTPOINT,RO"])?,
+            purpose,
+        ),
         "macos" => {
             let system_disk = output("diskutil", &["info", "/"])
                 .ok()
@@ -241,17 +273,19 @@ pub fn list() -> Result<Vec<Device>, String> {
                     t.lines().find_map(|l| l.trim().strip_prefix("Part of Whole:").map(|v| v.trim().to_string()))
                 })
                 .unwrap_or_else(|| "disk0".into());
-            let ids = parse_diskutil_list(&output("diskutil", &["list", "external", "physical"])?);
+            let scope: &[&str] =
+                if purpose == Purpose::Install { &["list", "physical"] } else { &["list", "external", "physical"] };
+            let ids = parse_diskutil_list(&output("diskutil", scope)?);
             ids.iter()
                 .filter_map(|id| {
                     output("diskutil", &["info", &format!("/dev/{id}")])
                         .ok()
-                        .map(|t| parse_diskutil_info(id, &t, &system_disk))
+                        .map(|t| parse_diskutil_info(id, &t, &system_disk, purpose))
                 })
                 .collect()
         }
-        "windows" => parse_windows(&output("powershell", &["-NoProfile", "-Command", WINDOWS_LIST])?),
-        os => return Err(format!("USB writing is not supported on {os}")),
+        "windows" => parse_windows(&output("powershell", &["-NoProfile", "-Command", WINDOWS_LIST])?, purpose),
+        os => return Err(format!("disk writing is not supported on {os}")),
     };
     devices.sort_by_key(|d| (!d.eligible(), d.id.clone()));
     Ok(devices)
@@ -259,14 +293,24 @@ pub fn list() -> Result<Vec<Device>, String> {
 
 // ---------------------------------------------------------------- checks
 
-/// Images that can be written as is: a raw disk image or a hybrid ISO.
-pub fn writable_image(image: &Path) -> Result<u64, I18n> {
+/// Images that can be written as is: a raw disk image or a hybrid ISO on a
+/// stick; only a raw disk image (the installed system) on a disk of this PC.
+pub fn writable_image(image: &Path, purpose: Purpose) -> Result<u64, I18n> {
     let ext = image.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    if !matches!(ext.as_str(), "raw" | "img" | "iso") {
-        return Err(i18n(
-            "seules les images .raw/.img et .iso s'écrivent sur une clé (cible « usb » ou « iso »)",
-            "only .raw/.img and .iso images can be written to a stick (target “usb” or “iso”)",
-        ));
+    match purpose {
+        Purpose::Stick if !matches!(ext.as_str(), "raw" | "img" | "iso") => {
+            return Err(i18n(
+                "seules les images .raw/.img et .iso s'écrivent sur une clé (cible « usb » ou « iso »)",
+                "only .raw/.img and .iso images can be written to a stick (target “usb” or “iso”)",
+            ));
+        }
+        Purpose::Install if !matches!(ext.as_str(), "raw" | "img") => {
+            return Err(i18n(
+                "l'installation sur ce PC écrit une image disque .raw (cible « install ») ; une ISO s'utilise depuis une clé ou un DVD",
+                "installing on this PC writes a .raw disk image (target “install”); an ISO is used from a stick or a DVD",
+            ));
+        }
+        _ => {}
     }
     match std::fs::metadata(image) {
         Ok(m) if m.is_file() => Ok(m.len()),
@@ -308,6 +352,92 @@ dd if="$2" of="$1" bs=4M oflag=direct conv=fsync status=progress
 sync
 echo "==> done"
 "#;
+
+/// Installation on a disk of this PC (Linux): write, put the backup GPT at the
+/// end of the disk, then the UEFI boot entry. Arguments: disk, image, label,
+/// boot entry (next, first, none), EFI loader path.
+const LINUX_INSTALL: &str = r#"set -e
+disk=$1 img=$2 label=$3 entry=$4 loader=$5
+for p in $(lsblk -lnpo NAME "$disk" | tail -n +2); do umount "$p" 2>/dev/null || true; done
+echo "==> writing $img to $disk"
+dd if="$img" of="$disk" bs=4M oflag=direct conv=fsync status=progress
+sync
+# The image is smaller than the disk: its backup GPT goes to the end of the disk.
+sfdisk --relocate gpt-bak-std "$disk" >/dev/null 2>&1 || true
+blockdev --rereadpt "$disk" 2>/dev/null || partprobe "$disk" 2>/dev/null || true
+udevadm settle 2>/dev/null || true
+echo "==> written; the system grows to fill the disk at its first boot"
+if [ "$entry" = none ]; then
+  echo "==> done: choose this disk in the firmware boot menu (F12, F11, Esc or F8)"
+  exit 0
+fi
+if [ ! -d /sys/firmware/efi/efivars ]; then
+  echo "!! this PC did not start in UEFI mode: no boot entry added; choose the disk in the firmware boot menu"
+  exit 0
+fi
+if ! command -v efibootmgr >/dev/null 2>&1; then
+  echo "!! efibootmgr is missing: no boot entry added (install efibootmgr, or choose the disk in the firmware boot menu)"
+  exit 0
+fi
+# EFI system partition of the new system.
+esp=1
+for p in $(lsblk -lnpo NAME "$disk" | tail -n +2); do
+  t=$(lsblk -dno PARTTYPE "$p" 2>/dev/null || true)
+  if [ "$t" = c12a7328-f81f-11d2-ba4b-00a0c93ec93b ]; then esp=$(cat "/sys/class/block/${p##*/}/partition"); break; fi
+done
+entries() { # Boot#### numbers whose label is exactly $label
+  efibootmgr | awk -v l="$label" '/^Boot[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]/ {
+    n = substr($0, 5, 4); s = substr($0, 9); sub(/^\* ?/, "", s); sub(/^ /, "", s); sub(/\t.*/, "", s)
+    if (s == l) print n }'
+}
+for n in $(entries); do efibootmgr -q -b "$n" -B || true; done
+order=$(efibootmgr | sed -n 's/^BootOrder: //p')
+if ! efibootmgr -q --create --disk "$disk" --part "$esp" --label "$label" --loader "$loader"; then
+  echo "!! the firmware refused the boot entry: choose the disk in the firmware boot menu"
+  exit 0
+fi
+new=$(entries | tail -n 1)
+[ -n "$new" ] || { echo "!! the firmware did not keep the boot entry: choose the disk in the firmware boot menu"; exit 0; }
+if [ "$entry" = next ]; then
+  if [ -n "$order" ]; then efibootmgr -q -o "$order,$new"; fi
+  efibootmgr -q -n "$new"
+  echo "==> boot entry Boot$new “$label”: used for the next start only, the current system stays the default"
+else
+  echo "==> boot entry Boot$new “$label”: first in the boot order"
+fi
+echo "==> done"
+"#;
+
+/// How the installed system is made bootable.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Boot {
+    /// Label of the UEFI boot entry.
+    pub label: String,
+    pub entry: BootEntry,
+    /// Fallback loader on the ESP: `\EFI\BOOT\BOOTX64.EFI`.
+    pub loader: String,
+}
+
+impl Boot {
+    pub fn for_recipe(r: &crate::Recipe) -> Boot {
+        Boot { label: boot_label(&r.meta.name), entry: r.output.install.boot_entry, loader: efi_loader().into() }
+    }
+}
+
+/// Removable-media loader path every image carries (UEFI fallback path).
+pub fn efi_loader() -> &'static str {
+    r"\EFI\BOOT\BOOTX64.EFI"
+}
+
+/// Boot entry label: printable, at most 36 characters.
+pub fn boot_label(name: &str) -> String {
+    let l: String = name.chars().filter(|c| !c.is_control()).take(36).collect();
+    if l.trim().is_empty() {
+        "Linux Factory".into()
+    } else {
+        l.trim().to_string()
+    }
+}
 
 /// PowerShell, elevated: clean the disk with diskpart, then copy the image.
 /// The first MiB (partition tables) goes last, so Windows mounts nothing midway.
@@ -355,8 +485,9 @@ try {{
     )
 }
 
-/// Commands that write `image` to `device` (already checked).
-pub fn write_plan(device: &Device, image: &Path) -> Result<Vec<Step>, String> {
+/// Commands that write `image` to `device` (already checked). `boot`: an
+/// installation on this PC, with its boot entry.
+pub fn write_plan(device: &Device, image: &Path, boot: Option<&Boot>) -> Result<Vec<Step>, String> {
     let img = image.canonicalize().unwrap_or_else(|_| image.to_path_buf());
     let img_s = img.display().to_string().trim_start_matches(r"\\?\").to_string();
     let step = |label: &str, program: &str, args: Vec<String>| Step {
@@ -368,34 +499,39 @@ pub fn write_plan(device: &Device, image: &Path) -> Result<Vec<Step>, String> {
         tail: None,
     };
     let terminal = std::io::stdin().is_terminal();
+    let what = if boot.is_some() { "install on the disk" } else { "write the stick" };
     match std::env::consts::OS {
         "linux" => {
-            let mut args = vec!["sh".to_string(), "-c".into(), LINUX_WRITE.into(), "lf-usb".into()];
+            let script = if boot.is_some() { LINUX_INSTALL } else { LINUX_WRITE };
+            let mut args = vec!["sh".to_string(), "-c".into(), script.into(), "lf-disk".into()];
             args.extend([device.path.clone(), img_s]);
+            if let Some(b) = boot {
+                args.extend([b.label.clone(), b.entry.as_str().into(), b.loader.clone()]);
+            }
             if host::is_root() {
                 let program = args.remove(0);
-                return Ok(vec![step("write the stick", &program, args)]);
+                return Ok(vec![step(what, &program, args)]);
             }
             let elevate = if terminal || which("pkexec").is_none() { "sudo" } else { "pkexec" };
-            Ok(vec![step(&format!("write the stick ({elevate})"), elevate, args)])
+            Ok(vec![step(&format!("{what} ({elevate})"), elevate, args)])
         }
         "macos" => {
             let raw = device.path.replace("/dev/disk", "/dev/rdisk");
             let dd = format!("/bin/dd if={} of={raw} bs=4m", crate::gen::sh_quote(&img_s));
             let write = if terminal {
-                step("write the stick (sudo)", "sudo", vec!["sh".into(), "-c".into(), dd])
+                step(&format!("{what} (sudo)"), "sudo", vec!["sh".into(), "-c".into(), dd])
             } else {
                 let script = format!(
                     "do shell script \"{}\" with administrator privileges",
                     dd.replace('\\', "\\\\").replace('"', "\\\"")
                 );
-                step("write the stick (administrator)", "osascript", vec!["-e".into(), script])
+                step(&format!("{what} (administrator)"), "osascript", vec!["-e".into(), script])
             };
-            Ok(vec![
-                step("unmount", "diskutil", vec!["unmountDisk".into(), device.path.clone()]),
-                write,
-                step("eject", "diskutil", vec!["eject".into(), device.path.clone()]),
-            ])
+            let mut steps = vec![step("unmount", "diskutil", vec!["unmountDisk".into(), device.path.clone()]), write];
+            if boot.is_none() {
+                steps.push(step("eject", "diskutil", vec!["eject".into(), device.path.clone()]));
+            }
+            Ok(steps)
         }
         "windows" => {
             let dir = std::env::temp_dir().join("linux-factory-usb");
@@ -410,15 +546,21 @@ pub fn write_plan(device: &Device, image: &Path) -> Result<Vec<Step>, String> {
                 worker.display().to_string().replace('\'', "''")
             );
             let mut s = step(
-                "write the stick (administrator)",
+                &format!("{what} (administrator)"),
                 "powershell",
                 vec!["-NoProfile".into(), "-Command".into(), launch],
             );
             s.tail = Some(log);
             Ok(vec![s])
         }
-        os => Err(format!("USB writing is not supported on {os}")),
+        os => Err(format!("disk writing is not supported on {os}")),
     }
+}
+
+/// Whether this computer can add the boot entry itself (Linux, efibootmgr);
+/// elsewhere the disk is picked from the firmware boot menu.
+pub fn boot_entry_supported() -> bool {
+    std::env::consts::OS == "linux" && which("efibootmgr").is_some()
 }
 
 /// Default image for a recipe built in `workdir`: the ISO or the raw disk image.
@@ -442,7 +584,7 @@ mod tests {
           {"name":"sdc","path":"/dev/sdc","size":0,"model":"Card reader","tran":"usb","rm":true,"hotplug":true,"type":"disk","mountpoint":null,"ro":false},
           {"name":"sr0","path":"/dev/sr0","size":1073741312,"model":"DVD","tran":"sata","rm":true,"hotplug":true,"type":"rom","mountpoint":null,"ro":false}
         ]}"#;
-        let d = parse_lsblk(json);
+        let d = parse_lsblk(json, Purpose::Stick);
         let ids: Vec<&str> = d.iter().map(|d| d.id.as_str()).collect();
         assert_eq!(ids, ["nvme0n1", "sda", "sdb", "sdc"]);
         assert!(d[0].system && !d[0].eligible(), "the system disk is never offered");
@@ -457,6 +599,15 @@ mod tests {
         assert!(check(&d, "/dev/nvme0n1", size, "nvme0n1").is_err());
         assert!(check(&d, "/dev/sdb", 64_000_000_000, "sdb").is_err(), "too small");
         assert!(check(&d, "/dev/sdz", size, "sdz").is_err());
+
+        // Installing on this PC: internal disks are fine, unless in use; the
+        // system disk never is.
+        let d = parse_lsblk(json, Purpose::Install);
+        assert!(!d[0].eligible(), "never the running system");
+        assert!(d[1].eligible(), "a second internal disk");
+        assert!(!d[2].eligible(), "a mounted disk is in use");
+        assert!(check(&d, "/dev/sda", size, "sda").is_ok());
+        assert!(check(&d, "/dev/nvme0n1", size, "nvme0n1").is_err());
     }
 
     #[test]
@@ -464,25 +615,60 @@ mod tests {
         let list = "/dev/disk0 (internal, physical):\n   #: TYPE NAME SIZE IDENTIFIER\n/dev/disk4 (external, physical):\n   0: FDisk_partition_scheme *31.0 GB disk4\n";
         assert_eq!(parse_diskutil_list(list), ["disk0", "disk4"]);
         let info = "   Device Identifier:         disk4\n   Device / Media Name:       SanDisk Ultra\n   Protocol:                  USB\n   Disk Size:                 31.0 GB (31004295168 Bytes) (exactly 60555264 512-Byte-Units)\n   Device Location:           External\n   Removable Media:           Removable\n   Read-Only Media:           No\n";
-        let d = parse_diskutil_info("disk4", info, "disk0");
+        let d = parse_diskutil_info("disk4", info, "disk0", Purpose::Stick);
         assert_eq!(d.size, 31_004_295_168);
         assert_eq!(d.model, "SanDisk Ultra");
         assert!(d.eligible());
-        assert!(!parse_diskutil_info("disk4", info, "disk4").eligible(), "booted from that disk");
+        assert!(!parse_diskutil_info("disk4", info, "disk4", Purpose::Stick).eligible(), "booted from that disk");
 
         let one = r#"{"Number":2,"FriendlyName":"Kingston DataTraveler","Size":30943995904,"Bus":"USB","IsBoot":false,"IsSystem":false,"IsReadOnly":false}"#;
-        let d = parse_windows(one);
+        let d = parse_windows(one, Purpose::Stick);
         assert_eq!(d[0].path, r"\\.\PhysicalDrive2");
         assert!(d[0].eligible());
         let many = r#"[{"Number":0,"FriendlyName":"NVMe","Size":512110190592,"Bus":"NVMe","IsBoot":true,"IsSystem":true,"IsReadOnly":false},{"Number":1,"FriendlyName":"Stick","Size":16000000000,"Bus":"7","IsBoot":false,"IsSystem":false,"IsReadOnly":false}]"#;
-        let d = parse_windows(many);
+        let d = parse_windows(many, Purpose::Stick);
         assert!(!d[0].eligible());
         assert!(d[1].eligible() && d[1].bus == "usb");
+        let internal = r#"[{"Number":0,"FriendlyName":"NVMe","Size":512110190592,"Bus":"NVMe","IsBoot":true,"IsSystem":true,"IsReadOnly":false},{"Number":1,"FriendlyName":"SATA SSD","Size":256060514304,"Bus":"SATA","IsBoot":false,"IsSystem":false,"IsReadOnly":false}]"#;
+        assert!(!parse_windows(internal, Purpose::Stick)[1].eligible());
+        let d = parse_windows(internal, Purpose::Install);
+        assert!(!d[0].eligible() && d[1].eligible());
     }
 
     #[test]
     fn only_raw_and_iso_images() {
-        assert!(writable_image(Path::new("/nope/os.qcow2")).is_err());
-        assert!(writable_image(Path::new("/nope/os.iso")).is_err(), "missing file");
+        assert!(writable_image(Path::new("/nope/os.qcow2"), Purpose::Stick).is_err());
+        assert!(writable_image(Path::new("/nope/os.iso"), Purpose::Stick).is_err(), "missing file");
+        let iso = std::env::temp_dir().join(format!("lf-img-{}.iso", std::process::id()));
+        std::fs::write(&iso, "x").unwrap();
+        assert!(writable_image(&iso, Purpose::Stick).is_ok());
+        assert!(writable_image(&iso, Purpose::Install).is_err(), "an ISO is not installed by writing it");
+        let _ = std::fs::remove_file(&iso);
+    }
+
+    #[test]
+    fn install_plan_adds_a_boot_entry() {
+        let dev = Device {
+            path: "/dev/sda".into(),
+            id: "sda".into(),
+            model: "SSD".into(),
+            size: 256_000_000_000,
+            bus: "sata".into(),
+            removable: false,
+            system: false,
+            read_only: false,
+            mounts: vec![],
+            refused: None,
+        };
+        let boot = Boot { label: boot_label("My\nOS"), entry: BootEntry::Next, loader: efi_loader().into() };
+        assert_eq!(boot.label, "MyOS");
+        let steps = write_plan(&dev, Path::new("/tmp/os.raw"), Some(&boot)).unwrap();
+        if std::env::consts::OS == "linux" {
+            let a = &steps[0].args;
+            assert!(a.iter().any(|x| x.contains("efibootmgr -q --create")));
+            assert_eq!(&a[a.len() - 3..], ["MyOS", "next", r"\EFI\BOOT\BOOTX64.EFI"]);
+            let stick = write_plan(&dev, Path::new("/tmp/os.raw"), None).unwrap();
+            assert!(!stick[0].args.iter().any(|x| x.contains("efibootmgr")));
+        }
     }
 }

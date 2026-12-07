@@ -68,6 +68,7 @@
         { label: tr('Construire l’image', 'Build the image'), key: 'F5', run: () => startBuild(), disabled: app.build?.state === 'running' },
         { label: tr('Tester en VM', 'Test in a VM'), key: 'F6', run: () => runVm(), disabled: !app.build?.artifact },
         { label: tr('Écrire sur une clé USB…', 'Write to a USB stick…'), run: () => (app.dialog = 'usb') },
+        { label: tr('Installer sur ce PC…', 'Install on this PC…'), run: () => (app.dialog = 'install') },
         '-',
         { label: tr('Sortie : VM, ISO, USB…', 'Output: VM, ISO, USB…'), run: () => goTo('output') },
         { label: tr('Journal de construction', 'Build log'), run: () => (app.bottom = 'output') },

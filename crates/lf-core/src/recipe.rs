@@ -88,6 +88,7 @@ string_enum!(OutputTarget { Vm = "vm", Iso = "iso", Usb = "usb", Install = "inst
 string_enum!(ImageFormat { Qcow2 = "qcow2", Raw = "raw", Vmdk = "vmdk", Vdi = "vdi" } default Qcow2);
 string_enum!(InstallerMode { Guided = "guided", Automatic = "automatic" } default Guided);
 string_enum!(UsbMode { Persistent = "persistent", Live = "live" } default Persistent);
+string_enum!(BootEntry { Next = "next", First = "first", None = "none" } default Next);
 
 /// Complete recipe.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -952,6 +953,16 @@ impl Default for UsbSettings {
     }
 }
 
+/// Install on a disk of this computer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct InstallSettings {
+    /// UEFI boot entry added for the new system (Linux hosts, efibootmgr):
+    /// `next` boots it once and keeps the current system as the default,
+    /// `first` makes it the default, `none` leaves the firmware alone.
+    pub boot_entry: BootEntry,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Output {
@@ -960,6 +971,7 @@ pub struct Output {
     pub vm: VmSettings,
     pub iso: IsoSettings,
     pub usb: UsbSettings,
+    pub install: InstallSettings,
 }
 
 impl Output {

@@ -74,6 +74,7 @@ export interface Recipe {
     vm: { memory_mb: number; cpus: number; gl: boolean };
     iso: { label: string; ram_entry: boolean };
     usb: { mode: string; grow: boolean };
+    install: { boot_entry: string };
   };
   extras: { factory_tool: boolean; firstboot_commands: string[] };
 }

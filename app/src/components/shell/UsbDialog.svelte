@@ -1,6 +1,7 @@
 <script lang="ts">
-  // Write an image (ISO or USB image) to a USB stick. The engine checks every rule
-  // again before writing; this dialog only explains them and asks for the typed confirmation.
+  // Write an image (ISO or USB image) to a USB stick, or install the system on another
+  // disk of this PC (raw image, UEFI boot entry). The engine checks every rule again
+  // before writing; this dialog only explains them and asks for the typed confirmation.
   import Icon from '../Icon.svelte';
   import { call, pickFile } from '../../lib/api';
   import { app, clone, startBuild, startUsbWrite, tr } from '../../lib/state.svelte';
@@ -16,7 +17,10 @@
   let confirm = $state('');
   let logEl: HTMLElement | undefined = $state();
 
-  const open = $derived(app.dialog === 'usb');
+  const open = $derived(app.dialog === 'usb' || app.dialog === 'install');
+  const install = $derived(app.dialog === 'install');
+  let bootEntrySupported = $state(false);
+  let bootEntry = $state('next');
   const flash = $derived(app.flash);
   const writing = $derived(flash?.state === 'running');
   const dev = $derived(devices.find((d) => d.path === chosen) ?? null);
@@ -33,8 +37,9 @@
   async function refresh() {
     loading = true;
     try {
-      const r = await call<{ os: string; devices: UsbDevice[]; error?: string }>('usb_devices');
+      const r = await call<{ os: string; devices: UsbDevice[]; error?: string; boot_entry?: boolean }>('usb_devices', { purpose: install ? 'install' : 'stick' });
       devices = r.devices;
+      bootEntrySupported = !!r.boot_entry;
       listError = r.error ?? '';
       if (!devices.some((d) => d.path === chosen && usable(d))) {
         const ok = devices.filter(usable);
@@ -48,21 +53,27 @@
 
   async function loadImage(path = '') {
     try {
-      image = await call<Img>('usb_image', { path, recipe: clone(app.recipe) });
+      image = await call<Img>('usb_image', { path, recipe: clone(app.recipe), purpose: install ? 'install' : 'stick' });
     } catch (e) {
       image = { path, exists: false, size: 0, problem: { fr: String(e), en: String(e) } };
     }
   }
 
   async function browse() {
-    const p = await pickFile({ title: tr('Choisir une image', 'Choose an image'), filters: [{ name: 'ISO / image', extensions: ['iso', 'raw', 'img'] }] });
+    const p = await pickFile({
+      title: tr('Choisir une image', 'Choose an image'),
+      filters: [install ? { name: 'image', extensions: ['raw', 'img'] } : { name: 'ISO / image', extensions: ['iso', 'raw', 'img'] }],
+    });
     if (p) await loadImage(p);
   }
 
   $effect(() => {
     if (!open) return;
     confirm = '';
-    const built = app.build?.state === 'done' && app.build.artifact && /\.(iso|raw|img)$/i.test(app.build.artifact) ? app.build.artifact : '';
+    chosen = '';
+    bootEntry = app.recipe.output.install?.boot_entry ?? 'next';
+    const kinds = install ? /\.(raw|img)$/i : /\.(iso|raw|img)$/i;
+    const built = app.build?.state === 'done' && app.build.artifact && kinds.test(app.build.artifact) ? app.build.artifact : '';
     loadImage(built).then(refresh);
   });
 
@@ -87,21 +98,24 @@
   });
 
   function build() {
+    if (install) app.recipe.output.target = 'install';
     app.dialog = '';
     startBuild();
   }
 
   function write() {
     if (!ready || !dev || !image) return;
-    startUsbWrite(image.path, dev.path, confirm.trim());
+    const label = app.recipe.meta.name || 'Linux Factory';
+    startUsbWrite(image.path, dev.path, confirm.trim(), install ? { label, boot_entry: bootEntry } : undefined);
   }
+  const title = $derived(install ? tr('Installer sur ce PC', 'Install on this PC') : tr('Écrire sur une clé USB', 'Write to a USB stick'));
 </script>
 
 {#if open}
   <div class="scrim" onpointerdown={() => (app.dialog = '')} role="presentation"></div>
-  <div class="dialog" role="dialog" aria-label={tr('Écrire sur une clé USB', 'Write to a USB stick')}>
+  <div class="dialog" role="dialog" aria-label={title}>
     <header>
-      <Icon name="usb" size={14} /> {tr('Écrire sur une clé USB', 'Write to a USB stick')}
+      <Icon name={install ? 'download' : 'usb'} size={14} /> {title}
       <button class="x" onclick={() => (app.dialog = '')} aria-label={tr('Fermer', 'Close')}><Icon name="x" size={13} /></button>
     </header>
 
@@ -113,7 +127,13 @@
         </div>
         {#if progress !== null && writing}<div class="pct">{Math.floor(progress * 100)} %</div>{/if}
         {#if writing}
-          <p class="note warn"><Icon name="warn" size={12} /> {tr('Ne retire pas la clé et ne ferme pas Linux Factory. Ton mot de passe administrateur peut être demandé dans une autre fenêtre.', 'Do not remove the stick or quit Linux Factory. Your administrator password may be asked in another window.')}</p>
+          <p class="note warn"><Icon name="warn" size={12} /> {install
+            ? tr('N’éteins pas l’ordinateur et ne ferme pas Linux Factory. Ton mot de passe administrateur peut être demandé dans une autre fenêtre.', 'Do not turn the computer off or quit Linux Factory. Your administrator password may be asked in another window.')
+            : tr('Ne retire pas la clé et ne ferme pas Linux Factory. Ton mot de passe administrateur peut être demandé dans une autre fenêtre.', 'Do not remove the stick or quit Linux Factory. Your administrator password may be asked in another window.')}</p>
+        {:else if flash.state === 'done' && install}
+          <p class="note ok"><Icon name="check" size={12} /> {bootEntry === 'none' || !bootEntrySupported
+            ? tr('Le système est installé. Redémarre et choisis ce disque dans le menu de démarrage UEFI (F12, F11, Échap ou F8 selon le fabricant).', 'The system is installed. Restart and pick this disk from the UEFI boot menu (F12, F11, Esc or F8 depending on the maker).')
+            : tr('Le système est installé. Redémarre l’ordinateur : il démarrera sur le nouveau système (voir le journal pour l’entrée UEFI).', 'The system is installed. Restart the computer: it will start the new system (see the log for the UEFI entry).')}</p>
         {:else if flash.state === 'done'}
           <p class="note ok"><Icon name="check" size={12} /> {tr('La clé est prête. Tu peux la retirer et démarrer un PC dessus (menu de démarrage UEFI : F12, F11, Échap ou F8 selon le fabricant).', 'The stick is ready. You can remove it and boot a PC from it (UEFI boot menu: F12, F11, Esc or F8 depending on the maker).')}</p>
         {:else if flash.error}
@@ -122,7 +142,8 @@
         <pre class="log" bind:this={logEl}>{flash.lines.slice(-200).join('\n')}</pre>
       </div>
       <footer>
-        {#if !writing}<button class="btn" onclick={() => { app.flash = null; refresh(); }}>{tr('Écrire une autre clé', 'Write another stick')}</button>{/if}
+        {#if !writing && !install}<button class="btn" onclick={() => { app.flash = null; refresh(); }}>{tr('Écrire une autre clé', 'Write another stick')}</button>{/if}
+        {#if !writing && install && flash.state !== 'done'}<button class="btn" onclick={() => { app.flash = null; refresh(); }}>{tr('Réessayer', 'Try again')}</button>{/if}
         <button class="btn" onclick={() => (app.dialog = '')}>{writing ? tr('Masquer', 'Hide') : tr('Fermer', 'Close')}</button>
       </footer>
     {:else}
@@ -139,7 +160,7 @@
           {#if image && !image.exists}<button class="btn sm accent" onclick={build}><Icon name="hammer" size={12} /> {tr('Construire', 'Build')}</button>{/if}
         </div>
 
-        <div class="caps row">2 · {tr('Clé USB', 'USB stick')}
+        <div class="caps row">2 · {install ? tr('Disque de ce PC', 'Disk of this PC') : tr('Clé USB', 'USB stick')}
           <button class="btn sm" onclick={refresh} disabled={loading}><Icon name="refresh" size={12} /> {tr('Actualiser', 'Refresh')}</button>
         </div>
         {#if listError}<p class="note err">{listError}</p>{/if}
@@ -156,18 +177,43 @@
               </span>
             </label>
           {:else}
-            <p class="note">{loading ? tr('Recherche…', 'Looking…') : tr('Aucun disque trouvé. Branche une clé USB puis clique sur Actualiser.', 'No disk found. Plug in a USB stick, then click Refresh.')}</p>
+            <p class="note">{loading ? tr('Recherche…', 'Looking…') : install ? tr('Aucun disque trouvé.', 'No disk found.') : tr('Aucun disque trouvé. Branche une clé USB puis clique sur Actualiser.', 'No disk found. Plug in a USB stick, then click Refresh.')}</p>
           {/each}
         </div>
-        <p class="note">{tr('Seules les clés et cartes amovibles sont proposées. Le disque du système, les disques internes et les supports protégés en écriture sont toujours refusés.', 'Only removable sticks and cards are offered. The system disk, internal disks and write-protected media are always refused.')}</p>
+        {#if install}
+          <p class="note">{tr('Le disque du système en cours, les disques montés (en cours d’utilisation) et les supports protégés en écriture sont toujours refusés. Pour remplacer le système actuel, utilise l’ISO live et son installeur.', 'The disk of the running system, mounted disks (in use) and write-protected media are always refused. To replace the current system, use the live ISO and its installer.')}</p>
+          <div class="caps">3 · {tr('Démarrage', 'Start')}</div>
+          <div class="boot" role="radiogroup" aria-label={tr('Démarrage', 'Start')}>
+            {#each [
+              { v: 'next', fr: 'Une fois', en: 'Once', dfr: 'au prochain démarrage ; le système actuel reste par défaut', den: 'at the next start; the current system stays the default' },
+              { v: 'first', fr: 'Par défaut', en: 'Default', dfr: 'le nouveau système démarre à chaque fois', den: 'the new system starts every time' },
+              { v: 'none', fr: 'Menu firmware', en: 'Firmware menu', dfr: 'aucune entrée ajoutée', den: 'no entry added' },
+            ] as b}
+              <label class="dev" class:on={bootEntry === b.v} class:off={!bootEntrySupported && b.v !== 'none'}>
+                <input type="radio" name="bootentry" value={b.v} bind:group={bootEntry} disabled={!bootEntrySupported && b.v !== 'none'} />
+                <span class="dn"><b>{tr(b.fr, b.en)}</b><small>{tr(b.dfr, b.den)}</small></span>
+              </label>
+            {/each}
+          </div>
+          {#if !bootEntrySupported}
+            <p class="note">{tr('Cet ordinateur ne peut pas ajouter l’entrée lui-même (Linux avec efibootmgr requis) : après l’installation, choisis le disque dans le menu de démarrage UEFI.', 'This computer cannot add the entry itself (Linux with efibootmgr needed): after installing, pick the disk from the UEFI boot menu.')}</p>
+          {/if}
+        {:else}
+          <p class="note">{tr('Seules les clés et cartes amovibles sont proposées. Le disque du système, les disques internes et les supports protégés en écriture sont toujours refusés.', 'Only removable sticks and cards are offered. The system disk, internal disks and write-protected media are always refused.')}</p>
+        {/if}
 
         {#if dev && usable(dev)}
           <div class="danger">
-            <div class="dh"><Icon name="warn" size={16} /> {tr('Tout le contenu de la clé sera effacé', 'Everything on the stick will be erased')}</div>
-            <p>{tr(
-              `« ${dev.model || dev.path} » (${size(dev.size)}) : fichiers, partitions et données sont remplacés par l’image. Il n’y a pas d’annulation possible. Vérifie que c’est la bonne clé.`,
-              `“${dev.model || dev.path}” (${size(dev.size)}): files, partitions and data are replaced by the image. This cannot be undone. Make sure it is the right stick.`,
-            )}</p>
+            <div class="dh"><Icon name="warn" size={16} /> {install ? tr('Tout le contenu du disque sera effacé', 'Everything on the disk will be erased') : tr('Tout le contenu de la clé sera effacé', 'Everything on the stick will be erased')}</div>
+            <p>{install
+              ? tr(
+                  `« ${dev.model || dev.path} » (${size(dev.size)}) : partitions, fichiers et tout autre système présent sur ce disque sont remplacés par le nouveau système. Il n’y a pas d’annulation possible. Vérifie que c’est le bon disque et que tes données sont sauvegardées.`,
+                  `“${dev.model || dev.path}” (${size(dev.size)}): partitions, files and any other system on this disk are replaced by the new system. This cannot be undone. Make sure it is the right disk and your data is backed up.`,
+                )
+              : tr(
+                  `« ${dev.model || dev.path} » (${size(dev.size)}) : fichiers, partitions et données sont remplacés par l’image. Il n’y a pas d’annulation possible. Vérifie que c’est la bonne clé.`,
+                  `“${dev.model || dev.path}” (${size(dev.size)}): files, partitions and data are replaced by the image. This cannot be undone. Make sure it is the right stick.`,
+                )}</p>
             <label class="cf">{tr('Pour confirmer, tape', 'To confirm, type')} <code>{dev.id}</code>
               <input type="text" spellcheck="false" autocomplete="off" bind:value={confirm} placeholder={dev.id} onkeydown={(e) => e.key === 'Enter' && write()} />
             </label>
@@ -177,7 +223,7 @@
       <footer>
         <span class="muted">{tr('Le moteur revérifie tout juste avant d’écrire.', 'The engine checks everything again just before writing.')}</span>
         <button class="btn" onclick={() => (app.dialog = '')}>{tr('Annuler', 'Cancel')}</button>
-        <button class="btn danger" disabled={!ready} onclick={write}><Icon name="usb" size={13} /> {tr('Effacer et écrire', 'Erase and write')}</button>
+        <button class="btn danger" disabled={!ready} onclick={write}><Icon name={install ? 'download' : 'usb'} size={13} /> {install ? tr('Effacer et installer', 'Erase and install') : tr('Effacer et écrire', 'Erase and write')}</button>
       </footer>
     {/if}
   </div>
@@ -196,7 +242,7 @@
   .img > :global(svg) { color: var(--accent-2); flex-shrink: 0; }
   .ip { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .ip small { color: var(--muted); font-size: 11px; }
-  .devs { display: flex; flex-direction: column; gap: 4px; }
+  .devs, .boot { display: flex; flex-direction: column; gap: 4px; }
   .dev { display: flex; align-items: center; gap: 10px; padding: 7px 9px; border: 1px solid var(--line); background: var(--bg-2); cursor: pointer; }
   .dev:hover:not(.off) { border-color: var(--line-2); }
   .dev.on { border-color: var(--accent); background: var(--accent-bg); box-shadow: inset 0 0 0 1px var(--accent); }

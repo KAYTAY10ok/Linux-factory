@@ -622,12 +622,37 @@ fn validate_output(recipe: &Recipe, res: &Resolved, r: &mut Report) {
     let o = &recipe.output;
     let size = recipe.disk.size_gb;
     match o.target {
-        OutputTarget::Install => r.error(
-            "output.install",
-            "output.target",
-            "L'installation directe sur ce PC n'est pas encore disponible : choisis la cible « iso » (ou une clé USB live), elle contient l'installeur.",
-            "Installing directly on this PC is not available yet: pick the “iso” target (or a live USB stick), it carries the installer.",
-        ),
+        OutputTarget::Install => {
+            r.info(
+                "output.install",
+                "output.target",
+                format!("Installation sur ce PC : le système ({size} Go) est écrit sur un autre disque de cet ordinateur, entièrement effacé après confirmation, puis s'agrandit à son premier démarrage. Le disque du système en cours et les disques montés sont toujours refusés : pour remplacer le système actuel, construis l'ISO et lance son installeur."),
+                format!("Install on this PC: the system ({size} GB) is written to another disk of this computer, fully erased after confirmation, then grows at its first boot. The disk of the running system and mounted disks are always refused: to replace the current system, build the ISO and run its installer."),
+            );
+            match o.install.boot_entry {
+                BootEntry::Next => r.info(
+                    "install.boot_next",
+                    "output.install.boot_entry",
+                    "Entrée de démarrage UEFI ajoutée pour le prochain démarrage seulement : le système actuel reste celui par défaut (Linux, efibootmgr ; ailleurs, choisis le disque dans le menu de démarrage).",
+                    "UEFI boot entry added for the next start only: the current system stays the default (Linux, efibootmgr; elsewhere, pick the disk from the boot menu).",
+                ),
+                BootEntry::First => r.warn(
+                    "install.boot_first",
+                    "output.install.boot_entry",
+                    "Le nouveau système devient celui qui démarre par défaut. Le système actuel reste sur son disque : choisis-le dans le menu de démarrage du firmware (F12, F11, Échap ou F8).",
+                    "The new system becomes the one that starts by default. The current system stays on its disk: pick it from the firmware boot menu (F12, F11, Esc or F8).",
+                ),
+                BootEntry::None => {}
+            }
+            if recipe.disk.secure_boot {
+                r.info(
+                    "install.secure_boot",
+                    "disk.secure_boot",
+                    "Avec Secure Boot actif sur ce PC, le nouveau système ne démarre qu'une fois tes clés enrôlées (firmware en mode Setup) ; sinon désactive Secure Boot.",
+                    "With Secure Boot on in this PC, the new system only starts once your keys are enrolled (firmware in Setup Mode); otherwise turn Secure Boot off.",
+                );
+            }
+        }
         OutputTarget::Usb if o.usb.mode == UsbMode::Persistent => {
             r.info(
                 "usb.persistent",
