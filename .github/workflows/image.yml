@@ -68,7 +68,7 @@ jobs:
           ls -l /dev/kvm || echo "no KVM: the VMs are emulated"
           # mkosi sandboxes its tools with user namespaces.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-      - uses: systemd/mkosi@v26
+      - uses: systemd/mkosi@v27.1
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build -p lf-cli

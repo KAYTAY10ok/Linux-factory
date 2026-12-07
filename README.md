@@ -50,7 +50,7 @@ Les outils de cybersécurité viennent des dépôts de chaque distribution, de p
 
 ### Prérequis
 
-- Pour **construire** une image : [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows, macOS, Linux) **ou** [mkosi](https://github.com/systemd/mkosi) ≥ 26 (Linux).
+- Pour **construire** une image : [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows, macOS, Linux) **ou** [mkosi](https://github.com/systemd/mkosi) ≥ 27 (Linux).
 - Pour construire une image **ARM** depuis un PC x86_64 (ou l'inverse) : l'émulation QEMU `qemu-user-static`. Une machine ARM construit ses images sans émulation.
 - Pour **tester** en VM : [QEMU](https://www.qemu.org/) avec le firmware UEFI (Linux : `qemu` + `ovmf`/`edk2` ; macOS : `brew install qemu` ; Windows : installeur de qemu.org).
 - Pour une **ISO** construite nativement sous Linux : `xorriso`, `mtools`, `dosfstools` et `zstd`. Le conteneur Docker de Linux Factory les contient déjà.
@@ -189,7 +189,7 @@ lf usb list && lf usb write my-os.lf.toml /dev/sdb   # bootable stick (asks to t
 lf gui                          # visual editor
 ```
 
-Building needs Docker Desktop (any OS) or mkosi ≥ 26 (Linux), plus `qemu-user-static` to build an ARM image on an x86_64 PC; testing needs QEMU with UEFI firmware. See [docs/recipe.md](docs/recipe.md) for the recipe format and [docs/architecture.md](docs/architecture.md) for internals.
+Building needs Docker Desktop (any OS) or mkosi ≥ 27 (Linux), plus `qemu-user-static` to build an ARM image on an x86_64 PC; testing needs QEMU with UEFI firmware. See [docs/recipe.md](docs/recipe.md) for the recipe format and [docs/architecture.md](docs/architecture.md) for internals.
 
 **Outputs:** VM images (qcow2, raw, vmdk, vdi); a hybrid UEFI live ISO (DVD, USB, Ventoy) with an in-RAM entry, safe graphics and the `lf-install` installer; a persistent USB stick (the whole system, grown on first boot) or a live one; or an install on another disk of this PC (`lf install`, or *Install on this PC…* in the editor) with its UEFI boot entry. The writers refuse the running system's disk, and the stick writer only offers removable drives; both ask you to type the device name again. x86_64 and ARM (aarch64: Debian, Ubuntu, Fedora).
 

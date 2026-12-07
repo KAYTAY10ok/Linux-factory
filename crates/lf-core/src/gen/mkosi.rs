@@ -1,11 +1,11 @@
 //! mkosi project: the build recipe for a bootable disk image.
-//! Target: mkosi v26+ (https://github.com/systemd/mkosi).
+//! Target: mkosi v27+ (https://github.com/systemd/mkosi).
 
 use super::{system, Ctx, Files, RenderError, LF_SHARE};
 use crate::recipe::*;
 use std::fmt::Write;
 
-pub const MKOSI_VERSION: &str = "v26";
+pub const MKOSI_VERSION: &str = "v27.1";
 
 pub fn mkosi_conf(ctx: &Ctx) -> String {
     let r = ctx.recipe;
