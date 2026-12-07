@@ -103,8 +103,15 @@ pub fn choose_runner(pref: Runner, host: &HostReport, live: bool, secure_boot: b
     } else {
         vec![]
     };
-    let native_ok = linux && host.mkosi.is_some() && iso_ok && signing_missing.is_empty();
+    let min = crate::gen::mkosi::MKOSI_MIN_MAJOR;
+    let mkosi_old = host.mkosi_version.filter(|v| *v < min);
+    let native_ok = linux && host.mkosi.is_some() && mkosi_old.is_none() && iso_ok && signing_missing.is_empty();
     match pref {
+        Runner::Native if linux && host.mkosi.is_some() && mkosi_old.is_some() => Err(BuildError::NoRunner(format!(
+            "mkosi {v} is too old: version {min} or later is needed (pipx install git+https://github.com/systemd/mkosi.git@{tag}), or use --runner docker / mkosi {v} est trop ancien : il faut la version {min} ou plus, ou --runner docker",
+            v = mkosi_old.unwrap_or_default(),
+            tag = crate::gen::mkosi::MKOSI_VERSION,
+        ))),
         Runner::Native if linux && host.mkosi.is_some() && !iso_ok => Err(BuildError::NoRunner(format!(
             "the ISO needs {} on this host, or use --runner docker / l'ISO nécessite {} sur cette machine, ou --runner docker",
             host.iso_tools_missing.join(", "),
@@ -134,6 +141,12 @@ pub fn choose_runner(pref: Runner, host: &HostReport, live: bool, secure_boot: b
                 Ok(Runner::Docker)
             } else if host.podman.is_some() {
                 Ok(Runner::Podman)
+            } else if let (true, Some(v)) = (linux, mkosi_old) {
+                Err(BuildError::NoRunner(format!(
+                    "mkosi {v} is too old: install mkosi {min} or later (pipx install git+https://github.com/systemd/mkosi.git@{tag}) or Docker.\n\
+                     mkosi {v} est trop ancien : installe mkosi {min} ou plus, ou Docker.",
+                    tag = crate::gen::mkosi::MKOSI_VERSION,
+                )))
             } else {
                 Err(BuildError::NoRunner(
                     "No build tool found. Install Docker Desktop (Windows/macOS/Linux) or mkosi (Linux).\n\
@@ -521,6 +534,7 @@ mod tests {
             os: os.into(),
             arch: "x86_64".into(),
             mkosi: mkosi.then(|| "/usr/bin/mkosi".into()),
+            mkosi_version: mkosi.then_some(crate::gen::mkosi::MKOSI_MIN_MAJOR),
             docker: docker.then(|| "/usr/bin/docker".into()),
             docker_running: docker,
             podman: None,
@@ -533,6 +547,26 @@ mod tests {
             signing_tools_missing: vec![],
             emulates: vec![],
         }
+    }
+
+    #[test]
+    fn old_mkosi_is_not_used() {
+        let mut h = host("linux", true, true);
+        h.mkosi_version = Some(20);
+        assert_eq!(choose_runner(Runner::Auto, &h, false, false).unwrap(), Runner::Docker);
+        let err = choose_runner(Runner::Native, &h, false, false).unwrap_err().to_string();
+        assert!(err.contains("mkosi 20 is too old"), "{err}");
+        h.docker_running = false;
+        let err = choose_runner(Runner::Auto, &h, false, false).unwrap_err().to_string();
+        assert!(err.contains("mkosi 20 is too old"), "{err}");
+        h.docker_running = true;
+        // Unknown version: trusted.
+        h.mkosi_version = None;
+        assert_eq!(choose_runner(Runner::Auto, &h, false, false).unwrap(), Runner::Native);
+        assert_eq!(crate::host::mkosi_major("mkosi 27.1\n"), Some(27));
+        assert_eq!(crate::host::mkosi_major("mkosi 28~devel"), Some(28));
+        assert_eq!(crate::host::mkosi_major("mkosi v26"), Some(26));
+        assert_eq!(crate::host::mkosi_major("garbage"), None);
     }
 
     #[test]

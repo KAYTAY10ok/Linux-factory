@@ -1542,7 +1542,18 @@ fn doctor() -> Result<()> {
         println!("{mark} {name:<16} {}", ui::dim(detail));
     };
     let path = |p: &Option<String>| p.clone().unwrap_or_else(|| t("absent", "missing").into());
-    line(h.mkosi.is_some(), "mkosi", &path(&h.mkosi));
+    let min = lf_core::gen::mkosi::MKOSI_MIN_MAJOR;
+    let mkosi_old = h.mkosi_version.is_some_and(|v| v < min);
+    let mkosi_detail = match (h.mkosi_version, mkosi_old) {
+        (Some(v), true) => format!(
+            "{} — {v} < {min} : {}",
+            path(&h.mkosi),
+            t("trop ancien, la construction passe par Docker", "too old, builds go through Docker")
+        ),
+        (Some(v), false) => format!("{} ({v})", path(&h.mkosi)),
+        (None, _) => path(&h.mkosi),
+    };
+    line(h.mkosi.is_some() && !mkosi_old, "mkosi", &mkosi_detail);
     line(
         h.docker_running,
         "docker",

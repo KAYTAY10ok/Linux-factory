@@ -9,6 +9,8 @@ pub struct HostReport {
     pub os: String,
     pub arch: String,
     pub mkosi: Option<String>,
+    /// Major version of that mkosi (`mkosi --version`), when it could be read.
+    pub mkosi_version: Option<u32>,
     pub docker: Option<String>,
     pub docker_running: bool,
     pub podman: Option<String>,
@@ -51,6 +53,14 @@ pub fn which(name: &str) -> Option<PathBuf> {
     None
 }
 
+/// The major version in `mkosi --version` ("mkosi 27.1", "mkosi 28~devel").
+pub fn mkosi_major(version: &str) -> Option<u32> {
+    version.split_whitespace().find_map(|w| {
+        let digits: String = w.trim_start_matches('v').chars().take_while(char::is_ascii_digit).collect();
+        digits.parse().ok()
+    })
+}
+
 fn quiet_ok(program: &str, args: &[&str]) -> bool {
     Command::new(program)
         .args(args)
@@ -80,6 +90,10 @@ pub fn detect() -> HostReport {
     HostReport {
         os: std::env::consts::OS.into(),
         arch: std::env::consts::ARCH.into(),
+        mkosi_version: which("mkosi").and_then(|m| {
+            let out = Command::new(m).arg("--version").stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+            mkosi_major(&String::from_utf8_lossy(&out.stdout))
+        }),
         mkosi: s(which("mkosi")),
         docker: s(docker),
         docker_running,

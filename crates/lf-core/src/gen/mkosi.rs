@@ -6,6 +6,9 @@ use crate::recipe::*;
 use std::fmt::Write;
 
 pub const MKOSI_VERSION: &str = "v27.1";
+/// Oldest mkosi the generated project builds with (pacman 7.1 needs 26, an
+/// ARM host 27).
+pub const MKOSI_MIN_MAJOR: u32 = 27;
 
 pub fn mkosi_conf(ctx: &Ctx) -> String {
     let r = ctx.recipe;
