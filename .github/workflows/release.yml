@@ -172,7 +172,8 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           mkdir -p dist
-          find target -path '*/release/bundle/*' -type f \
+          # Only our bundles: the appimage folder also holds Tauri's linuxdeploy tools.
+          find target -path '*/release/bundle/*' -type f -name 'Linux Factory*' \
             \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.dmg' -o -name '*.msi' -o -name '*-setup.exe' \) \
             -exec cp {} dist/ \;
           # "Linux Factory_0.1.0_amd64.deb" → "linux-factory_0.1.0_amd64.deb"
