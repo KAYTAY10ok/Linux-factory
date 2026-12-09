@@ -98,11 +98,15 @@ pub const TOOLS_TREE_CONF: &str = "\
 # On Debian and Ubuntu hosts, mkosi installs its tools tree from Debian testing,
 # which has no dnf5 (Debian bug #1153262) although mkosi 27.1 needs it there:
 # take the tools tree from unstable, which has the fixed dnf5.
+# That tools tree also lacks systemd-hwdb (package udev), so mkosi skipped the
+# hardware database: Fedora, which keeps it in /etc, then rebuilt it at every
+# boot of the live ISO and held udev back until it was done.
 [Match]
 ToolsTreeDistribution=debian
 
 [Build]
 ToolsTreeRelease=unstable
+ToolsTreePackages=udev
 ";
 
 /// Partition table (systemd-repart): ESP, root, optional swap and /home.

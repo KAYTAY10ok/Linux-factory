@@ -84,6 +84,12 @@ step "build (mkosi + ISO)"
 OUT=$WORK/ci-$DISTRO/mkosi.output
 ISO=$OUT/ci-$DISTRO.iso
 [ -f "$ISO" ] || { echo "!! no ISO at $ISO" >&2; ls -la "$OUT" >&2 || true; exit 1; }
+# Without it, a distribution that keeps the database in /etc (Fedora) rebuilds it
+# at every live boot, and udev waits for that before creating any device.
+if grep -aq 'systemd-hwdb is not installed' "$LOGS/build.log"; then
+  echo "!! mkosi did not build the hardware database (no systemd-hwdb in its tools tree)" >&2
+  exit 1
+fi
 ls -lh "$OUT"
 LABEL=$(blkid -o value -s LABEL "$ISO")
 echo "ISO label: $LABEL"
@@ -124,10 +130,16 @@ uefi() { # vars file → firmware arguments
 }
 stop_vm() { [ -n "$QPID" ] && kill "$QPID" 2>/dev/null && wait "$QPID" 2>/dev/null; QPID=; true; }
 trap stop_vm EXIT
+# Boot failures that no amount of waiting fixes: stop at once instead of timing out.
+FATAL='Dependency failed for .*Serial Getty|You are in emergency mode|Kernel panic'
 wait_for() { # serial log, pattern, seconds
   local log=$1 pat=$2 limit=$3 t=0
   while [ $t -lt "$limit" ]; do
     grep -aqE -- "$pat" "$log" && return 0
+    if grep -aqE -- "$FATAL" "$log"; then
+      grep -aE -- "$FATAL" "$log" | tr -d '\r' | head -3 >&2
+      return 3
+    fi
     kill -0 "$QPID" 2>/dev/null || { grep -aqE -- "$pat" "$log" && return 0; return 2; }
     sleep 5
     t=$((t + 5))

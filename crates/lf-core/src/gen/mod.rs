@@ -637,6 +637,8 @@ mod tests {
             let conf = ctx.file("mkosi.conf.d/00-tools-tree.conf").and_then(|f| f.text()).unwrap().to_string();
             assert!(conf.contains("[Match]\nToolsTreeDistribution=debian\n"), "{d}");
             assert!(conf.contains("[Build]\nToolsTreeRelease=unstable\n"), "{d}");
+            // systemd-hwdb, so mkosi builds the hardware database into the image.
+            assert!(conf.contains("\nToolsTreePackages=udev\n"), "{d}");
         }
     }
 
