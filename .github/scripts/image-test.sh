@@ -40,6 +40,19 @@ else
   ACCEL=(-accel tcg,thread=multi -cpu max)
   SLOW=4
 fi
+# An emulated VM on a busy runner can stall for a minute or more, long enough
+# for systemd to give up on a device or a service (90 s by default) that is
+# merely late: the serial console then never gets its getty. Give it room.
+# systemd-boot (the live ISO's entries) and systemd-stub (the installed UKI)
+# append these SMBIOS strings to the kernel command line; the installer boots
+# with -append.
+SLACK=""
+SLACK_SMBIOS=()
+if [ "$SLOW" -gt 1 ]; then
+  SLACK="systemd.default_device_timeout_sec=600 systemd.default_timeout_start_sec=600"
+  SLACK_SMBIOS=(-smbios "type=11,value=io.systemd.boot.kernel-cmdline-extra=$SLACK"
+    -smbios "type=11,value=io.systemd.stub.kernel-cmdline-extra=$SLACK")
+fi
 LOGS=$WORK/logs
 mkdir -p "$WORK" "$LOGS"
 cd "$WORK"
@@ -104,8 +117,16 @@ vm() { # serial log, then QEMU arguments (a -machine of their own, or the plain 
   if [ "$1" = -machine ]; then machine=(); fi
   "$QEMU" "${machine[@]}" "${ACCEL[@]}" -m 4096 -smp 4 \
     -display none -monitor none -serial "file:$log" \
-    -netdev user,id=net0 -device virtio-net-pci,netdev=net0,romfile= "$@" &
+    -netdev user,id=net0 -device virtio-net-pci,netdev=net0,romfile= "${SLACK_SMBIOS[@]}" "$@" &
   QPID=$!
+}
+slack_applied() { # serial log: did the emulation slack reach the kernel?
+  [ -n "$SLACK" ] || return 0
+  if grep -aq 'Kernel command line:.*systemd.default_device_timeout_sec=600' "$1"; then
+    echo "emulation slack: on the kernel command line"
+  else
+    echo "::warning::emulation slack missing from the kernel command line ($(basename "$1"))"
+  fi
 }
 secure_boot_on() { # serial log
   [ "$SB" = true ] || return 0
@@ -158,6 +179,7 @@ if ! wait_for "$LOGS/live.log" ' login: ' $((900 * SLOW)); then
 fi
 grep -aE 'Failed to start|FAILED' "$LOGS/live.log" | tr -d '\r' || true
 secure_boot_on "$LOGS/live.log"
+slack_applied "$LOGS/live.log"
 stop_vm
 echo "live boot: OK"
 
@@ -202,7 +224,7 @@ fi
 # whatever the default target and the systemd version.
 RUN="systemd.run=\"/bin/sh -c 'lf-install --disk /dev/vda --yes$EXTRA && echo LF_INSTALL_OK | tr A-Z a-z || echo LF_INSTALL_FAILED | tr A-Z a-z'\" systemd.wants=kernel-command-line.service"
 vm "$LOGS/install.log" -kernel "$WORK/live/vmlinuz" -initrd "$WORK/live/initrd" \
-  -append "root=live:CDLABEL=$LABEL rd.live.image rd.live.overlay.overlayfs=1 console=$CONSOLE,115200 systemd.journald.forward_to_console=1 $RUN systemd.run_success_action=poweroff systemd.run_failure_action=poweroff" \
+  -append "root=live:CDLABEL=$LABEL rd.live.image rd.live.overlay.overlayfs=1 console=$CONSOLE,115200 systemd.journald.forward_to_console=1 $SLACK $RUN systemd.run_success_action=poweroff systemd.run_failure_action=poweroff" \
   "${DVD[@]}" \
   -drive "file=$WORK/disk.qcow2,if=virtio,format=qcow2,detect-zeroes=on" "${CRED[@]}"
 wait_for "$LOGS/install.log" 'lf_install_(ok|failed)' $((1800 * SLOW)) || true
@@ -229,6 +251,7 @@ if ! wait_for "$LOGS/installed.log" ' login: ' $((900 * SLOW)); then
 fi
 grep -aE 'Failed to start|FAILED' "$LOGS/installed.log" | tr -d '\r' || true
 secure_boot_on "$LOGS/installed.log"
+slack_applied "$LOGS/installed.log"
 if [ "$LUKS" = true ] && ! grep -aqiE 'cryptsetup|Cryptography Setup' "$LOGS/installed.log"; then
   show "$LOGS/installed.log"
   echo "!! the installed system booted, but its disk was not unlocked by systemd-cryptsetup" >&2
