@@ -36,7 +36,7 @@
 </div>
 
 <style>
-  .list { display: flex; flex-direction: column; border: 1px solid var(--line-2); background: var(--bg-0); }
+  .list { display: flex; flex-direction: column; border: 1px solid var(--line-2); border-radius: var(--r); overflow: hidden; background: var(--bg-0); }
   .item { display: flex; align-items: center; height: 22px; padding-left: 8px; border-bottom: 1px solid var(--line); }
   .item:hover { background: var(--bg-2); }
   .v { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }

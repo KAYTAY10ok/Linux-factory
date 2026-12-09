@@ -230,8 +230,8 @@
 {/if}
 
 <style>
-  .scrim { position: fixed; inset: 0; z-index: 90; background: rgba(8, 6, 14, 0.55); }
-  .dialog { position: fixed; z-index: 91; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(640px, 94vw); max-height: 88vh; display: flex; flex-direction: column; background: var(--bg-1); border: 1px solid var(--line-2); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6); }
+  .scrim { position: fixed; inset: 0; z-index: 90; background: rgba(9, 10, 16, 0.6); }
+  .dialog { position: fixed; z-index: 91; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(640px, 94vw); max-height: 88vh; display: flex; flex-direction: column; background: var(--bg-1); border: 1px solid var(--line-2); border-radius: var(--r-xl); box-shadow: var(--shadow-lg); overflow: hidden; }
   header { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 6px 0 12px; background: var(--bg-0); border-bottom: 1px solid var(--line); font-weight: 600; }
   header :global(svg) { color: var(--accent-2); }
   .x { margin-left: auto; display: grid; place-items: center; width: 24px; height: 22px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
@@ -243,9 +243,9 @@
   .ip { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .ip small { color: var(--muted); font-size: 11px; }
   .devs, .boot { display: flex; flex-direction: column; gap: 4px; }
-  .dev { display: flex; align-items: center; gap: 10px; padding: 7px 9px; border: 1px solid var(--line); background: var(--bg-2); cursor: pointer; }
+  .dev { border-radius: var(--r-lg); display: flex; align-items: center; gap: 10px; padding: 7px 9px; border: 1px solid var(--line); background: var(--bg-2); cursor: pointer; }
   .dev:hover:not(.off) { border-color: var(--line-2); }
-  .dev.on { border-color: var(--accent); background: var(--accent-bg); box-shadow: inset 0 0 0 1px var(--accent); }
+  .dev.on { border-color: var(--accent); background: var(--accent-bg); box-shadow: var(--ring); }
   .dev.off { opacity: 0.6; cursor: not-allowed; }
   .dev input { accent-color: var(--accent); flex: 0 0 auto; width: 14px; height: 14px; margin: 0; padding: 0; }
   .dev > :global(svg) { color: var(--muted); flex-shrink: 0; }
@@ -281,7 +281,7 @@
   .btn:disabled { opacity: 0.45; cursor: default; }
   .btn.sm { padding: 3px 8px; font-size: 11px; }
   .btn.accent { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
-  .btn.danger { background: var(--err); border-color: var(--err); color: #1a0710; font-weight: 700; }
+  .btn.danger { background: var(--err); border-color: var(--err); color: #fff; font-weight: 700; }
   .btn.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--err) 85%, #fff); }
   code { font-family: var(--mono); font-size: 11px; word-break: break-all; color: var(--fg-2); }
   .cf code { color: var(--err); font-weight: 700; font-size: 12px; }

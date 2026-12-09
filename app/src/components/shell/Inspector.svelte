@@ -72,13 +72,13 @@
 <style>
   .inspector { display: flex; flex-direction: column; height: 100%; background: var(--bg-1); border-left: 1px solid var(--line); min-width: 0; }
   .head { display: flex; align-items: center; justify-content: space-between; height: 32px; padding: 0 6px 0 12px; flex: 0 0 auto; }
-  .x { display: grid; place-items: center; width: 24px; height: 22px; border: 0; background: transparent; color: var(--dim); cursor: pointer; }
+  .x { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: var(--r); background: transparent; color: var(--dim); cursor: pointer; }
   .x:hover { color: var(--fg); background: var(--bg-3); }
   .pick { display: flex; align-items: center; gap: 0; margin: 0 10px 6px; }
-  .ico { display: grid; place-items: center; width: 28px; height: 26px; background: var(--accent); color: var(--accent-fg); flex: 0 0 auto; }
-  .pick select { height: 26px; font-weight: 600; font-size: 12.5px; background-color: var(--bg-2); border-left: 0; }
+  .ico { display: grid; place-items: center; width: 28px; height: 28px; margin-right: 6px; border-radius: var(--r); background: var(--accent-bg); color: var(--accent-2); flex: 0 0 auto; }
+  .pick select { height: 28px; font-weight: 500; font-size: 13px; background-color: var(--bg-2); }
   .keys { display: flex; flex-wrap: wrap; gap: 3px; padding: 0 10px 8px; font-size: 10px; }
-  .keys span { padding: 1px 5px; background: var(--bg-0); border: 1px solid var(--line); color: var(--muted); }
+  .keys span { padding: 1px 6px; border-radius: 4px; background: var(--bg-0); border: 1px solid var(--line); color: var(--muted); font-family: var(--mono); }
   .issues { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
   .iss { display: flex; gap: 7px; align-items: flex-start; padding: 6px 10px; font-size: 11.5px; line-height: 1.35; border-bottom: 1px solid var(--line); }
   .iss :global(svg) { flex: 0 0 auto; margin-top: 1px; }

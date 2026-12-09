@@ -6,11 +6,11 @@ import type { Knob, KnobChoice, RiskLevel } from './types';
 
 export const RISK_ORDER: RiskLevel[] = ['safe', 'low', 'medium', 'high', 'critical'];
 export const RISK: Record<RiskLevel, { fr: string; en: string; color: string }> = {
-  safe: { fr: 'sans risque', en: 'safe', color: '#6ee7b7' },
-  low: { fr: 'risque faible', en: 'low risk', color: '#93c5fd' },
-  medium: { fr: 'risque modéré', en: 'medium risk', color: '#e8b64c' },
-  high: { fr: 'risque élevé', en: 'high risk', color: '#f59e6b' },
-  critical: { fr: 'risque critique', en: 'critical risk', color: '#f2637e' },
+  safe: { fr: 'sans risque', en: 'safe', color: '#4cb782' },
+  low: { fr: 'risque faible', en: 'low risk', color: '#4ea7fc' },
+  medium: { fr: 'risque modéré', en: 'medium risk', color: '#f2c94c' },
+  high: { fr: 'risque élevé', en: 'high risk', color: '#f2994a' },
+  critical: { fr: 'risque critique', en: 'critical risk', color: '#eb5757' },
 };
 export const riskLabel = (l: RiskLevel) => tr(RISK[l].fr, RISK[l].en);
 export const atLeast = (l: RiskLevel, min: RiskLevel) => RISK_ORDER.indexOf(l) >= RISK_ORDER.indexOf(min);

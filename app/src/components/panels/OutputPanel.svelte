@@ -243,12 +243,12 @@
 
 <style>
   .targets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .target { display: grid; grid-template-columns: 22px 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: center; padding: 8px; border: 1px solid var(--line); background: var(--bg-2); color: var(--fg); text-align: left; cursor: pointer; }
+  .target { border-radius: var(--r-lg); display: grid; grid-template-columns: 22px 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: center; padding: 8px; border: 1px solid var(--line); background: var(--bg-2); color: var(--fg); text-align: left; cursor: pointer; }
   .target :global(svg) { grid-row: span 2; color: var(--muted); }
   .target b { font-size: 12px; }
   .target small { color: var(--muted); font-size: 10.5px; line-height: 1.3; }
   .target:hover:not(:disabled) { border-color: var(--line-2); }
-  .target.on { border-color: var(--accent); background: var(--accent-bg); box-shadow: inset 0 0 0 1px var(--accent); }
+  .target.on { border-color: var(--accent); background: var(--accent-bg); box-shadow: var(--ring); }
   .target.on :global(svg) { color: var(--accent-2); }
   .target:disabled { opacity: 0.45; cursor: default; }
   .vm summary { cursor: pointer; color: var(--fg-2); font-size: 11.5px; padding: 3px 0; }

@@ -16,7 +16,7 @@
 </div>
 
 <style>
-  .low { display: flex; gap: 8px; align-items: flex-start; margin: 8px 10px 2px; padding: 7px 9px; border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); border-left: 3px solid var(--warn); background: color-mix(in srgb, var(--warn) 7%, transparent); font-size: 11.5px; line-height: 1.45; color: var(--fg-2); }
+  .low { display: flex; gap: 8px; align-items: flex-start; margin: 8px 10px 2px; padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); border-radius: var(--r-lg); background: color-mix(in srgb, var(--warn) 7%, transparent); font-size: 11.5px; line-height: 1.45; color: var(--fg-2); }
   .low > :global(svg) { color: var(--warn); flex-shrink: 0; margin-top: 2px; }
   b { color: var(--warn); }
   .lnk { border: 0; background: transparent; color: var(--accent-2); cursor: pointer; padding: 0; font-size: 11.5px; }

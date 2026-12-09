@@ -33,7 +33,7 @@
 <style>
   .side { display: flex; flex-direction: column; height: 100%; background: var(--bg-1); border-right: 1px solid var(--line); min-width: 0; }
   .head { display: flex; align-items: center; justify-content: space-between; height: 32px; padding: 0 6px 0 12px; flex: 0 0 auto; }
-  .x { display: grid; place-items: center; width: 24px; height: 22px; border: 0; background: transparent; color: var(--dim); cursor: pointer; }
+  .x { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: var(--r); background: transparent; color: var(--dim); cursor: pointer; }
   .x:hover { color: var(--fg); background: var(--bg-3); }
   .body { flex: 1; overflow-y: auto; overflow-x: hidden; min-height: 0; }
 </style>

@@ -41,6 +41,8 @@ export const app = $state({
   tab: 'architecture',
   /** Node selected in the architecture diagram. */
   archNode: '' as string,
+  /** How the architecture tab draws the system: layered diagram, 3D stack or list. */
+  archView: ((v) => (v === 'iso' || v === 'list' ? v : 'diagram'))(localStorage.getItem('lf.archView')) as 'diagram' | 'iso' | 'list',
   /** Low architecture zones (kernel, boot, storage, hardware) unlocked for editing this session. */
   unlocked: {} as Record<string, boolean>,
   palette: false,

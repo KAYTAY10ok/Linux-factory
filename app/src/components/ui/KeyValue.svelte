@@ -35,7 +35,7 @@
 </div>
 
 <style>
-  .kv { display: flex; flex-direction: column; border: 1px solid var(--line-2); background: var(--bg-0); font-family: var(--mono); font-size: 11.5px; }
+  .kv { display: flex; flex-direction: column; border: 1px solid var(--line-2); border-radius: var(--r); overflow: hidden; background: var(--bg-0); font-family: var(--mono); font-size: 11.5px; }
   .item { display: flex; align-items: center; height: 24px; border-bottom: 1px solid var(--line); }
   .item:last-child { border-bottom: 0; }
   .k { flex: 0 0 46%; padding-left: 8px; color: var(--accent-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -58,10 +58,10 @@
 
 <style>
   .flavors { display: flex; flex-direction: column; border: 1px solid var(--line-2); }
-  .flavor { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 6px 8px; border: 0; border-bottom: 1px solid var(--line); background: var(--bg-0); color: var(--fg); cursor: pointer; text-align: left; }
+  .flavor { border-radius: var(--r); display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 6px 8px; border: 0; border-bottom: 1px solid var(--line); background: var(--bg-0); color: var(--fg); cursor: pointer; text-align: left; }
   .flavor:last-child { border-bottom: 0; }
   .flavor:hover { background: var(--bg-2); }
-  .flavor.on { background: var(--accent-bg); box-shadow: inset 2px 0 0 var(--accent); }
+  .flavor.on { background: var(--accent-bg); box-shadow: inset 0 0 0 1px var(--accent-line); }
   .flavor b { font-size: 12px; font-weight: 600; }
   .flavor small { color: var(--muted); font-size: 10.5px; }
   .presets { display: flex; flex-wrap: wrap; gap: 3px; }

@@ -34,7 +34,7 @@
   .toggle:hover .title { color: var(--fg); }
   .chev { color: var(--muted); transition: transform 0.12s; flex: 0 0 auto; }
   .chev.open { transform: rotate(90deg); }
-  .title { font-size: 10.5px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--fg-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .title { font-size: 12px; font-weight: 500; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .count { font: 10px var(--mono); color: var(--muted); }
   .actions { display: flex; gap: 2px; }
   .body { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 10px; }

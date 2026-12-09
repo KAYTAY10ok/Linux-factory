@@ -60,5 +60,5 @@
   :global(.tx .h), :global(.hl .h) { color: #c4a5ff; font-weight: 600; }
   :global(.tx .p), :global(.hl .p) { color: #8fb8ff; }
   :global(.tx .f), :global(.hl .f) { color: #c4a5ff; }
-  :global(.tx .v), :global(.hl .v) { color: #f0abfc; }
+  :global(.tx .v), :global(.hl .v) { color: #bb87fc; }
 </style>

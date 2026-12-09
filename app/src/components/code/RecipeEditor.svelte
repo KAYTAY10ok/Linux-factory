@@ -121,5 +121,5 @@
   .hl, textarea { position: absolute; inset: 0; margin: 0; padding: 8px 14px; font: inherit; tab-size: 2; white-space: pre; overflow: auto; border: 0; }
   .hl { color: var(--fg); pointer-events: none; overflow: hidden; }
   textarea { height: 100%; resize: none; background: transparent; color: transparent; caret-color: var(--accent-2); box-shadow: none !important; }
-  textarea::selection { background: rgba(139, 92, 246, 0.35); color: transparent; }
+  textarea::selection { background: rgba(94, 106, 210, 0.35); color: transparent; }
 </style>

@@ -90,27 +90,28 @@
 </div>
 
 <style>
-  .search { display: flex; align-items: center; gap: 6px; margin: 6px 8px; padding-left: 7px; border: 1px solid var(--line-2); background: var(--bg-0); color: var(--dim); }
-  .search input { border: 0; box-shadow: none; background: transparent; height: 22px; padding-left: 0; }
+  .search { display: flex; align-items: center; gap: 6px; margin: 6px 8px; padding-left: 8px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--bg-0); color: var(--dim); }
+  .search:focus-within { border-color: var(--accent); box-shadow: var(--ring); }
+  .search input { border: 0; box-shadow: none; background: transparent; height: 26px; padding-left: 0; }
   .tree { display: flex; flex-direction: column; padding-bottom: 12px; }
   .root { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; color: var(--fg-2); font-size: 12px; }
   .root .mono { font-size: 11px; }
-  .group { display: flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 0; background: transparent; color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; cursor: pointer; text-align: left; }
+  .group { display: flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 0; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 500; cursor: pointer; text-align: left; }
   .group:hover { color: var(--fg); }
-  .item { display: flex; align-items: center; height: 24px; padding-left: 10px; }
-  .item:hover { background: var(--bg-3); }
-  .item.on { background: var(--accent-bg); box-shadow: inset 2px 0 0 var(--accent); }
+  .item { display: flex; align-items: center; height: 26px; margin: 0 6px; padding-left: 4px; border-radius: var(--r); }
+  .item:hover { background: var(--bg-2); }
+  .item.on { background: var(--bg-3); }
   .tw { display: grid; place-items: center; width: 16px; height: 22px; border: 0; background: transparent; color: var(--dim); cursor: pointer; padding: 0; }
   .main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; height: 100%; padding: 0 8px 0 2px; border: 0; background: transparent; color: var(--fg); font-size: 12px; cursor: pointer; text-align: left; }
   .main :global(svg) { color: var(--accent-2); flex: 0 0 auto; }
   .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
   .hint { flex: 1; min-width: 0; text-align: right; font: 10.5px var(--mono); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .node { display: flex; align-items: center; gap: 8px; height: 22px; padding: 0 8px 0 46px; border: 0; background: transparent; color: var(--fg-2); font-size: 11.5px; cursor: pointer; text-align: left; position: relative; }
-  .node::before { content: ''; position: absolute; left: 33px; top: 0; bottom: 0; width: 1px; background: var(--line-2); }
-  .node:hover { background: var(--bg-3); color: var(--fg); }
-  .node.on { background: var(--accent-bg); color: var(--fg); }
+  .node { display: flex; align-items: center; gap: 8px; height: 24px; margin: 0 6px; padding: 0 8px 0 40px; border: 0; border-radius: var(--r); background: transparent; color: var(--fg-2); font-size: 11.5px; cursor: pointer; text-align: left; position: relative; }
+  .node::before { content: ''; position: absolute; left: 27px; top: 0; bottom: 0; width: 1px; background: var(--line-2); }
+  .node:hover { background: var(--bg-2); color: var(--fg); }
+  .node.on { background: var(--bg-3); color: var(--fg); }
   .node.off { color: var(--dim); }
-  .bullet { width: 5px; height: 5px; background: var(--accent); flex: 0 0 auto; }
+  .bullet { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: 0 0 auto; }
   .node.off .bullet { background: transparent; border: 1px solid var(--dim); }
   .badge { flex: 0 0 auto; }
 </style>

@@ -81,8 +81,8 @@
 {/if}
 
 <style>
-  .scrim { position: fixed; inset: 0; z-index: 90; background: rgba(8, 6, 14, 0.55); }
-  .dialog { position: fixed; z-index: 91; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(880px, 94vw); max-height: 88vh; display: flex; flex-direction: column; background: var(--bg-1); border: 1px solid var(--line-2); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6); }
+  .scrim { position: fixed; inset: 0; z-index: 90; background: rgba(9, 10, 16, 0.6); }
+  .dialog { position: fixed; z-index: 91; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(880px, 94vw); max-height: 88vh; display: flex; flex-direction: column; background: var(--bg-1); border: 1px solid var(--line-2); border-radius: var(--r-xl); box-shadow: var(--shadow-lg); overflow: hidden; }
   .dialog.about { width: min(520px, 94vw); }
   header { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 6px 0 12px; background: var(--bg-0); border-bottom: 1px solid var(--line); font-weight: 600; }
   header :global(svg) { color: var(--accent-2); }
@@ -92,20 +92,20 @@
   .col { display: flex; flex-direction: column; gap: 4px; padding: 12px; overflow-y: auto; }
   .col.wide { border-left: 1px solid var(--line); }
   .caps { margin-bottom: 4px; }
-  .distro { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border: 1px solid var(--line); background: var(--bg-2); color: var(--fg); cursor: pointer; text-align: left; }
+  .distro { border-radius: var(--r-lg); display: flex; align-items: center; gap: 10px; padding: 7px 8px; border: 1px solid var(--line); background: var(--bg-2); color: var(--fg); cursor: pointer; text-align: left; }
   .distro:hover { border-color: var(--line-2); }
-  .distro.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-bg); }
+  .distro.on { border-color: var(--accent); box-shadow: var(--ring); background: var(--accent-bg); }
   .logo { width: 26px; height: 26px; display: grid; place-items: center; color: #fff; font-weight: 800; }
   .dn { display: flex; flex-direction: column; }
   .dn small { color: var(--muted); font: 10.5px var(--mono); }
   .desc { margin: 6px 0; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
   .fld { display: flex; flex-direction: column; gap: 4px; color: var(--fg-2); font-size: 11.5px; }
   .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-  .theme { display: flex; flex-direction: column; gap: 3px; padding: 0 0 7px; border: 1px solid var(--line); background: var(--bg-2); color: var(--fg); cursor: pointer; text-align: left; }
+  .theme { border-radius: var(--r-lg); display: flex; flex-direction: column; gap: 3px; padding: 0 0 7px; border: 1px solid var(--line); background: var(--bg-2); color: var(--fg); cursor: pointer; text-align: left; }
   .theme b, .theme small { padding: 0 8px; }
   .theme small { color: var(--dim); font-size: 10.5px; }
   .theme:hover { border-color: var(--line-2); }
-  .theme.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .theme.on { border-color: var(--accent); box-shadow: var(--ring); }
   .th { aspect-ratio: 16 / 9; background-size: cover; background-position: center; margin-bottom: 4px; }
   footer { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); background: var(--bg-0); }
   footer .muted { margin-right: auto; font-size: 11.5px; }

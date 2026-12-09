@@ -23,7 +23,7 @@
 </div>
 
 <style>
-  .h { display: flex; flex-direction: column; border: 1px solid var(--line-2); background: var(--bg-0); font: 11.5px var(--mono); }
+  .h { display: flex; flex-direction: column; border: 1px solid var(--line-2); border-radius: var(--r); overflow: hidden; background: var(--bg-0); font: 11.5px var(--mono); }
   .row { display: flex; align-items: center; height: 24px; border-bottom: 1px solid var(--line); }
   .row:last-child { border-bottom: 0; }
   .ip { flex: 0 0 40%; padding-left: 8px; color: var(--accent-2); overflow: hidden; text-overflow: ellipsis; }

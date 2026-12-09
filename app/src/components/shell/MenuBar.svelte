@@ -136,17 +136,16 @@
   .logo { width: 40px; display: grid; place-items: center; height: 100%; }
   nav { display: flex; height: 100%; }
   .menu { position: relative; height: 100%; }
-  .menu > button { height: 100%; padding: 0 9px; border: 0; background: transparent; color: var(--fg-2); font-size: 12px; cursor: default; }
+  .menu > button { height: 22px; margin-top: 4px; border-radius: var(--r); padding: 0 9px; border: 0; background: transparent; color: var(--fg-2); font-size: 12px; cursor: default; }
   .menu > button:hover, .menu > button.on { background: var(--bg-3); color: var(--fg); }
-  .drop { position: absolute; top: 100%; left: 0; min-width: 250px; padding: 4px 0; background: var(--bg-2); border: 1px solid var(--line-2); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); }
-  .item { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; width: 100%; height: 24px; padding: 0 14px 0 4px; border: 0; background: transparent; color: var(--fg); font-size: 12px; text-align: left; cursor: default; }
-  .item:hover:not(:disabled) { background: var(--accent); color: var(--accent-fg); }
-  .item:hover:not(:disabled) .key { color: var(--accent-fg); }
+  .drop { position: absolute; top: calc(100% + 2px); left: 0; min-width: 250px; padding: 4px; background: var(--bg-2); border: 1px solid var(--line-2); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); }
+  .item { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; width: 100%; height: 26px; padding: 0 10px 0 4px; border: 0; border-radius: 4px; background: transparent; color: var(--fg); font-size: 12px; text-align: left; cursor: default; }
+  .item:hover:not(:disabled) { background: var(--bg-3); color: var(--fg); }
   .item:disabled { color: var(--dim); }
   .chk { display: grid; place-items: center; color: var(--accent-2); }
   .item:hover .chk { color: inherit; }
   .key { font: 11px var(--mono); color: var(--muted); padding-left: 24px; }
-  .sep { height: 1px; background: var(--line-2); margin: 4px 0; }
+  .sep { height: 1px; background: var(--line-2); margin: 4px -4px; }
   .title { position: absolute; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg-2); pointer-events: none; white-space: nowrap; }
   .name { color: var(--fg); font-weight: 600; }
   .dot { color: var(--accent-2); font-size: 10px; }

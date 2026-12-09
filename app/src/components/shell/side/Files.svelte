@@ -31,7 +31,7 @@
   const matches = $derived(filter.trim() ? (app.preview?.files ?? []).filter((f) => f.path.toLowerCase().includes(filter.trim().toLowerCase())) : []);
   const current = $derived(app.tabs.find((t) => t.id === app.tab)?.path);
   const ext = (n: string) => (n.match(/\.([a-z0-9]+)$/i)?.[1] ?? (n.startsWith('mkosi') ? 'conf' : '')).toLowerCase();
-  const COLORS: Record<string, string> = { conf: '#a78bfa', toml: '#e8b64c', json: '#e8b64c', jsonc: '#e8b64c', css: '#72a7ff', sh: '#4fd1a5', qml: '#4fd1a5', service: '#f2637e', ini: '#a78bfa', png: '#e89a4c', svg: '#e89a4c' };
+  const COLORS: Record<string, string> = { conf: '#8f98ec', toml: '#e8b64c', json: '#e8b64c', jsonc: '#e8b64c', css: '#72a7ff', sh: '#4fd1a5', qml: '#4fd1a5', service: '#f2637e', ini: '#a78bfa', png: '#e89a4c', svg: '#e89a4c' };
 </script>
 
 {#snippet dir(d: Dir, depth: number)}
@@ -71,10 +71,10 @@
   .search input { border: 0; box-shadow: none; background: transparent; height: 22px; padding-left: 0; }
   .meta { padding: 0 10px 6px; color: var(--dim); font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tree { display: flex; flex-direction: column; padding-bottom: 12px; }
-  .row { display: flex; align-items: center; gap: 5px; height: 22px; padding-right: 8px; border: 0; background: transparent; color: var(--fg-2); font-size: 12px; cursor: pointer; text-align: left; white-space: nowrap; }
+  .row { border-radius: var(--r); display: flex; align-items: center; gap: 5px; height: 22px; padding-right: 8px; border: 0; background: transparent; color: var(--fg-2); font-size: 12px; cursor: pointer; text-align: left; white-space: nowrap; }
   .row :global(svg) { flex: 0 0 auto; color: var(--muted); }
   .row:hover { background: var(--bg-3); color: var(--fg); }
-  .row.on { background: var(--accent-bg); color: var(--fg); box-shadow: inset 2px 0 0 var(--accent); }
+  .row.on { background: var(--accent-bg); color: var(--fg); box-shadow: inset 0 0 0 1px var(--accent-line); }
   .nm { overflow: hidden; text-overflow: ellipsis; }
   .file .nm { font-family: var(--mono); font-size: 11.5px; }
   .ext { width: 26px; flex: 0 0 26px; font: 700 8.5px var(--mono); text-transform: uppercase; text-align: center; }

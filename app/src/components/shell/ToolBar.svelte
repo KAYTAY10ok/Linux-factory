@@ -90,17 +90,17 @@
 </div>
 
 <style>
-  .toolbar { display: flex; align-items: center; height: 36px; padding: 0 8px 0 4px; gap: 4px; background: var(--bg-1); border-bottom: 1px solid var(--line); overflow: hidden; }
+  .toolbar { display: flex; align-items: center; height: 40px; padding: 0 8px 0 4px; gap: 4px; background: var(--bg-1); border-bottom: 1px solid var(--line); overflow: hidden; }
   .grp { display: flex; align-items: center; gap: 1px; padding: 0 6px; border-right: 1px solid var(--line); height: 22px; }
-  .ic { display: grid; place-items: center; width: 26px; height: 24px; border: 0; background: transparent; color: var(--fg-2); cursor: pointer; }
+  .ic { display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: var(--r); background: transparent; color: var(--fg-2); cursor: pointer; }
   .ic:hover:not(:disabled) { background: var(--bg-3); color: var(--fg); }
   .ic:disabled { opacity: 0.35; cursor: default; }
   .fields { gap: 10px; border-right: 0; min-width: 0; }
   .fld { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); white-space: nowrap; }
-  .fld select { width: auto; max-width: 180px; height: 22px; font-size: 11.5px; padding-top: 0; padding-bottom: 0; background-color: var(--bg-2); border-color: var(--line); }
+  .fld select { width: auto; max-width: 180px; height: 26px; font-size: 11.5px; padding-top: 0; padding-bottom: 0; background-color: var(--bg-2); border-color: var(--line); }
   .fld.narrow select { max-width: 90px; }
   .grow { flex: 1; }
-  .check { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border: 1px solid var(--line-2); background: transparent; color: var(--ok); font-size: 11.5px; cursor: pointer; white-space: nowrap; }
+  .check { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 999px; background: transparent; color: var(--ok); font-size: 11.5px; cursor: pointer; white-space: nowrap; }
   .check.err { color: var(--err); border-color: color-mix(in srgb, var(--err) 50%, transparent); background: color-mix(in srgb, var(--err) 10%, transparent); }
   .check.warn { color: var(--warn); }
   .build { min-width: 104px; }

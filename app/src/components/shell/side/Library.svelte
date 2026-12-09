@@ -105,18 +105,18 @@
   .del { position: absolute; right: 6px; top: 6px; display: grid; place-items: center; width: 18px; height: 18px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
   .del:hover { color: var(--err); background: var(--bg-3); }
   .mine { font-style: normal; font-weight: 600; font-size: 9.5px; padding: 0 4px; border: 1px solid var(--accent-line); color: var(--accent-2); }
-  .theme { display: grid; grid-template-columns: 48px 1fr; grid-template-rows: auto auto; column-gap: 9px; row-gap: 3px; padding: 6px 10px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; text-align: left; }
+  .theme { border-radius: var(--r); display: grid; grid-template-columns: 48px 1fr; grid-template-rows: auto auto; column-gap: 9px; row-gap: 3px; padding: 6px 10px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; text-align: left; }
   .theme:hover { background: var(--bg-3); }
-  .theme.on { background: var(--accent-bg); box-shadow: inset 2px 0 0 var(--accent); }
+  .theme.on { background: var(--accent-bg); box-shadow: inset 0 0 0 1px var(--accent-line); }
   .tthumb { grid-row: span 2; width: 48px; height: 30px; background-size: cover; background-position: center; border: 1px solid var(--line-2); }
   .tname { font-size: 12px; font-weight: 600; display: flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; overflow: hidden; }
   .tname small { font-weight: 400; color: var(--dim); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; }
   .sw { display: flex; gap: 2px; }
   .sw i { width: 14px; height: 6px; }
   .walls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
-  .wall { aspect-ratio: 16 / 10; border: 1px solid var(--line-2); background-color: var(--bg-0); background-size: cover; background-position: center; cursor: pointer; padding: 0; }
+  .wall { border-radius: var(--r-lg); aspect-ratio: 16 / 10; border: 1px solid var(--line-2); background-color: var(--bg-0); background-size: cover; background-position: center; cursor: pointer; padding: 0; }
   .wall:hover { border-color: var(--fg-2); }
-  .wall.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .wall.on { border-color: var(--accent); box-shadow: var(--ring); }
   .tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 3px; }
   .tile { display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 8px; border: 1px solid var(--line); background: var(--bg-2); color: var(--fg); font-size: 11.5px; cursor: grab; text-align: left; white-space: nowrap; overflow: hidden; }
   .tile span { overflow: hidden; text-overflow: ellipsis; }

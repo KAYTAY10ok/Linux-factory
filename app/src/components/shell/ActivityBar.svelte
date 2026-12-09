@@ -38,9 +38,9 @@
 
 <style>
   .activity { display: flex; flex-direction: column; width: 44px; background: var(--bg-0); border-right: 1px solid var(--line); }
-  button { position: relative; display: grid; place-items: center; height: 44px; border: 0; background: transparent; color: var(--dim); cursor: pointer; border-left: 2px solid transparent; }
-  button:hover { color: var(--fg-2); }
-  button.on { color: var(--fg); border-left-color: var(--accent); }
+  button { position: relative; display: grid; place-items: center; width: 32px; height: 32px; margin: 6px 6px 0; border: 0; border-radius: var(--r-lg); background: transparent; color: var(--dim); cursor: pointer; }
+  button:hover { color: var(--fg-2); background: var(--bg-2); }
+  button.on { color: var(--fg); background: var(--bg-3); }
   .grow { flex: 1; }
-  .dot { position: absolute; right: 5px; bottom: 7px; min-width: 15px; height: 14px; padding: 0 3px; background: var(--err); color: #fff; font: 700 9.5px/14px var(--mono); text-align: center; }
+  .dot { position: absolute; right: -3px; bottom: -2px; min-width: 15px; height: 14px; padding: 0 3px; border-radius: 999px; box-shadow: 0 0 0 2px var(--bg-0); background: var(--err); color: #fff; font: 700 9.5px/14px var(--mono); text-align: center; }
 </style>

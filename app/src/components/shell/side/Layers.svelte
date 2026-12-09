@@ -89,9 +89,9 @@
   .head { display: flex; align-items: center; justify-content: space-between; height: 26px; padding: 0 10px; margin-top: 4px; border-bottom: 1px solid var(--line); }
   .n { font: 10px var(--mono); color: var(--dim); }
   .ws { padding: 5px 10px 2px 34px; font-size: 10.5px; color: var(--dim); }
-  .layer { display: flex; align-items: center; height: 30px; border-bottom: 1px solid var(--line); }
+  .layer { border-radius: var(--r); display: flex; align-items: center; height: 30px; border-bottom: 1px solid var(--line); }
   .layer:hover { background: var(--bg-3); }
-  .layer.on { background: var(--accent-bg); box-shadow: inset 2px 0 0 var(--accent); }
+  .layer.on { background: var(--accent-bg); box-shadow: inset 0 0 0 1px var(--accent-line); }
   .eye { display: grid; place-items: center; width: 28px; height: 100%; border: 0; border-right: 1px solid var(--line); background: transparent; color: var(--dim); cursor: pointer; padding: 0; }
   .eye.on { color: var(--fg-2); }
   .body { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 100%; padding: 0 6px 0 7px; border: 0; background: transparent; color: var(--fg); cursor: pointer; text-align: left; font-size: 12px; }

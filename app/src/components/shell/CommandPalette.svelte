@@ -111,13 +111,14 @@
 {/if}
 
 <style>
-  .scrim { position: fixed; inset: 0; z-index: 90; background: rgba(8, 6, 14, 0.35); }
-  .palette { position: fixed; z-index: 91; top: 64px; left: 50%; transform: translateX(-50%); width: min(620px, 92vw); background: var(--bg-2); border: 1px solid var(--line-2); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6); display: flex; flex-direction: column; }
-  input { height: 32px; margin: 6px; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-size: 13px; }
-  .list { max-height: 420px; overflow-y: auto; padding-bottom: 4px; }
-  .item { display: flex; align-items: center; gap: 9px; width: 100%; height: 26px; padding: 0 12px; border: 0; background: transparent; color: var(--fg); font-size: 12.5px; text-align: left; cursor: pointer; }
+  .scrim { position: fixed; inset: 0; z-index: 90; background: rgba(9, 10, 16, 0.45); }
+  .palette { position: fixed; z-index: 91; top: 64px; left: 50%; transform: translateX(-50%); width: min(620px, 92vw); background: var(--bg-2); border: 1px solid var(--line-2); border-radius: var(--r-xl); overflow: hidden; box-shadow: var(--shadow-lg); display: flex; flex-direction: column; }
+  input { height: 44px; margin: 0; padding: 0 14px; border: 0; border-bottom: 1px solid var(--line-2); border-radius: 0; background: transparent; box-shadow: none; font-size: 14px; }
+  input:focus { box-shadow: none; border-color: var(--line-2); }
+  .list { max-height: 420px; overflow-y: auto; padding: 4px; }
+  .item { display: flex; align-items: center; gap: 9px; width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: var(--r); background: transparent; color: var(--fg); font-size: 13px; text-align: left; cursor: pointer; }
   .item :global(svg) { color: var(--muted); flex: 0 0 auto; }
-  .item.on { background: var(--accent-bg); box-shadow: inset 2px 0 0 var(--accent); }
+  .item.on { background: var(--bg-3); }
   .item.on :global(svg) { color: var(--accent-2); }
   .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .det { margin-left: auto; padding-left: 16px; font: 11px var(--mono); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }

@@ -150,12 +150,12 @@
 
 <style>
   .bottom { display: flex; flex-direction: column; height: 100%; background: var(--bg); border-top: 1px solid var(--line); min-height: 0; }
-  .tabs { display: flex; align-items: center; height: 30px; padding: 0 6px 0 4px; flex: 0 0 auto; }
-  .tabs > button:not(.ic) { display: flex; align-items: center; gap: 6px; height: 100%; padding: 0 10px; border: 0; border-bottom: 1px solid transparent; background: transparent; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; cursor: pointer; }
+  .tabs { display: flex; align-items: center; gap: 2px; height: 34px; padding: 0 6px; flex: 0 0 auto; }
+  .tabs > button:not(.ic) { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border: 0; border-radius: var(--r); background: transparent; color: var(--muted); font-size: 12px; font-weight: 500; cursor: pointer; }
   .tabs > button:not(.ic):hover { color: var(--fg); }
-  .tabs > button.on { color: var(--fg); border-bottom-color: var(--accent); }
+  .tabs > button.on { color: var(--fg); background: var(--bg-3); }
   .grow { flex: 1; }
-  .ic { display: grid; place-items: center; width: 24px; height: 22px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+  .ic { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: var(--r); background: transparent; color: var(--muted); cursor: pointer; }
   .ic:hover { background: var(--bg-3); color: var(--fg); }
   .opt { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 11px; margin-right: 6px; }
   .spin { width: 9px; height: 9px; border: 2px solid var(--accent-2); border-right-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }

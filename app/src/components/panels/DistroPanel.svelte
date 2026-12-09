@@ -55,9 +55,9 @@
 
 <style>
   .distros { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-  .distro { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line-2); background: var(--bg-2); color: var(--fg); cursor: pointer; text-align: left; }
+  .distro { border-radius: var(--r-lg); display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line-2); background: var(--bg-2); color: var(--fg); cursor: pointer; text-align: left; }
   .distro:hover { border-color: var(--bg-4); }
-  .distro.on { border-color: var(--accent); background: var(--accent-bg); box-shadow: inset 0 0 0 1px var(--accent); }
+  .distro.on { border-color: var(--accent); background: var(--accent-bg); box-shadow: var(--ring); }
   .logo { width: 22px; height: 22px; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 12px; flex: 0 0 auto; }
   .t { display: flex; flex-direction: column; line-height: 1.2; }
   .t b { font-size: 12px; }

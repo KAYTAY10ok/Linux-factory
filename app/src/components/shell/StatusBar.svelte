@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Bottom status bar (violet): system identity, checks, packages, build, language.
+  // Bottom status bar: system identity, checks, packages, build, language.
   import Icon from '../Icon.svelte';
   import { app, issues, tr } from '../../lib/state.svelte';
 
@@ -39,11 +39,12 @@
 </footer>
 
 <style>
-  .status { display: flex; align-items: center; height: 22px; background: var(--accent-3); color: #f3edff; font-size: 11.5px; overflow: hidden; white-space: nowrap; }
+  .status { display: flex; align-items: center; height: 24px; background: var(--bg-0); border-top: 1px solid var(--line); color: var(--muted); font-size: 11.5px; overflow: hidden; white-space: nowrap; }
   .seg { display: inline-flex; align-items: center; gap: 5px; height: 100%; padding: 0 8px; border: 0; background: transparent; color: inherit; font: inherit; }
   button.seg { cursor: pointer; }
-  button.seg:hover { background: #ffffff1f; }
-  .strong { background: var(--accent); font-weight: 600; padding: 0 10px; }
+  button.seg:hover { background: var(--bg-3); color: var(--fg); }
+  .strong { color: var(--fg); font-weight: 500; padding: 0 10px; }
+  .strong::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
   .grow { flex: 1; }
   .spin { width: 9px; height: 9px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }

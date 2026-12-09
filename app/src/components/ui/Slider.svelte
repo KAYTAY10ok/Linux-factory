@@ -28,9 +28,9 @@
 
 <style>
   .slider { display: flex; align-items: center; gap: 6px; }
-  input[type='range'] { flex: 1; min-width: 50px; appearance: none; height: 3px; padding: 0; border: 0; box-shadow: none; background: linear-gradient(90deg, var(--accent) var(--pct), var(--line-2) var(--pct)); }
-  input[type='range']::-webkit-slider-thumb { appearance: none; width: 8px; height: 14px; background: var(--fg); border: 1px solid var(--bg-0); cursor: ew-resize; }
-  input[type='range']::-moz-range-thumb { width: 8px; height: 14px; border: 1px solid var(--bg-0); border-radius: 0; background: var(--fg); cursor: ew-resize; }
+  input[type='range'] { flex: 1; min-width: 50px; appearance: none; height: 4px; border-radius: 999px; padding: 0; border: 0; box-shadow: none; background: linear-gradient(90deg, var(--accent) var(--pct), var(--line-2) var(--pct)); }
+  input[type='range']::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--fg); border: 2px solid var(--accent); box-shadow: var(--shadow-sm); cursor: ew-resize; }
+  input[type='range']::-moz-range-thumb { width: 12px; height: 12px; border: 2px solid var(--accent); border-radius: 50%; background: var(--fg); cursor: ew-resize; }
   input[type='range']:hover::-webkit-slider-thumb { background: var(--accent-2); }
   .num { width: 58px !important; flex: 0 0 58px !important; text-align: right; color: var(--accent-2); }
   .unit { color: var(--muted); font-size: 11px; flex: 0 0 auto !important; min-width: 14px; }

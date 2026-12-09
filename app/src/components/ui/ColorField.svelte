@@ -13,7 +13,7 @@
 
 <style>
   .color { display: flex; align-items: center; gap: 6px; }
-  .swatch { width: 24px; height: 24px; border: 1px solid var(--line-2); position: relative; overflow: hidden; cursor: pointer; flex: 0 0 24px !important;
+  .swatch { width: 24px; height: 24px; border-radius: var(--r); border: 1px solid var(--line-2); position: relative; overflow: hidden; cursor: pointer; flex: 0 0 24px !important;
     background: repeating-conic-gradient(#777 0% 25%, #bbb 0% 50%) 0 0 / 8px 8px; }
   .swatch span { position: absolute; inset: 0; }
   .swatch input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }

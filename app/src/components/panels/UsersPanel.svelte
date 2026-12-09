@@ -61,10 +61,10 @@
 
 <style>
   .privs { display: flex; flex-direction: column; border: 1px solid var(--line-2); }
-  .priv { display: flex; align-items: baseline; gap: 10px; padding: 6px 8px; border: 0; border-bottom: 1px solid var(--line); background: var(--bg-0); color: var(--fg); cursor: pointer; text-align: left; }
+  .priv { border-radius: var(--r); display: flex; align-items: baseline; gap: 10px; padding: 6px 8px; border: 0; border-bottom: 1px solid var(--line); background: var(--bg-0); color: var(--fg); cursor: pointer; text-align: left; }
   .priv:last-child { border-bottom: 0; }
   .priv:hover:not(:disabled) { background: var(--bg-2); }
-  .priv.on { background: var(--accent-bg); box-shadow: inset 2px 0 0 var(--accent); }
+  .priv.on { background: var(--accent-bg); box-shadow: inset 0 0 0 1px var(--accent-line); }
   .priv:disabled { opacity: 0.45; cursor: default; }
   .priv b { width: 44px; font-size: 12px; }
   .priv small { color: var(--muted); font-size: 11px; }
