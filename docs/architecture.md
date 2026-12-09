@@ -169,3 +169,24 @@ when a recipe is saved, exported or autosaved, and only hashes reach the image
 - **A community theme**: add its file to `gallery/themes/` and an entry to
   `gallery/index.toml` (see [gallery/README.md](../gallery/README.md)). A test
   checks that every gallery theme passes the import checks.
+
+## Continuous integration and releases
+
+- `ci.yml`, on every push and pull request: formatting, clippy and tests on
+  Linux, macOS and Windows; the Svelte editor and the Tauri app; every example
+  rendered for every target and distribution, with ShellCheck on every
+  generated script.
+- `image.yml`, when the generators or the builder change, on `main` and every
+  week: a real mkosi build of the ISO for each distribution (and LUKS2, Secure
+  Boot and ARM variants), booted live in a UEFI VM, installed on a blank disk
+  with `lf-install`, then booted again (`.github/scripts/image-test.sh`).
+- `release.yml`, on a `vX.Y.Z` tag: checks that `Cargo.toml`,
+  `tauri.conf.json`, `package.json` and the tag agree; builds `lf` (static on
+  Linux) with the web editor beside it in `web/`, and the desktop app (`.deb`,
+  `.rpm`, `.AppImage`, universal `.dmg`, `.msi`, NSIS installer); then
+  publishes them with `SHA256SUMS.txt` and the tag's section of
+  [CHANGELOG.md](../CHANGELOG.md) as the release notes. A pull request that
+  touches the workflow builds everything without publishing.
+
+To release: bump the version in those three files, add its section to
+`CHANGELOG.md`, merge, then push the tag `vX.Y.Z` on `main`.

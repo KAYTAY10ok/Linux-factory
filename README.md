@@ -1,12 +1,35 @@
-# Linux Factory
+<p align="center">
+  <img src="app/src-tauri/icons/128x128@2x.png" width="112" alt="">
+</p>
 
-**Construis ta propre distribution Linux, visuellement.** · *Build your own Linux, visually.* — [English below](#english)
+<h1 align="center">Linux Factory</h1>
 
-Linux Factory est un constructeur de systèmes Linux : tu pars d'une distribution existante (Arch, Debian, Ubuntu, Fedora) et tu modèles **toute son architecture** — partitions, démarrage, initramfs, noyau, modules, services systemd, réseau, audio, pilotes, sécurité, utilisateurs — puis le bureau « jusqu'à la moelle » : barre, widgets, animations, couleurs, outils. Linux Factory produit ensuite une **image pour machine virtuelle**, une **ISO live** avec son installeur, ou une **clé USB amorçable**, et tu testes le résultat tout de suite dans une VM.
+<p align="center">
+  <b>Construis ta propre distribution Linux, visuellement.</b><br>
+  <i>Build your own Linux, visually.</i>
+</p>
+
+<p align="center">
+  <a href="https://github.com/KAYTAY10ok/Linux-factory/releases/latest"><img alt="Version" src="https://img.shields.io/github/v/release/KAYTAY10ok/Linux-factory?label=version&color=5e6ad2&labelColor=1c1d29"></a>
+  <a href="https://github.com/KAYTAY10ok/Linux-factory/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/KAYTAY10ok/Linux-factory/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/KAYTAY10ok/Linux-factory/actions/workflows/image.yml"><img alt="Images" src="https://github.com/KAYTAY10ok/Linux-factory/actions/workflows/image.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="Licence GPL-3.0" src="https://img.shields.io/badge/licence-GPL--3.0-5e6ad2?labelColor=1c1d29"></a>
+</p>
+
+<p align="center">
+  <a href="#télécharger">Télécharger</a> ·
+  <a href="#démarrage-rapide">Démarrage rapide</a> ·
+  <a href="docs/recipe.md">Recette</a> ·
+  <a href="docs/architecture.md">Architecture</a> ·
+  <a href="CHANGELOG.md">Versions</a> ·
+  <a href="#english">English</a>
+</p>
+
+Linux Factory est un constructeur de systèmes Linux : tu pars d'une distribution existante (Arch, Debian, Ubuntu, Fedora) et tu modèles **toute son architecture** — partitions, démarrage, initramfs, noyau, modules, services systemd, réseau, audio, pilotes, sécurité, utilisateurs — puis le bureau « jusqu'à la moelle » : barre, widgets, animations, couleurs, outils. Linux Factory produit ensuite une **image pour machine virtuelle**, une **ISO live** avec son installeur ou une **clé USB amorçable**, ou installe le système sur un **autre disque de ton PC**. Tu testes le résultat tout de suite dans une VM.
 
 Deux façons de l'utiliser, qui produisent exactement le même résultat :
 
-- **l'éditeur visuel** (Windows, macOS, Linux) : un atelier entre l'éditeur de code et la suite créative. Le système y apparaît en **schéma d'architecture** couche par couche, des applications jusqu'au noyau et à la frontière du matériel, avec le **risque** de chaque composant, le bureau en **aperçu en direct** avec calques et glisser-déposer, la recette et chaque fichier généré en **code**, et un **terminal intégré** exécute les commandes `lf` ;
+- **l'éditeur visuel** (Windows, macOS, Linux) : un atelier entre l'éditeur de code et la suite créative. Le système y apparaît couche par couche, des applications jusqu'au noyau et à la frontière du matériel, en **schéma** (mode utilisateur / mode noyau), en **pile 3D** ou en **liste**, avec le **risque** de chaque composant, le bureau en **aperçu en direct** avec calques et glisser-déposer, la recette et chaque fichier généré en **code**, et un **terminal intégré** exécute les commandes `lf` ;
 - **la ligne de commande `lf`** : un assistant interactif pas à pas, ou un mode script pour tout automatiser.
 
 Chaque changement fait à la souris s'affiche dans le terminal sous forme de commande `lf set …` : tout ce qui se fait graphiquement se fait aussi en ligne de commande.
@@ -16,6 +39,19 @@ Chaque changement fait à la souris s'affiche dans le terminal sous forme de com
 | ![Valeur à risque élevé : confirmation avec l'explication et la commande lf set](docs/screenshots/workbench-risk.jpg) | ![Sortie ISO live + installeur, couche de démarrage verrouillée](docs/screenshots/workbench-export.jpg) |
 | --- | --- |
 | ![Bureau en direct, calques et apparence](docs/screenshots/workbench-desktop.jpg) | ![Fichiers générés, terminal lf et noyau](docs/screenshots/workbench-code.jpg) |
+
+## Télécharger
+
+Prends la dernière version sur la page des [versions](https://github.com/KAYTAY10ok/Linux-factory/releases/latest) :
+
+| Système | Application de bureau | Ligne de commande `lf` |
+| --- | --- | --- |
+| **Windows** 10 et 11 (x64) | `…_x64-setup.exe` ou `.msi` | `lf-…-windows-x86_64.zip` |
+| **macOS** 11 et plus (Apple Silicon et Intel) | `…_universal.dmg` | `lf-…-macos-arm64.tar.gz` ou `lf-…-macos-x86_64.tar.gz` |
+| **Linux** x86_64 | `.deb`, `.rpm` ou `.AppImage` | `lf-…-linux-x86_64.tar.gz` |
+| **Linux** ARM64 | `.deb` ou `.rpm` | `lf-…-linux-aarch64.tar.gz` |
+
+L'archive `lf` contient aussi l'éditeur web : `lf gui` l'ouvre dans ton navigateur. Les applications ne sont pas encore signées : la [note de version](CHANGELOG.md) explique comment les ouvrir sous macOS et Windows.
 
 ## Ce que tu peux personnaliser
 
@@ -58,6 +94,8 @@ Les outils de cybersécurité viennent des dépôts de chaque distribution, de p
 - `lf doctor` vérifie tout ça pour toi.
 
 ### Compiler depuis les sources
+
+Inutile si tu as [téléchargé](#télécharger) une version.
 
 ```sh
 # Moteur + ligne de commande (Rust ≥ 1.92)
@@ -122,7 +160,7 @@ Autres commandes : `lf get <recette> [clé]`, `lf list themes|distros|packs|apps
 `lf gui` (ou l'application *Linux Factory*) ouvre l'atelier :
 
 - à gauche, l'**explorateur** du système (chaque section et chaque composant), les **calques** du bureau, la **bibliothèque** (thèmes, fonds d'écran, widgets, modules de barre), les **paquets** résolus et les **fichiers générés** ;
-- au centre, des onglets : **Architecture** (le schéma du système jusqu'au noyau : clique un bloc pour voir ses risques, ses options rapides, ses clés, paquets, units et fichiers), **Bureau** (aperçu en direct, glisser-déposer), la **recette** TOML modifiable et n'importe quel fichier généré ;
+- au centre, des onglets : **Architecture** (le système jusqu'au noyau, en **Schéma**, en **Pile 3D** ou en **Liste** : clique un composant pour voir ses risques, ses options rapides, ses clés, paquets, units et fichiers), **Bureau** (aperçu en direct, glisser-déposer), la **recette** TOML modifiable et n'importe quel fichier généré ;
 - à droite, l'**inspecteur** avec les propriétés de la section choisie ;
 - en bas, **Problèmes** (ce qui ne marchera pas sur la distribution choisie), **Sortie** (journal de construction) et **Terminal** (`set`, `get`, `stack`, `validate`, `packages`, `cat`, `build`… avec complétion et historique).
 
@@ -150,7 +188,7 @@ Les mots de passe sont chiffrés (SHA-512 crypt) avant d'être écrits : jamais 
 - ✅ Moteur, catalogue, 9 thèmes, générateurs, validation bilingue
 - ✅ CLI : assistant, mode script, construction, VM, serveur local
 - ✅ Architecture complète du système modifiable (démarrage, noyau, services, réseau, audio, pilotes, partitions) — graphiquement et en ligne de commande
-- ✅ Éditeur visuel : atelier avec schéma d'architecture, aperçu en direct, calques, terminal `lf`, recette TOML, palette de commandes, annuler/rétablir
+- ✅ Éditeur visuel : atelier avec l'architecture en schéma, pile 3D ou liste, aperçu en direct, calques, terminal `lf`, recette TOML, palette de commandes, annuler/rétablir
 - ✅ Schéma jusqu'au noyau, niveaux de risque, couches basses verrouillées, confirmation des valeurs risquées
 - ✅ ISO live + installeur, clé USB (écriture sous Linux, macOS, Windows). La CI GitHub Actions construit de vraies images avec mkosi pour chaque distribution, démarre l'ISO dans une VM UEFI, installe le système sur un disque vierge avec `lf-install`, puis démarre le système installé (onglet *Actions*, workflow *Image*).
 - ✅ Chiffrement LUKS2 : image VM ou clé chiffrée à la construction, disque chiffré par l'installeur ; déverrouillé au démarrage par systemd-cryptsetup
@@ -158,6 +196,9 @@ Les mots de passe sont chiffrés (SHA-512 crypt) avant d'être écrits : jamais 
 - ✅ Installer directement sur un autre disque de ce PC, depuis l'éditeur ou `lf install`, avec entrée de démarrage UEFI (prochain démarrage seulement, ou en premier)
 - ✅ Architecture ARM (aarch64) pour Debian, Ubuntu et Fedora, VM ARM comprise (Arch Linux n'existe qu'en x86_64)
 - ✅ Galerie communautaire de thèmes ([gallery/](gallery/)), thèmes personnels, import de dotfiles existants
+- ✅ Version 0.1.0 : application de bureau et `lf` pour Windows, macOS et Linux (x86_64 et ARM64), construits par la CI à chaque version ([journal des versions](CHANGELOG.md))
+
+À venir : applications signées (macOS, Windows), essais sur du vrai matériel (clé USB, second disque, Raspberry Pi en UEFI), double démarrage dans l'installeur.
 
 ## Licence
 
@@ -178,7 +219,9 @@ Two front ends, same result:
 
 **Highlights:** Hyprland with Waybar or Quickshell, 9 themes inspired by popular rices, palette generated from the wallpaper (pywal style), round or square corners, gradient borders, blur and animations, desktop widgets, macOS-like dock, startup scene (fastfetch, btop, cava…), ~100 apps in 25 packs including cybersecurity (from distro repos, pipx or containers — never Kali repos), security profiles with firewall, encrypted DNS (Cloudflare, Quad9… over DoT/DoH), hardening, Btrfs snapshots, LUKS.
 
-**Quick start:**
+**Download:** grab the desktop app (`.exe`/`.msi`, universal `.dmg`, `.deb`/`.rpm`/`.AppImage`) or the `lf` command line (Windows, macOS, Linux x86_64 and ARM64; its archive includes the web editor for `lf gui`) from the [latest release](https://github.com/KAYTAY10ok/Linux-factory/releases/latest). The apps are not signed yet: see the [release notes](CHANGELOG.md) to open them on macOS and Windows.
+
+**Quick start** (from source; skip the first line with a release):
 
 ```sh
 cargo build --release && cd app && npm install && npm run build && cd ..
