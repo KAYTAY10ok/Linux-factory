@@ -29,7 +29,7 @@
       case 'widgets': return String(r.widgets.length);
       case 'dock': return r.dock.enabled ? String(r.dock.apps.length) : 'off';
       case 'startup': return String(r.startup.length);
-      case 'output': return `${r.output.image_format}`;
+      case 'output': return r.output.target === 'vm' ? `vm · ${r.output.image_format}` : r.output.target;
     }
     return '';
   }

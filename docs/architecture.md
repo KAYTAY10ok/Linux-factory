@@ -140,7 +140,9 @@ A workbench in the spirit of code editors and creative suites
 - activity bar and side bar: system explorer (every section and component),
   desktop layers, library (themes, wallpapers, widgets, bar modules), resolved
   packages, generated files;
-- editor tabs: architecture diagram (`arch/`), live desktop (`canvas/`), the
+- editor tabs: architecture (`arch/`: a user mode / kernel mode diagram,
+  an isometric 3D stack or a list, sharing one detail panel), live desktop
+  (`canvas/`), the
   recipe as editable TOML and any generated file (`code/`);
 - inspector with the properties of the selected section (`panels/`);
 - bottom panel: problems, build output and a terminal that runs `lf`
