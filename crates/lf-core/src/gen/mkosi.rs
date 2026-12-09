@@ -88,6 +88,23 @@ pub fn mkosi_conf(ctx: &Ctx) -> String {
     s
 }
 
+/// mkosi builds with a tools tree: a toolbox it installs from the host's
+/// distribution family. On Debian and Ubuntu hosts that toolbox comes from
+/// Debian testing, which lost dnf5 on 2026-11-18 (Debian bug #1153262), while
+/// mkosi 27.1 still asks for it there: every build failed with "Unable to
+/// locate package dnf5". Unstable has the fixed dnf5. Other hosts (Arch,
+/// Fedora, the Docker builder) are not matched.
+pub const TOOLS_TREE_CONF: &str = "\
+# On Debian and Ubuntu hosts, mkosi installs its tools tree from Debian testing,
+# which has no dnf5 (Debian bug #1153262) although mkosi 27.1 needs it there:
+# take the tools tree from unstable, which has the fixed dnf5.
+[Match]
+ToolsTreeDistribution=debian
+
+[Build]
+ToolsTreeRelease=unstable
+";
+
 /// Partition table (systemd-repart): ESP, root, optional swap and /home.
 pub fn repart(ctx: &Ctx) -> Vec<(String, String)> {
     let d = &ctx.recipe.disk;
@@ -180,7 +197,7 @@ fn readme(ctx: &Ctx) -> String {
     let r = ctx.recipe;
     let res = ctx.res;
     format!(
-        "{name} — Linux Factory build context\n{line}\n\nDistribution : {distro} {release}\nDesktop      : {env}\nPackages     : {n} native, {f} Flatpak, {p} pipx, {sc} script(s)\n\nBuild    : lf build recipe.lf.toml   (or ./build.sh on Linux as root)\nTest     : lf run {id}\n\nFiles\n  mkosi.conf             image definition (distribution, packages, boot)\n  mkosi.repart/          partition layout\n  mkosi.postinst.chroot  users, services, locales (runs inside the image)\n  mkosi.extra/           files copied into the image (/etc, /usr, ~/.config via /etc/skel)\n  recipe.lf.toml         the recipe used (passwords masked)\n",
+        "{name} — Linux Factory build context\n{line}\n\nDistribution : {distro} {release}\nDesktop      : {env}\nPackages     : {n} native, {f} Flatpak, {p} pipx, {sc} script(s)\n\nBuild    : lf build recipe.lf.toml   (or ./build.sh on Linux as root)\nTest     : lf run {id}\n\nFiles\n  mkosi.conf             image definition (distribution, packages, boot)\n  mkosi.conf.d/          mkosi's own build tools (tools tree)\n  mkosi.repart/          partition layout\n  mkosi.postinst.chroot  users, services, locales (runs inside the image)\n  mkosi.extra/           files copied into the image (/etc, /usr, ~/.config via /etc/skel)\n  recipe.lf.toml         the recipe used (passwords masked)\n",
         name = r.meta.name,
         line = "=".repeat(r.meta.name.chars().count() + 34),
         distro = ctx.catalog.distro(ctx.distro).name,
@@ -196,6 +213,7 @@ fn readme(ctx: &Ctx) -> String {
 
 pub fn generate(ctx: &Ctx, files: &mut Files) -> Result<(), RenderError> {
     files.add("mkosi.conf", mkosi_conf(ctx));
+    files.add("mkosi.conf.d/00-tools-tree.conf", TOOLS_TREE_CONF);
     for (path, content) in repart(ctx) {
         files.add(path, content);
     }

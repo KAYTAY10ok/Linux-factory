@@ -628,6 +628,19 @@ mod tests {
     }
 
     #[test]
+    fn debian_tools_tree_comes_from_unstable() {
+        // Debian testing has no dnf5 (#1153262): a Debian or Ubuntu host could
+        // not build mkosi's tools tree, whatever the image's distribution.
+        let c = Catalog::get();
+        for d in Distro::ALL {
+            let ctx = render(&rec("nord", *d), c, &RenderOptions::default()).unwrap_or_else(|e| panic!("{d}: {e:?}"));
+            let conf = ctx.file("mkosi.conf.d/00-tools-tree.conf").and_then(|f| f.text()).unwrap().to_string();
+            assert!(conf.contains("[Match]\nToolsTreeDistribution=debian\n"), "{d}");
+            assert!(conf.contains("[Build]\nToolsTreeRelease=unstable\n"), "{d}");
+        }
+    }
+
+    #[test]
     fn aarch64_images() {
         let c = Catalog::get();
         for d in [Distro::Debian, Distro::Ubuntu, Distro::Fedora] {
