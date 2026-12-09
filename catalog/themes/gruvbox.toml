@@ -1,0 +1,53 @@
+[theme]
+id = "gruvbox"
+name = { fr = "Gruvbox rétro", en = "Retro Gruvbox" }
+desc = { fr = "Tons chauds rétro, coins presque carrés, barre en bas.", en = "Warm retro tones, near-square corners, bottom bar." }
+inspired_by = "Gruvbox"
+tags = ["hyprland", "retro", "warm"]
+suggested_packs = ["ricing"]
+
+[appearance]
+wallpaper = "builtin:gruvbox"
+dark = true
+[appearance.colors]
+background = "#282828"
+surface = "#3c3836"
+foreground = "#ebdbb2"
+muted = "#928374"
+accent = "#fabd2f"
+accent2 = "#fe8019"
+urgent = "#fb4934"
+terminal = ["#282828", "#cc241d", "#98971a", "#d79921", "#458588", "#b16286", "#689d6a", "#a89984", "#928374", "#fb4934", "#b8bb26", "#fabd2f", "#83a598", "#d3869b", "#8ec07c", "#ebdbb2"]
+[appearance.windows]
+gaps_in = 4
+gaps_out = 8
+border_width = 3
+rounding = 3
+border_active = ["#fabd2f", "#fe8019"]
+border_inactive = "#504945"
+blur = false
+shadow = false
+[appearance.animations]
+preset = "slide"
+window = "slide"
+workspace = "slide"
+
+[bar]
+engine = "waybar"
+position = "bottom"
+style = "solid"
+height = 30
+margin = 0
+left = ["workspaces", "window-title"]
+center = []
+right = ["media", "cpu", "memory", "volume", "clock", "power"]
+
+[[startup]]
+command = "fastfetch"
+terminal = true
+keep_shell = true
+workspace = 1
+[[startup]]
+command = "cbonsai"
+terminal = true
+workspace = 1

@@ -1,0 +1,307 @@
+# Recipe format / Format des recettes
+
+A recipe (`*.lf.toml`) describes a whole system. Every field has a default, so a
+recipe can be as short as:
+
+```toml
+[meta]
+name = "my-os"
+
+[appearance]
+theme = "catppuccin"
+```
+
+The editor and `lf` only ever read and write this file. Values below show the
+defaults. `lf get <recipe> [key]` prints any value as JSON; `lf set <recipe>
+key=value` changes it (`list+=a,b` appends, `list-=a` removes). Keys of
+free-form tables keep their dots: `lf set my.lf.toml
+system.kernel.sysctl.vm.swappiness=10 system.environment.EDITOR=nvim`. The
+editor's terminal accepts the same commands and prints every change made with
+the mouse as the equivalent `lf set` line.
+
+*Une recette décrit tout le système ; chaque champ a une valeur par défaut. Les
+noms de champs sont en anglais, les messages de validation en français et en
+anglais.*
+
+## `[meta]`
+
+| Key | Default | |
+| --- | --- | --- |
+| `name` | `"factory-os"` | System name; also gives the image file name (`my-os.qcow2`). |
+| `version`, `author`, `description` | | Free text. |
+| `schema` | `1` | Format version. |
+
+## `[base]`
+
+| Key | Default | Values |
+| --- | --- | --- |
+| `distro` | `"arch"` | `arch`, `debian`, `ubuntu`, `fedora` |
+| `release` | distro default | arch: `rolling` · debian: `bookworm`, `trixie`, `sid` · ubuntu: `noble`, `resolute` · fedora: `43`, `44`, `45`, `rawhide` |
+| `arch` | `"x86_64"` | `x86_64`, `aarch64` (ARM with UEFI: Debian, Ubuntu, Fedora; Arch Linux is x86_64 only). Package names follow (`linux-image-arm64`, `grub-efi-arm64`…) and x86-only packages (microcode, Intel media driver, Steam, Discord, Spotify) are left out. Building on a PC of the other processor needs `qemu-user-static`. |
+| `kernel` | `"default"` | `default`, `lts`, `hardened`, `zen`, `lowlatency` (depending on the distribution) |
+| `hostname` | `"factory"` | |
+| `locale`, `keymap`, `timezone` | `fr_FR.UTF-8`, `fr`, `Europe/Paris` | |
+| `microcode` | `true` | Intel/AMD CPU microcode |
+
+## `[[users]]`
+
+| Key | Default | |
+| --- | --- | --- |
+| `name` | `"user"` | Login |
+| `full_name` | `""` | |
+| `password` | — | Plain password: **hashed before saving**, never written in clear. Empty means `factory`. |
+| `password_hash` | — | SHA-512 crypt hash (`$6$…`), takes precedence. |
+| `admin` | `true` | Member of `wheel` / `sudo` |
+| `autologin` | `false` | |
+
+## `[disk]`
+
+The image is a GPT disk laid out by systemd-repart: ESP, root, then an optional
+swap partition and an optional `/home`. `lf stack` and the editor's partition
+bar show the result.
+
+| Key | Default | |
+| --- | --- | --- |
+| `size_gb` | `24` | Image size, at least: the root partition grows past it when the system does not fit, and fills the real disk on first boot |
+| `filesystem` | `"btrfs"` | `btrfs`, `ext4`, `xfs` |
+| `subvolumes` | `["/home", "/var/log", "/var/cache"]` | Btrfs subvolumes created next to `@` |
+| `mount_options` | `""` | Root mount options; empty = `compress=zstd:1,noatime` (Btrfs) or `noatime` |
+| `snapshots` | `true` | snapper (Btrfs only) |
+| `encryption` | `false` | LUKS2 on root and `/home`. VM and persistent stick: encrypted at build time (`lf build` asks the passphrase); ISO: the installer encrypts the disk it writes. Unlocked at boot by systemd-cryptsetup |
+| `esp_size_mb` | `1024` | EFI system partition, 256–4096 |
+| `home_partition`, `home_size_gb` | `false`, `8` | Separate `/home` partition |
+| `swap`, `swap_size_gb` | `"zram"`, `4` | `zram`, `file` (created on first boot), `partition`, `none` |
+| `bootloader` | `"systemd-boot"` | `systemd-boot`, `grub` |
+| `secure_boot` | `false` | Sign the boot loader and kernels with your own keys (`~/LinuxFactory/secureboot`, created once). systemd-boot enrolls them by itself in a VM, and offers it from its menu on a PC whose firmware is in Setup Mode |
+
+## `[system]`
+
+The architecture of the image below the desktop. Every key is optional.
+*L'architecture du système sous le bureau : noyau, démarrage, réseau, audio,
+services… tout est modifiable ici, dans l'éditeur ou avec `lf set`.*
+
+```toml
+[system]
+privilege = "sudo"          # sudo, doas, run0 (systemd ≥ 256)
+ntp = true                  # systemd-timesyncd (chrony on Fedora)
+oomd = true                 # systemd-oomd
+
+[system.kernel]
+initramfs = "auto"          # auto, mkinitcpio, dracut, booster, initramfs-tools
+cmdline = ["nowatchdog"]    # added to the kernel command line
+modules = ["i2c-dev"]       # /etc/modules-load.d
+blacklist = ["pcspkr"]      # /etc/modprobe.d (blacklist + install /bin/false)
+
+[system.kernel.sysctl]      # /etc/sysctl.d/99-linux-factory.conf (wins over the hardening profile)
+"vm.swappiness" = "10"
+
+[system.boot]
+timeout = 3                 # boot menu, seconds
+
+[system.network]
+manager = "networkmanager"  # networkmanager, networkd, none
+wifi = "wpa_supplicant"     # wpa_supplicant, iwd, none
+ipv6 = true
+hosts = ["192.168.1.10 nas nas.lan"]   # appended to /etc/hosts
+
+[system.audio]
+server = "pipewire"         # pipewire, pulseaudio, none
+low_latency = false         # PipeWire quantum 64
+bluetooth = true            # BlueZ + applet
+
+[system.graphics]
+drivers = ["amd", "intel", "vm"]       # amd, intel, nvidia, vm
+
+[system.services]           # on top of what the components enable
+enable = ["sshd.service"]
+disable = []
+mask = []
+
+[system.journal]
+persistent = true
+max_use_mb = 256
+
+[system.environment]        # environment.d, profile.d and Hyprland `env`
+EDITOR = "nvim"
+
+[system.package_manager]
+parallel_downloads = 5      # pacman / dnf, 1–20
+nonfree = true              # Debian contrib/non-free(-firmware), Ubuntu restricted/multiverse, Fedora RPM Fusion
+multilib = false            # Arch only
+aur_helper = "none"         # Arch only: none, paru, yay
+```
+
+Validation checks what each choice implies: an initramfs generator or `doas`
+missing on the distribution, `run0` on Debian 12 / Ubuntu 24.04, NVIDIA without
+non-free repositories, a critical unit masked, unsafe kernel parameters or module
+names, a root partition left under 8 GB…
+
+`lf stack <recipe>` prints the resulting architecture layer by layer (`-v` adds
+packages, units and files for each component; `--json` for scripts).
+
+## `[desktop]`
+
+| Key | Default | Values |
+| --- | --- | --- |
+| `environment` | `hyprland` | `hyprland`, `plasma`, `gnome`, `none` |
+| `display_manager` | `auto` | `auto` (greetd for Hyprland), `greetd`, `sddm`, `gdm`, `ly`, `none` |
+| `terminal` | `kitty` | `kitty`, `alacritty`, `foot`, `wezterm` |
+| `shell` / `prompt` | `zsh` / `starship` | `bash`, `zsh`, `fish` / `default`, `starship` |
+| `launcher` | `fuzzel` | `fuzzel`, `rofi`, `wofi` |
+| `notifications` | `mako` | `mako`, `swaync`, `dunst` |
+| `file_manager` | `thunar` | `thunar`, `nautilus`, `dolphin`, `nemo`, `yazi` |
+| `lock_screen` | `auto` | `auto`, `hyprlock`, `swaylock`, `none` |
+| `idle` | | `enabled`, `lock_after_min`, `screen_off_after_min` |
+
+## `[appearance]`
+
+| Key | |
+| --- | --- |
+| `theme` | Theme preset the look came from (informative). |
+| `wallpaper` | `builtin:<id>` (see `lf list wallpapers`) or a path to an image. |
+| `palette_from_wallpaper` | Generate the colors from the wallpaper (pywal-like k-means). |
+| `dark` | Dark or light palette. |
+| `[appearance.colors]` | `background`, `surface`, `foreground`, `muted`, `accent`, `accent2`, `urgent` (`#rrggbb` or `#rrggbbaa`), optional `terminal` (16 ANSI colors, derived otherwise). |
+| `[appearance.fonts]` | `ui`, `mono`, `ui_size`, `mono_size` |
+| `[appearance.windows]` | `layout` (`dwindle`, `master`), `gaps_in`, `gaps_out`, `border_width`, `rounding` (0 = square), `border_active` (one color or a gradient list), `border_angle`, `border_inactive`, `opacity_active`, `opacity_inactive`, `blur`, `blur_size`, `blur_passes`, `shadow`, `shadow_range`, `dim_inactive` |
+| `[appearance.animations]` | `enabled`, `preset` (`smooth`, `snappy`, `bouncy`, `slide`, `fade`, `none`), `speed`, `window` (`popin`, `slide`, `fade`, `gnomed`), `workspace` (`slide`, `slidevert`, `fade`, `slidefade`) |
+| `[appearance.icons]` | `icon_theme`, `gtk_theme`, `cursor_theme`, `cursor_size` |
+| `[appearance.terminal]` | `opacity`, `padding`, `fastfetch_logo` (`distro`, `small`, `image`, `none`), `fastfetch_style` (`classic`, `icons`, `tree`, `boxed`, `minimal`), `fastfetch_image`, `fetch_on_open` |
+| `[appearance.boot]` | `plymouth`, `plymouth_theme`, `quiet` |
+
+## `[bar]`
+
+`enabled`, `engine` (`waybar`, `quickshell`), `position` (`top`, `bottom`),
+`style` (`pills`, `solid`, `floating`, `minimal`), `height`, `margin`,
+`left` / `center` / `right` (module lists), `weather_city`, `clock_24h`.
+
+Modules: `launcher`, `workspaces`, `window-title`, `media`, `clock`, `date`,
+`weather`, `cpu`, `memory`, `temperature`, `disk`, `network`, `bluetooth`,
+`volume`, `battery`, `backlight`, `tray`, `notifications`, `keyboard-layout`,
+`idle-inhibitor`, `power`.
+
+## `[dock]`
+
+`enabled`, `position` (`bottom`, `left`, `right`), `icon_size`, `autohide`,
+`apps` (app ids, plus `files`, `browser`, `terminal`). Requires Quickshell.
+
+## `[[widgets]]`
+
+```toml
+[[widgets]]
+kind = "clock"        # clock, weather, music, sysmon, calendar, visualizer, notes, quote, image
+x = 0.02              # position and size as fractions of the screen
+y = 0.07
+w = 0.13
+h = 0.15
+style = "glass"       # glass, solid, transparent
+options = { city = "Lyon" }   # weather: city · notes/quote: text, author · image: path
+```
+
+Widgets are drawn by Quickshell on the background layer.
+
+## `[[startup]]`
+
+Windows opened at login (the "rice" scene):
+
+```toml
+[[startup]]
+command = "btop"
+terminal = true       # run inside the configured terminal
+keep_shell = true     # keep a shell open when the program exits
+workspace = 1
+placement = "tile"    # tile, float
+x = 0.25              # float only, fractions of the screen
+y = 0.2
+w = 0.5
+h = 0.6
+```
+
+## `[keybinds]`
+
+`modifier` (`SUPER`), `keyboard_layout` (defaults to `base.keymap`), and
+`custom` entries `{ keys = "SUPER, B", action = "exec, firefox" }` in Hyprland
+syntax.
+
+## `[packages]`
+
+| Key | |
+| --- | --- |
+| `packs` | Pack ids (`lf list packs`). |
+| `apps` | App ids (`lf list apps --distro <d>` shows where each comes from). |
+| `extra` | Native packages per distribution: `extra = { arch = ["htop"], debian = ["htop"] }` |
+| `flatpak`, `pipx` | Extra Flatpak ids / pipx packages. |
+| `enable_flathub` | Add Flathub (default `true`). |
+
+## `[security]`
+
+| Key | |
+| --- | --- |
+| `profile` | `standard`, `hardened`, `paranoid`, `custom` — a profile sets the options below. |
+| `[security.firewall]` | `backend` (`nftables`, `ufw`, `firewalld`, `none`), `allow_incoming` (ports) |
+| `[security.dns]` | `provider` (`system`, `cloudflare`, `cloudflare-family`, `quad9`, `google`, `adguard`, `mullvad`, `nextdns`, `custom`), `protocol` (`plain`, `dot`, `doh`), `dnssec` (`no`, `allow-downgrade`, `yes`), `servers` (custom), `nextdns_id` |
+| toggles | `apparmor`, `fail2ban`, `mac_randomization`, `kernel_hardening`, `usbguard`, `firejail`, `auto_updates`, `ssh_server`, `wireguard`, `tor` |
+
+## `[installer]`, `[output]`, `[extras]`
+
+```toml
+[output]
+target = "iso"              # vm, iso, usb, install (another disk of this PC)
+image_format = "qcow2"      # vm only: qcow2, raw, vmdk, vdi
+
+[output.vm]                 # test VM (also used to boot an ISO)
+memory_mb = 4096
+cpus = 4
+gl = true
+
+[output.iso]                # live media (target iso, or usb with mode = "live")
+label = ""                  # volume label, A–Z 0–9 _ (empty = from meta.name)
+ram_entry = true            # extra boot entry that copies everything to RAM
+
+[output.usb]
+mode = "persistent"         # persistent (the whole system on the stick) or live (the ISO)
+grow = true                 # persistent: grow the last partition to fill the stick on first boot
+
+[output.install]            # target install: `lf install`, or "Install on this PC…"
+boot_entry = "next"         # UEFI entry: next (start it once, this system stays the default), first, none
+
+[installer]                 # lf-install, on live media
+enabled = true              # put the installer and the compressed disk image on the ISO
+mode = "guided"             # guided, automatic (single disk picked without asking)
+ask_disk = true
+ask_network = true          # copy the Wi-Fi set up in live
+ask_user = true             # hostname and password
+ask_locale = true           # time zone
+```
+
+- **vm** → `mkosi.output/<id>.<format>`, started with `lf run`.
+- **iso** → `mkosi.output/<id>.iso`: a hybrid UEFI ISO (El Torito + GPT,
+  systemd-boot) that boots from a DVD, a USB stick, Ventoy or a VM. Entries:
+  live, live in RAM, safe graphics (`nomodeset`). With the installer, the disk
+  image goes in `install/system.raw.zst`; `lf-install` writes it to the
+  chosen disk (typed confirmation), fixes the GPT, gives new UUIDs, grows the
+  last partition and applies hostname, password and time zone. UEFI only.
+- **usb** → `persistent`: `mkosi.output/<id>.raw`, written as is (`lf usb write`);
+  `live`: the ISO above. A persistent stick must be at least `disk.size_gb`.
+- **install** → `mkosi.output/<id>.raw`, written to another disk of this PC
+  (`lf install <recipe> <disk>`, or *Install on this PC…* in the editor). The
+  running system's disk, mounted disks and an image built for another processor
+  are refused; the backup GPT moves to the end of the disk, a UEFI entry is
+  added as asked, and the system grows to fill the disk on first boot.
+- The installer always erases the whole target disk: dual boot is not handled.
+- Low-layer settings have risk levels and quick options: see `lf stack -v`
+  and the editor's Architecture tab. `lf set` warns about risky values
+  (`mitigations=off`, `base.arch=aarch64`, NVIDIA…).
+- `[[dotfiles]]`: files copied into the home folder of every new user
+  (`/etc/skel`), over the generated configuration. `lf dotfiles import` (or
+  *Import my dotfiles…* in the editor) fills them from your own home folder;
+  private files (keys, tokens, history, caches) are never read.
+
+  ```toml
+  [[dotfiles]]
+  path = ".config/kitty/kitty.conf"   # relative to the home folder
+  text = "font_size 12\n"             # or base64 = "…" for a binary file
+  executable = false
+  ```
+- `extras`: `factory_tool` (install the recipe and the `lf-info` helper in the
+  system), `firstboot_commands` (run once as root at the end of the first boot).

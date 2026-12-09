@@ -1,0 +1,46 @@
+[theme]
+id = "nord"
+name = { fr = "Nord", en = "Nord" }
+desc = { fr = "Palette arctique bleutée, calme et lisible.", en = "Calm, readable arctic blue palette." }
+inspired_by = "Nord"
+tags = ["hyprland", "calm"]
+suggested_packs = []
+
+[appearance]
+wallpaper = "builtin:nord"
+dark = true
+[appearance.colors]
+background = "#2e3440"
+surface = "#3b4252"
+foreground = "#eceff4"
+muted = "#7b88a1"
+accent = "#88c0d0"
+accent2 = "#81a1c1"
+urgent = "#bf616a"
+terminal = ["#3b4252", "#bf616a", "#a3be8c", "#ebcb8b", "#81a1c1", "#b48ead", "#88c0d0", "#e5e9f0", "#4c566a", "#bf616a", "#a3be8c", "#ebcb8b", "#81a1c1", "#b48ead", "#8fbcbb", "#eceff4"]
+[appearance.windows]
+gaps_in = 6
+gaps_out = 14
+border_width = 2
+rounding = 8
+border_active = ["#88c0d0"]
+border_inactive = "#4c566a"
+blur = false
+shadow = true
+shadow_range = 16
+
+[bar]
+engine = "waybar"
+position = "top"
+style = "solid"
+height = 30
+margin = 0
+left = ["workspaces"]
+center = ["window-title"]
+right = ["network", "volume", "battery", "clock"]
+
+[[startup]]
+command = "fastfetch"
+terminal = true
+keep_shell = true
+workspace = 1

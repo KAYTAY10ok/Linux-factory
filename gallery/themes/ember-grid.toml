@@ -1,0 +1,49 @@
+# Linux Factory theme — community gallery.
+[theme]
+id = "ember-grid"
+name = { fr = "Braise", en = "Ember Grid" }
+desc = { fr = "Sombre et chaud, coins carrés, bordures orange vif, aucun effet.", en = "Dark and warm, square corners, bright orange borders, no effects." }
+author = "Linux Factory"
+tags = ["dark", "square", "minimal"]
+suggested_packs = []
+
+[appearance]
+wallpaper = "builtin:mono-grain"
+dark = true
+[appearance.colors]
+background = "#121010"
+surface = "#211b19"
+foreground = "#efe4dc"
+muted = "#8c7d74"
+accent = "#ff7a2f"
+accent2 = "#ffc15e"
+urgent = "#ff3d3d"
+[appearance.windows]
+gaps_in = 2
+gaps_out = 4
+border_width = 2
+rounding = 0
+border_active = ["#ff7a2f"]
+border_inactive = "#3a2f2a"
+blur = false
+shadow = false
+[appearance.animations]
+preset = "snappy"
+speed = 1.4
+window = "slide"
+workspace = "slide"
+
+[bar]
+engine = "waybar"
+position = "top"
+style = "solid"
+height = 26
+margin = 0
+left = ["workspaces"]
+center = ["window-title"]
+right = ["cpu", "memory", "network", "volume", "clock"]
+
+[[startup]]
+command = "btop"
+terminal = true
+workspace = 2

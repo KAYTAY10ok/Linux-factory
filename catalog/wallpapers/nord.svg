@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#242933"/><stop offset="1" stop-color="#3b4252"/>
+    </linearGradient>
+    <filter id="aurora" x="-30%" y="-80%" width="160%" height="260%"><feGaussianBlur stdDeviation="45"/></filter>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#sky)"/>
+  <path d="M-100 380 C 300 200, 700 420, 1100 260 C 1400 140, 1700 300, 2020 200" stroke="#88c0d0" stroke-width="90" fill="none" opacity="0.45" filter="url(#aurora)"/>
+  <path d="M-100 460 C 400 320, 800 520, 1200 380 C 1500 280, 1750 420, 2020 340" stroke="#a3be8c" stroke-width="70" fill="none" opacity="0.35" filter="url(#aurora)"/>
+  <path d="M-100 300 C 500 160, 900 340, 1300 180 C 1600 80, 1800 200, 2020 120" stroke="#b48ead" stroke-width="60" fill="none" opacity="0.25" filter="url(#aurora)"/>
+  <path d="M0 820 L 260 600 L 420 720 L 640 520 L 900 780 L 1120 560 L 1360 760 L 1580 580 L 1780 720 L 1920 640 L 1920 1080 L 0 1080 Z" fill="#434c5e"/>
+  <path d="M0 900 L 300 760 L 560 880 L 820 740 L 1100 900 L 1400 780 L 1700 900 L 1920 820 L 1920 1080 L 0 1080 Z" fill="#2e3440"/>
+  <path d="M640 520 L 590 570 L 640 560 L 690 575 Z M1120 560 L 1075 600 L 1120 592 L 1160 604 Z" fill="#eceff4" opacity="0.8"/>
+</svg>

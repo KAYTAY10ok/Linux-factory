@@ -1,0 +1,30 @@
+# Linux Factory — community theme gallery.
+# Every entry points to a theme file in themes/ (same format as catalog/themes).
+# Add yours with a pull request: see README.md in this folder.
+
+[[themes]]
+id = "aurora-violet"
+name = { fr = "Aurore violette", en = "Violet Aurora" }
+desc = { fr = "Violet profond, barre en pilules flottante, coins doux et flou léger.", en = "Deep violet, floating pill bar, soft corners and light blur." }
+author = "Linux Factory"
+tags = ["dark", "violet", "pills"]
+file = "themes/aurora-violet.toml"
+preview = ["#15111f", "#231c33", "#b18cff", "#ece6f7"]
+
+[[themes]]
+id = "paper-mint"
+name = { fr = "Papier menthe", en = "Paper Mint" }
+desc = { fr = "Clair et reposant : fond papier, accent menthe, barre fine en bas.", en = "Light and calm: paper background, mint accent, thin bottom bar." }
+author = "Linux Factory"
+tags = ["light", "minimal"]
+file = "themes/paper-mint.toml"
+preview = ["#f4f1ea", "#e6e1d6", "#2f9e7a", "#2b2a27"]
+
+[[themes]]
+id = "ember-grid"
+name = { fr = "Braise", en = "Ember Grid" }
+desc = { fr = "Sombre et chaud, coins carrés, bordures orange vif, aucun effet.", en = "Dark and warm, square corners, bright orange borders, no effects." }
+author = "Linux Factory"
+tags = ["dark", "square", "minimal"]
+file = "themes/ember-grid.toml"
+preview = ["#121010", "#211b19", "#ff7a2f", "#efe4dc"]

@@ -1,0 +1,76 @@
+# Inspiré de la capture rouge : couleurs extraites du fond d'écran, bordures carrées vives,
+# barre en pilules complète et plusieurs fastfetch avec image.
+[theme]
+id = "crimson"
+name = { fr = "Crimson (couleurs du fond d'écran)", en = "Crimson (wallpaper colors)" }
+desc = { fr = "Palette générée depuis le fond d'écran, bordures carrées rouges, barre en pilules complète.", en = "Palette generated from the wallpaper, sharp red borders, full pill bar." }
+inspired_by = "Hyprland rice — red pywal-style"
+tags = ["hyprland", "pywal", "pills"]
+suggested_packs = ["ricing"]
+
+[appearance]
+wallpaper = "builtin:crimson"
+palette_from_wallpaper = true
+dark = true
+[appearance.colors]
+background = "#1c0a0b"
+surface = "#3b1416"
+foreground = "#f4d9d2"
+muted = "#a87e77"
+accent = "#ff3b3f"
+accent2 = "#ff8a73"
+urgent = "#ffd166"
+[appearance.windows]
+gaps_in = 3
+gaps_out = 6
+border_width = 3
+rounding = 0
+border_active = ["#ff3b3f"]
+border_inactive = "#5a1a1c"
+opacity_active = 0.96
+opacity_inactive = 0.9
+blur = true
+blur_size = 6
+blur_passes = 2
+shadow = false
+[appearance.animations]
+preset = "snappy"
+speed = 1.2
+window = "slide"
+workspace = "slide"
+[appearance.terminal]
+opacity = 0.82
+padding = 12
+fastfetch_logo = "image"
+fastfetch_style = "boxed"
+fastfetch_image = "builtin:crimson"
+
+[bar]
+engine = "waybar"
+position = "top"
+style = "pills"
+height = 30
+margin = 4
+left = ["launcher", "workspaces", "media"]
+center = ["clock", "weather"]
+right = ["tray", "network", "bluetooth", "volume", "battery", "power"]
+
+[[startup]]
+command = "fastfetch"
+terminal = true
+keep_shell = true
+workspace = 1
+[[startup]]
+command = "fastfetch"
+terminal = true
+keep_shell = true
+workspace = 1
+[[startup]]
+command = "btop"
+terminal = true
+workspace = 1
+[[startup]]
+command = "fastfetch"
+terminal = true
+keep_shell = true
+workspace = 1

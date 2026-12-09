@@ -1,0 +1,15 @@
+[workspace]
+resolver = "2"
+members = ["crates/lf-core", "crates/lf-cli", "app/src-tauri"]
+default-members = ["crates/lf-core", "crates/lf-cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/KAYTAY10ok/Linux-factory"
+authors = ["Linux Factory contributors"]
+
+[profile.release]
+lto = "thin"
+strip = true

@@ -1,0 +1,166 @@
+# Linux Factory — packs d'outils / tool packs
+# Un pack regroupe des applications du catalogue (apps.toml). L'utilisateur choisit librement.
+
+[categories]
+web = { fr = "Navigation web", en = "Web browsing", icon = "globe" }
+dev = { fr = "Programmation", en = "Development", icon = "code" }
+cyber = { fr = "Cybersécurité", en = "Cybersecurity", icon = "shield" }
+multimedia = { fr = "Multimédia", en = "Multimedia", icon = "play" }
+creative = { fr = "Création", en = "Creative", icon = "brush" }
+gaming = { fr = "Jeu vidéo", en = "Gaming", icon = "gamepad" }
+office = { fr = "Bureautique", en = "Office", icon = "doc" }
+communication = { fr = "Communication", en = "Communication", icon = "chat" }
+ai = { fr = "IA locale", en = "Local AI", icon = "spark" }
+ricing = { fr = "Ricing & terminal", en = "Ricing & terminal", icon = "sparkles" }
+system = { fr = "Outils système", en = "System tools", icon = "gear" }
+security = { fr = "Sécurité", en = "Security", icon = "lock" }
+
+[packs.web-essentials]
+category = "web"
+name = { fr = "Essentiels du web", en = "Web essentials" }
+desc = { fr = "Navigateur, mail et torrent", en = "Browser, email and torrent" }
+apps = ["firefox", "thunderbird", "qbittorrent"]
+
+[packs.privacy]
+category = "web"
+name = { fr = "Vie privée", en = "Privacy" }
+desc = { fr = "LibreWolf, Tor Browser, KeePassXC, VPN", en = "LibreWolf, Tor Browser, KeePassXC, VPN" }
+apps = ["librewolf", "torbrowser", "keepassxc", "wireguard", "openvpn", "proxychains"]
+
+[packs.dev-base]
+category = "dev"
+name = { fr = "Base développeur", en = "Developer base" }
+desc = { fr = "Git, Neovim, VSCodium, compilateurs", en = "Git, Neovim, VSCodium, compilers" }
+apps = ["git-tools", "neovim", "vscodium", "build-tools"]
+
+[packs.dev-python]
+category = "dev"
+name = { fr = "Python", en = "Python" }
+desc = { fr = "Python 3, pip, venv", en = "Python 3, pip, venv" }
+apps = ["python"]
+
+[packs.dev-web]
+category = "dev"
+name = { fr = "Web (Node.js)", en = "Web (Node.js)" }
+desc = { fr = "Node.js, npm, Postman", en = "Node.js, npm, Postman" }
+apps = ["nodejs", "postman"]
+
+[packs.dev-systems]
+category = "dev"
+name = { fr = "Systèmes (Rust, Go, C)", en = "Systems (Rust, Go, C)" }
+desc = { fr = "rustup, Go, gcc/clang", en = "rustup, Go, gcc/clang" }
+apps = ["rust", "go", "build-tools"]
+
+[packs.dev-java]
+category = "dev"
+name = { fr = "Java", en = "Java" }
+desc = { fr = "OpenJDK", en = "OpenJDK" }
+apps = ["java"]
+
+[packs.dev-containers]
+category = "dev"
+name = { fr = "Conteneurs", en = "Containers" }
+desc = { fr = "Docker et Podman", en = "Docker and Podman" }
+apps = ["docker", "podman"]
+
+[packs.cyber-recon]
+category = "cyber"
+name = { fr = "Reconnaissance réseau", en = "Network recon" }
+desc = { fr = "Nmap, masscan, Wireshark, tcpdump…", en = "Nmap, masscan, Wireshark, tcpdump…" }
+apps = ["nmap", "masscan", "wireshark", "tcpdump", "net-tools"]
+
+[packs.cyber-web]
+category = "cyber"
+name = { fr = "Pentest web", en = "Web pentest" }
+desc = { fr = "sqlmap, Nikto, Gobuster, ffuf, ZAP", en = "sqlmap, Nikto, Gobuster, ffuf, ZAP" }
+apps = ["sqlmap", "nikto", "gobuster", "ffuf", "zaproxy"]
+
+[packs.cyber-passwords]
+category = "cyber"
+name = { fr = "Mots de passe", en = "Passwords" }
+desc = { fr = "John, hashcat, Hydra", en = "John, hashcat, Hydra" }
+apps = ["john", "hashcat", "hydra"]
+
+[packs.cyber-wireless]
+category = "cyber"
+name = { fr = "Wi-Fi", en = "Wireless" }
+desc = { fr = "Suite Aircrack-ng", en = "Aircrack-ng suite" }
+apps = ["aircrack-ng"]
+
+[packs.cyber-reverse]
+category = "cyber"
+name = { fr = "Rétro-ingénierie", en = "Reverse engineering" }
+desc = { fr = "Ghidra, radare2, binwalk", en = "Ghidra, radare2, binwalk" }
+apps = ["ghidra", "radare2", "binwalk", "build-tools"]
+
+[packs.cyber-forensics]
+category = "cyber"
+name = { fr = "Forensic", en = "Forensics" }
+desc = { fr = "Sleuth Kit, foremost, Volatility", en = "Sleuth Kit, foremost, Volatility" }
+apps = ["sleuthkit", "foremost", "volatility3", "binwalk"]
+
+[packs.cyber-offensive]
+category = "cyber"
+name = { fr = "Offensif (style Kali)", en = "Offensive (Kali-like)" }
+desc = { fr = "Metasploit, Impacket, Exegol (conteneurs Kali-like sans casser le système)", en = "Metasploit, Impacket, Exegol (Kali-like containers without breaking the system)" }
+apps = ["metasploit", "impacket", "exegol", "docker"]
+
+[packs.cyber-defense]
+category = "cyber"
+name = { fr = "Défense & audit", en = "Defense & audit" }
+desc = { fr = "Lynis, rkhunter, ClamAV, KeePassXC", en = "Lynis, rkhunter, ClamAV, KeePassXC" }
+apps = ["lynis", "rkhunter", "clamav", "keepassxc"]
+
+[packs.multimedia]
+category = "multimedia"
+name = { fr = "Lecture", en = "Playback" }
+desc = { fr = "VLC, mpv, Spotify", en = "VLC, mpv, Spotify" }
+apps = ["vlc", "mpv", "spotify"]
+
+[packs.video-audio]
+category = "multimedia"
+name = { fr = "Vidéo & audio", en = "Video & audio" }
+desc = { fr = "OBS, Kdenlive, Audacity, HandBrake", en = "OBS, Kdenlive, Audacity, HandBrake" }
+apps = ["obs", "kdenlive", "audacity", "handbrake", "easyeffects"]
+
+[packs.creative]
+category = "creative"
+name = { fr = "Graphisme & 3D", en = "Graphics & 3D" }
+desc = { fr = "GIMP, Inkscape, Krita, Blender", en = "GIMP, Inkscape, Krita, Blender" }
+apps = ["gimp", "inkscape", "krita", "blender"]
+
+[packs.gaming]
+category = "gaming"
+name = { fr = "Gaming", en = "Gaming" }
+desc = { fr = "Steam, Lutris, Heroic, GameMode, Wine", en = "Steam, Lutris, Heroic, GameMode, Wine" }
+apps = ["steam", "lutris", "heroic", "gamemode", "wine", "discord"]
+
+[packs.office]
+category = "office"
+name = { fr = "Bureautique", en = "Office" }
+desc = { fr = "LibreOffice, Obsidian, lecteur PDF", en = "LibreOffice, Obsidian, PDF reader" }
+apps = ["libreoffice", "obsidian", "zathura"]
+
+[packs.communication]
+category = "communication"
+name = { fr = "Communication", en = "Communication" }
+desc = { fr = "Discord, Telegram, Signal", en = "Discord, Telegram, Signal" }
+apps = ["discord", "telegram", "signal"]
+
+[packs.ai-local]
+category = "ai"
+name = { fr = "IA locale", en = "Local AI" }
+desc = { fr = "Ollama pour des LLM hors ligne", en = "Ollama for offline LLMs" }
+apps = ["ollama"]
+
+[packs.ricing]
+category = "ricing"
+name = { fr = "Ricing terminal", en = "Terminal ricing" }
+desc = { fr = "fastfetch, cava, btop, cmatrix, tty-clock… comme sur les captures", en = "fastfetch, cava, btop, cmatrix, tty-clock… like the screenshots" }
+apps = ["fastfetch", "cava", "btop", "cmatrix", "tty-clock", "figlet", "lolcat", "cbonsai"]
+
+[packs.system-tools]
+category = "system"
+name = { fr = "Outils système", en = "System tools" }
+desc = { fr = "GParted, Disques, analyse de l'espace", en = "GParted, Disks, disk usage" }
+apps = ["gparted", "disks", "baobab", "htop"]

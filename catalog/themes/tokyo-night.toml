@@ -1,0 +1,52 @@
+[theme]
+id = "tokyo-night"
+name = { fr = "Tokyo Night", en = "Tokyo Night" }
+desc = { fr = "Bleu nuit et néons doux, idéal pour coder tard.", en = "Midnight blue with soft neons, made for late-night coding." }
+inspired_by = "Tokyo Night"
+tags = ["hyprland", "dev", "popular"]
+suggested_packs = ["dev-base"]
+
+[appearance]
+wallpaper = "builtin:tokyo-night"
+dark = true
+[appearance.colors]
+background = "#1a1b26"
+surface = "#24283b"
+foreground = "#c0caf5"
+muted = "#565f89"
+accent = "#7aa2f7"
+accent2 = "#bb9af7"
+urgent = "#f7768e"
+terminal = ["#15161e", "#f7768e", "#9ece6a", "#e0af68", "#7aa2f7", "#bb9af7", "#7dcfff", "#a9b1d6", "#414868", "#f7768e", "#9ece6a", "#e0af68", "#7aa2f7", "#bb9af7", "#7dcfff", "#c0caf5"]
+[appearance.windows]
+gaps_in = 5
+gaps_out = 10
+border_width = 2
+rounding = 8
+border_active = ["#7aa2f7", "#bb9af7"]
+border_inactive = "#292e42"
+border_angle = 90
+[appearance.animations]
+preset = "snappy"
+window = "slide"
+workspace = "slidevert"
+
+[bar]
+engine = "waybar"
+position = "top"
+style = "pills"
+height = 32
+margin = 6
+left = ["workspaces", "window-title"]
+center = ["clock", "date"]
+right = ["cpu", "memory", "network", "volume", "battery"]
+
+[[startup]]
+command = "nvim"
+terminal = true
+workspace = 1
+[[startup]]
+command = "fastfetch"
+terminal = true
+keep_shell = true
+workspace = 1
