@@ -470,6 +470,10 @@ mod tests {
         );
         assert!(post.contains("systemctl mask systemd-oomd.service") && !post.contains("enable systemd-oomd.service"));
         assert!(post.contains("192.168.1.10 nas nas.lan") && post.contains("ParallelDownloads = 5"));
+        // The other network stack stays off, presets included (first boot).
+        let preset = text(&format!("{ROOT}/etc/systemd/system-preset/00-linux-factory.preset"));
+        assert!(preset.contains("disable NetworkManager-wait-online.service") && !preset.contains("networkd"));
+        assert!(post.contains("systemctl disable NetworkManager.service"));
         assert!(text(&format!("{ROOT}{LF_LIB}/firstboot.sh")).contains("paru-bin"));
     }
 
@@ -603,6 +607,24 @@ mod tests {
         let iso = ctx.file("build-iso.sh").and_then(|f| f.text()).unwrap().to_string();
         assert!(!iso.contains("sbsign") && !iso.contains("secure-boot-enroll"));
         assert!(!ctx.file("mkosi.conf").unwrap().text().unwrap().contains("SecureBoot"));
+    }
+
+    #[test]
+    fn debian_family_logs_in_and_keeps_one_network_stack() {
+        let c = Catalog::get();
+        for d in [Distro::Debian, Distro::Ubuntu] {
+            let r = rec("nord", d);
+            assert_eq!(r.system.network.manager, NetManager::NetworkManager);
+            let ctx = render(&r, c, &RenderOptions::default()).unwrap_or_else(|e| panic!("{d}: {e:?}"));
+            let text = |p: &str| ctx.file(p).and_then(|f| f.text()).unwrap().to_string();
+            // /etc/pam.d/login: console logins and greetd.
+            assert!(text("mkosi.conf").contains("    login\n"), "{d}");
+            // systemd-networkd, enabled by its Debian package, made every boot
+            // wait two minutes for the network next to NetworkManager.
+            let preset = text(&format!("{ROOT}/etc/systemd/system-preset/00-linux-factory.preset"));
+            assert!(preset.contains("disable systemd-networkd-wait-online.service"), "{d}");
+            assert!(text("mkosi.postinst.chroot").contains("systemctl disable systemd-networkd.service"), "{d}");
+        }
     }
 
     #[test]

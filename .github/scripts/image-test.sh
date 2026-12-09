@@ -184,14 +184,20 @@ if [ "$LUKS" = true ]; then
   EXTRA=" --passphrase-file /run/credentials/@system/lf.passphrase"
   CRED=(-smbios "type=11,value=io.systemd.credential:lf.passphrase=$PASS")
 fi
-RUN="systemd.run=\"/bin/sh -c 'lf-install --disk /dev/vda --yes$EXTRA && echo LF_INSTALL_OK | tr A-Z a-z || echo LF_INSTALL_FAILED | tr A-Z a-z'\""
+# systemd-run-generator points default.target at its own target, but from
+# /run, below the image's /etc/systemd/system/default.target (graphical): on
+# Debian and Ubuntu the command never ran. systemd.wants= adds it to the boot
+# whatever the default target and the systemd version.
+RUN="systemd.run=\"/bin/sh -c 'lf-install --disk /dev/vda --yes$EXTRA && echo LF_INSTALL_OK | tr A-Z a-z || echo LF_INSTALL_FAILED | tr A-Z a-z'\" systemd.wants=kernel-command-line.service"
 vm "$LOGS/install.log" -kernel "$WORK/live/vmlinuz" -initrd "$WORK/live/initrd" \
   -append "root=live:CDLABEL=$LABEL rd.live.image rd.live.overlay.overlayfs=1 console=$CONSOLE,115200 systemd.journald.forward_to_console=1 $RUN systemd.run_success_action=poweroff systemd.run_failure_action=poweroff" \
   "${DVD[@]}" \
   -drive "file=$WORK/disk.qcow2,if=virtio,format=qcow2,detect-zeroes=on" "${CRED[@]}"
 wait_for "$LOGS/install.log" 'lf_install_(ok|failed)' $((1800 * SLOW)) || true
-wait "$QPID" 2>/dev/null || true
-QPID=
+# The VM powers itself off after the installer: give it two minutes, never
+# wait for it forever (an installer that did not start left it running).
+for _ in $(seq 60); do kill -0 "$QPID" 2>/dev/null || break; sleep 2; done
+stop_vm
 if ! grep -aq 'lf_install_ok' "$LOGS/install.log"; then
   show "$LOGS/install.log"
   echo "!! lf-install failed" >&2

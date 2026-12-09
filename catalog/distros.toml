@@ -61,6 +61,9 @@ base = [
   "systemd", "systemd-sysv", "udev", "dbus", "nano", "less",
   "man-db", "git", "curl", "wget", "unzip", "ca-certificates", "locales", "kbd",
   "firmware-linux-free", "polkitd", "xdg-user-dirs",
+  # login and /etc/pam.d/login: not essential since trixie, and without them
+  # neither the console nor greetd can open a session.
+  "login",
 ]
 microcode = ["amd64-microcode", "intel-microcode"]
 locale_packages = ["locales"]
@@ -103,7 +106,7 @@ repositories = ["main", "restricted", "universe", "multiverse"]
 base = [
   "systemd", "systemd-sysv", "udev", "dbus", "nano", "less",
   "man-db", "git", "curl", "wget", "unzip", "ca-certificates", "locales", "kbd",
-  "linux-firmware", "polkitd", "xdg-user-dirs",
+  "linux-firmware", "polkitd", "xdg-user-dirs", "login",
 ]
 microcode = ["amd64-microcode", "intel-microcode"]
 locale_packages = ["locales"]

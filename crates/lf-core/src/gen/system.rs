@@ -158,6 +158,17 @@ pub fn generate(ctx: &Ctx, files: &mut Files) -> Result<(), RenderError> {
         );
     }
 
+    // ── Services: systemd applies the distribution's presets again at first
+    // boot; this file is read before them, so disabled units stay disabled ──
+    let off = disabled_units(ctx);
+    if !off.is_empty() {
+        let mut preset = String::from("# Linux Factory: units this system does not use.\n");
+        for u in &off {
+            let _ = writeln!(preset, "disable {u}");
+        }
+        files.root("/etc/systemd/system-preset/00-linux-factory.preset", preset);
+    }
+
     // ── Display manager ──
     display_manager(ctx, files);
 
@@ -691,6 +702,30 @@ pub fn services(ctx: &Ctx) -> Vec<&'static str> {
     v
 }
 
+/// Units the image must not run, even when a package or a preset enables
+/// them: the network stack that was not chosen (Debian enables
+/// systemd-networkd with its package: two managers, and a two-minute wait for
+/// the network at every boot), and the recipe's own list.
+pub fn disabled_units(ctx: &Ctx) -> Vec<String> {
+    let sys = &ctx.recipe.system;
+    let other_stack: &[&str] = match sys.network.manager {
+        NetManager::NetworkManager => {
+            &["systemd-networkd.service", "systemd-networkd.socket", "systemd-networkd-wait-online.service"]
+        }
+        NetManager::Networkd => &["NetworkManager.service", "NetworkManager-wait-online.service"],
+        NetManager::None => &[],
+    };
+    let enabled = enabled_units(ctx);
+    let mut v: Vec<String> =
+        other_stack.iter().filter(|u| !enabled.iter().any(|e| e == *u)).map(|u| u.to_string()).collect();
+    for u in &sys.services.disable {
+        if !v.contains(u) {
+            v.push(u.clone());
+        }
+    }
+    v
+}
+
 /// Every unit enabled in the image, including the recipe's extra units.
 pub fn enabled_units(ctx: &Ctx) -> Vec<String> {
     let mut v: Vec<String> = services(ctx).into_iter().map(String::from).collect();
@@ -749,8 +784,8 @@ pub fn postinst(ctx: &Ctx) -> Result<String, RenderError> {
         let q = sh_quote(&svc);
         let _ = writeln!(s, "systemctl enable {q} 2>/dev/null || warn \"cannot enable \"{q}");
     }
-    for svc in &r.system.services.disable {
-        let _ = writeln!(s, "systemctl disable {} 2>/dev/null || true", sh_quote(svc));
+    for svc in disabled_units(ctx) {
+        let _ = writeln!(s, "systemctl disable {} 2>/dev/null || true", sh_quote(&svc));
     }
     for svc in &r.system.services.mask {
         let _ = writeln!(s, "systemctl mask {} 2>/dev/null || true", sh_quote(svc));
