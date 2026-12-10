@@ -1,0 +1,43 @@
+{
+  "$schema": "https://raw.githubusercontent.com/KAYTAY10ok/Linux-factory/main/docs/recipe.schema.json",
+  "meta": {
+    "name": "Effects Showcase",
+    "description": "Every effect on: aurora blur, glow, wobbly windows, motion blur, a looping gradient border, custom curves and per-event animations. Import it over a theme: lf import examples/effects-showcase.lf.json --theme glass-mac"
+  },
+  "base": { "distro": "arch", "hostname": "showcase" },
+  "appearance": {
+    "windows": { "border_active": ["#ff4fd8", "#4fd8ff"], "blur": true, "rounding": 16 },
+    "effects": {
+      "blur_style": "aurora",
+      "blur_intensity": 0.45,
+      "glow": true,
+      "glow_range": 14,
+      "wobble": true,
+      "wobble_intensity": 0.25,
+      "motion_blur": true,
+      "rounding_power": 4,
+      "shadow_offset": [0, 10]
+    },
+    "animations": {
+      "layers": "slide",
+      "border_loop": true,
+      "border_loop_seconds": 5,
+      "curves": [
+        { "name": "jelly", "kind": "spring", "mass": 1, "stiffness": 170, "damping": 13 },
+        { "name": "swoosh", "kind": "bezier", "points": [0.7, 0, 0.2, 1.3] }
+      ],
+      "events": [
+        { "leaf": "windowsIn", "duration_ms": 480, "curve": "jelly", "style": "popin 70%" },
+        { "leaf": "windowsOut", "duration_ms": 260, "curve": "easeOutQuint", "style": "popin 85%" },
+        { "leaf": "workspaces", "duration_ms": 380, "curve": "swoosh", "style": "slidefadevert 25%" },
+        { "leaf": "specialWorkspace", "duration_ms": 320, "curve": "swoosh", "style": "slidevert" }
+      ]
+    }
+  },
+  "keybinds": {
+    "custom": [
+      { "keys": "$mod, grave", "action": "togglespecialworkspace, scratch" },
+      { "keys": "$mod SHIFT, grave", "action": "movetoworkspace, special:scratch" }
+    ]
+  }
+}

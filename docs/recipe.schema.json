@@ -1,5 +1,61 @@
 {
   "$defs": {
+    "AnimEvent": {
+      "description": "One kind of animation (windows opening, workspaces switching…) set by hand.",
+      "properties": {
+        "curve": {
+          "default": "",
+          "description": "A curve of `curves`, a built-in one (`easeOutQuint`, `easeInOutCubic`,\n`easeOutBack`, `easeOutExpo`, `snappy`, `linear`, `spring`) or empty for\nthe preset's.",
+          "type": "string"
+        },
+        "duration_ms": {
+          "default": 400,
+          "description": "Duration in milliseconds.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "leaf": {
+          "$ref": "#/$defs/AnimLeaf",
+          "default": "windowsIn"
+        },
+        "style": {
+          "default": "",
+          "description": "Hyprland style: `popin 80%`, `slide`, `slide top`, `gnomed` (windows),\n`slidevert`, `slidefade 20%` (workspaces), `loop` (border angle)… Empty:\nthe preset's.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "AnimLeaf": {
+      "description": "One Hyprland animation (a leaf of its animation tree).",
+      "enum": [
+        "windowsIn",
+        "windowsOut",
+        "windowsMove",
+        "fadeIn",
+        "fadeOut",
+        "fadeSwitch",
+        "fadeShadow",
+        "fadeDim",
+        "border",
+        "borderangle",
+        "workspaces",
+        "workspacesIn",
+        "workspacesOut",
+        "specialWorkspace",
+        "layersIn",
+        "layersOut",
+        "fadeLayersIn",
+        "fadeLayersOut",
+        "zoomFactor"
+      ],
+      "type": "string"
+    },
     "AnimPreset": {
       "enum": [
         "smooth",
@@ -13,9 +69,41 @@
     },
     "Animations": {
       "properties": {
+        "border_loop": {
+          "default": false,
+          "description": "The gradient of the active window's border turns continuously.",
+          "type": "boolean"
+        },
+        "border_loop_seconds": {
+          "default": 6.0,
+          "description": "Seconds for one turn of the border gradient.",
+          "format": "float",
+          "type": "number"
+        },
+        "curves": {
+          "default": [],
+          "description": "Your own curves, used by `events` (by name).",
+          "items": {
+            "$ref": "#/$defs/Curve"
+          },
+          "type": "array"
+        },
         "enabled": {
           "default": true,
           "type": "boolean"
+        },
+        "events": {
+          "default": [],
+          "description": "Settings for one kind of animation each, over the preset.",
+          "items": {
+            "$ref": "#/$defs/AnimEvent"
+          },
+          "type": "array"
+        },
+        "layers": {
+          "$ref": "#/$defs/LayerAnim",
+          "default": "fade",
+          "description": "Bar, dock, widgets, launcher and notifications."
         },
         "preset": {
           "$ref": "#/$defs/AnimPreset",
@@ -43,7 +131,12 @@
         "animations": {
           "$ref": "#/$defs/Animations",
           "default": {
+            "border_loop": false,
+            "border_loop_seconds": 6.0,
+            "curves": [],
             "enabled": true,
+            "events": [],
+            "layers": "fade",
             "preset": "smooth",
             "speed": 1.0,
             "window": "popin",
@@ -73,6 +166,41 @@
         "dark": {
           "default": true,
           "type": "boolean"
+        },
+        "effects": {
+          "$ref": "#/$defs/Effects",
+          "default": {
+            "blur_brightness": 0.8172000050544739,
+            "blur_contrast": 0.8916000127792358,
+            "blur_intensity": 1.0,
+            "blur_layers": [
+              "bar",
+              "dock",
+              "widgets",
+              "launcher",
+              "notifications"
+            ],
+            "blur_noise": 0.011699999682605267,
+            "blur_popups": true,
+            "blur_speed": 1.0,
+            "blur_style": "classic",
+            "blur_vibrancy": 0.17000000178813934,
+            "blur_xray": false,
+            "dim_strength": 0.15000000596046448,
+            "glow": false,
+            "glow_color": "",
+            "glow_range": 10,
+            "motion_blur": false,
+            "rounding_power": 2.0,
+            "shadow_color": "",
+            "shadow_offset": [
+              0,
+              4
+            ],
+            "shadow_power": 3,
+            "wobble": false,
+            "wobble_intensity": 0.20000000298023224
+          }
         },
         "fonts": {
           "$ref": "#/$defs/Fonts",
@@ -139,7 +267,8 @@
             "opacity_inactive": 0.9200000166893005,
             "rounding": 10,
             "shadow": true,
-            "shadow_range": 18
+            "shadow_range": 18,
+            "snap": true
           }
         }
       },
@@ -340,6 +469,23 @@
       },
       "type": "object"
     },
+    "BlurStyle": {
+      "description": "Look of the blur behind transparent windows and panels. Hyprland 0.57 and\nlater; earlier versions keep the classic blur.",
+      "enum": [
+        "classic",
+        "frost",
+        "prism",
+        "acrylic",
+        "aurora",
+        "haze",
+        "ripple",
+        "drops",
+        "water",
+        "heat_shimmer",
+        "fluid_jar"
+      ],
+      "type": "string"
+    },
     "BootConfig": {
       "properties": {
         "timeout": {
@@ -389,6 +535,60 @@
       "enum": [
         "x86_64",
         "aarch64"
+      ],
+      "type": "string"
+    },
+    "Curve": {
+      "description": "An animation curve: a cubic Bézier (`points` = x1, y1, x2, y2) or a spring.",
+      "properties": {
+        "damping": {
+          "default": 20.0,
+          "format": "float",
+          "type": "number"
+        },
+        "kind": {
+          "$ref": "#/$defs/CurveKind",
+          "default": "bezier"
+        },
+        "mass": {
+          "default": 1.0,
+          "description": "Spring: mass, stiffness and damping (Hyprland 0.55 and later; earlier\nversions use `points`).",
+          "format": "float",
+          "type": "number"
+        },
+        "name": {
+          "default": "myCurve",
+          "description": "Letters, digits and `_` (used by `events[].curve`).",
+          "type": "string"
+        },
+        "points": {
+          "default": [
+            0.1599999964237213,
+            1.0,
+            0.30000001192092896,
+            1.0
+          ],
+          "description": "Bézier control points x1, y1, x2, y2 (x in 0–1, y may overshoot).",
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "stiffness": {
+          "default": 200.0,
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "CurveKind": {
+      "enum": [
+        "bezier",
+        "spring"
       ],
       "type": "string"
     },
@@ -662,6 +862,143 @@
         "right"
       ],
       "type": "string"
+    },
+    "Effects": {
+      "description": "Effects of the compositor: blur style, glow, shadows, dimming, wobbly\nwindows… Some need a recent Hyprland: they are left out where it is older.",
+      "properties": {
+        "blur_brightness": {
+          "default": 0.8172000050544739,
+          "format": "float",
+          "type": "number"
+        },
+        "blur_contrast": {
+          "default": 0.8916000127792358,
+          "format": "float",
+          "type": "number"
+        },
+        "blur_intensity": {
+          "default": 1.0,
+          "description": "Strength of the blur style's effect: 1.0 = normal.",
+          "format": "float",
+          "type": "number"
+        },
+        "blur_layers": {
+          "default": [
+            "bar",
+            "dock",
+            "widgets",
+            "launcher",
+            "notifications"
+          ],
+          "description": "Surfaces with a blurred background (when `windows.blur` is on).",
+          "items": {
+            "$ref": "#/$defs/LayerKind"
+          },
+          "type": "array"
+        },
+        "blur_noise": {
+          "default": 0.011699999682605267,
+          "format": "float",
+          "type": "number"
+        },
+        "blur_popups": {
+          "default": true,
+          "description": "Blur behind menus and popups too.",
+          "type": "boolean"
+        },
+        "blur_speed": {
+          "default": 1.0,
+          "description": "Speed of animated blur styles (aurora, drops, water, heat shimmer, fluid\njar): 1.0 = normal.",
+          "format": "float",
+          "type": "number"
+        },
+        "blur_style": {
+          "$ref": "#/$defs/BlurStyle",
+          "default": "classic",
+          "description": "Look of the blur (Hyprland 0.57 and later; `classic` elsewhere)."
+        },
+        "blur_vibrancy": {
+          "default": 0.17000000178813934,
+          "format": "float",
+          "type": "number"
+        },
+        "blur_xray": {
+          "default": false,
+          "description": "Floating windows show the wallpaper through, not the windows below.",
+          "type": "boolean"
+        },
+        "dim_strength": {
+          "default": 0.15000000596046448,
+          "description": "How dark inactive windows get, with `windows.dim_inactive`.",
+          "format": "float",
+          "type": "number"
+        },
+        "glow": {
+          "default": false,
+          "description": "Inner glow on windows (Hyprland 0.55 and later).",
+          "type": "boolean"
+        },
+        "glow_color": {
+          "default": "",
+          "description": "Glow color. Empty: the palette's accent.",
+          "type": "string"
+        },
+        "glow_range": {
+          "default": 10,
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "motion_blur": {
+          "default": false,
+          "description": "Motion blur on moving windows (Hyprland 0.57 and later).",
+          "type": "boolean"
+        },
+        "rounding_power": {
+          "default": 2.0,
+          "description": "Corner shape: 2 = round, 3–4 = squircle (smoother, like phones).",
+          "format": "float",
+          "type": "number"
+        },
+        "shadow_color": {
+          "default": "",
+          "description": "Shadow color. Empty: the palette's background.",
+          "type": "string"
+        },
+        "shadow_offset": {
+          "default": [
+            0,
+            4
+          ],
+          "description": "Shadow offset in px (x, y).",
+          "items": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "shadow_power": {
+          "default": 3,
+          "description": "Shadow falloff, 1 (soft) to 4 (hard).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "wobble": {
+          "default": false,
+          "description": "Windows wobble like jelly when moved (Hyprland 0.57 and later).",
+          "type": "boolean"
+        },
+        "wobble_intensity": {
+          "default": 0.20000000298023224,
+          "description": "Wobble strength: 0.2 = Hyprland's default.",
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "type": "object"
     },
     "Environment": {
       "enum": [
@@ -1043,6 +1380,26 @@
         "fuzzel",
         "rofi",
         "wofi"
+      ],
+      "type": "string"
+    },
+    "LayerAnim": {
+      "description": "How the bar, the dock, the widgets, the launcher and the notifications appear.",
+      "enum": [
+        "fade",
+        "slide",
+        "popin"
+      ],
+      "type": "string"
+    },
+    "LayerKind": {
+      "description": "A desktop surface drawn above the wallpaper.",
+      "enum": [
+        "bar",
+        "dock",
+        "widgets",
+        "launcher",
+        "notifications"
       ],
       "type": "string"
     },
@@ -1894,6 +2251,11 @@
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
+        },
+        "snap": {
+          "default": true,
+          "description": "Floating windows snap to each other and to the screen edges.",
+          "type": "boolean"
         }
       },
       "type": "object"
@@ -1903,7 +2265,8 @@
         "slide",
         "slidevert",
         "fade",
-        "slidefade"
+        "slidefade",
+        "slidefadevert"
       ],
       "type": "string"
     }
@@ -1920,7 +2283,12 @@
       "$ref": "#/$defs/Appearance",
       "default": {
         "animations": {
+          "border_loop": false,
+          "border_loop_seconds": 6.0,
+          "curves": [],
           "enabled": true,
+          "events": [],
+          "layers": "fade",
           "preset": "smooth",
           "speed": 1.0,
           "window": "popin",
@@ -1941,6 +2309,38 @@
           "urgent": "#f38ba8"
         },
         "dark": true,
+        "effects": {
+          "blur_brightness": 0.8172000050544739,
+          "blur_contrast": 0.8916000127792358,
+          "blur_intensity": 1.0,
+          "blur_layers": [
+            "bar",
+            "dock",
+            "widgets",
+            "launcher",
+            "notifications"
+          ],
+          "blur_noise": 0.011699999682605267,
+          "blur_popups": true,
+          "blur_speed": 1.0,
+          "blur_style": "classic",
+          "blur_vibrancy": 0.17000000178813934,
+          "blur_xray": false,
+          "dim_strength": 0.15000000596046448,
+          "glow": false,
+          "glow_color": "",
+          "glow_range": 10,
+          "motion_blur": false,
+          "rounding_power": 2.0,
+          "shadow_color": "",
+          "shadow_offset": [
+            0,
+            4
+          ],
+          "shadow_power": 3,
+          "wobble": false,
+          "wobble_intensity": 0.20000000298023224
+        },
         "fonts": {
           "mono": "JetBrainsMono Nerd Font",
           "mono_size": 11,
@@ -1983,7 +2383,8 @@
           "opacity_inactive": 0.9200000166893005,
           "rounding": 10,
           "shadow": true,
-          "shadow_range": 18
+          "shadow_range": 18,
+          "snap": true
         }
       }
     },

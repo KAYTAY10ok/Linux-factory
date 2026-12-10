@@ -113,7 +113,35 @@ string_enum!(LockScreen { Auto = "auto", Hyprlock = "hyprlock", Swaylock = "sway
 string_enum!(Layout { Dwindle = "dwindle", Master = "master" } default Dwindle);
 string_enum!(AnimPreset { Smooth = "smooth", Snappy = "snappy", Bouncy = "bouncy", Slide = "slide", Fade = "fade", None = "none" } default Smooth);
 string_enum!(WindowAnim { Popin = "popin", Slide = "slide", Fade = "fade", Gnomed = "gnomed" } default Popin);
-string_enum!(WorkspaceAnim { Slide = "slide", SlideVert = "slidevert", Fade = "fade", SlideFade = "slidefade" } default Slide);
+string_enum!(WorkspaceAnim { Slide = "slide", SlideVert = "slidevert", Fade = "fade", SlideFade = "slidefade", SlideFadeVert = "slidefadevert" } default Slide);
+string_enum!(
+    /// How the bar, the dock, the widgets, the launcher and the notifications appear.
+    LayerAnim { Fade = "fade", Slide = "slide", Popin = "popin" } default Fade
+);
+string_enum!(CurveKind { Bezier = "bezier", Spring = "spring" } default Bezier);
+string_enum!(
+    /// One Hyprland animation (a leaf of its animation tree).
+    AnimLeaf {
+        WindowsIn = "windowsIn", WindowsOut = "windowsOut", WindowsMove = "windowsMove",
+        FadeIn = "fadeIn", FadeOut = "fadeOut", FadeSwitch = "fadeSwitch", FadeShadow = "fadeShadow", FadeDim = "fadeDim",
+        Border = "border", BorderAngle = "borderangle",
+        Workspaces = "workspaces", WorkspacesIn = "workspacesIn", WorkspacesOut = "workspacesOut", SpecialWorkspace = "specialWorkspace",
+        LayersIn = "layersIn", LayersOut = "layersOut", FadeLayersIn = "fadeLayersIn", FadeLayersOut = "fadeLayersOut",
+        ZoomFactor = "zoomFactor",
+    } default WindowsIn
+);
+string_enum!(
+    /// Look of the blur behind transparent windows and panels. Hyprland 0.57 and
+    /// later; earlier versions keep the classic blur.
+    BlurStyle {
+        Classic = "classic", Frost = "frost", Prism = "prism", Acrylic = "acrylic", Aurora = "aurora", Haze = "haze",
+        Ripple = "ripple", Drops = "drops", Water = "water", HeatShimmer = "heat_shimmer", FluidJar = "fluid_jar",
+    } default Classic
+);
+string_enum!(
+    /// A desktop surface drawn above the wallpaper.
+    LayerKind { Bar = "bar", Dock = "dock", Widgets = "widgets", Launcher = "launcher", Notifications = "notifications" } default Bar
+);
 string_enum!(FastfetchLogo { Distro = "distro", Small = "small", Image = "image", None = "none" } default Distro);
 string_enum!(FastfetchStyle { Classic = "classic", Icons = "icons", Tree = "tree", Boxed = "boxed", Minimal = "minimal" } default Icons);
 string_enum!(BarEngine { Waybar = "waybar", Quickshell = "quickshell" } default Waybar);
@@ -594,6 +622,8 @@ pub struct WindowStyle {
     pub shadow: bool,
     pub shadow_range: u32,
     pub dim_inactive: bool,
+    /// Floating windows snap to each other and to the screen edges.
+    pub snap: bool,
 }
 impl Default for WindowStyle {
     fn default() -> Self {
@@ -614,6 +644,7 @@ impl Default for WindowStyle {
             shadow: true,
             shadow_range: 18,
             dim_inactive: false,
+            snap: true,
         }
     }
 }
@@ -627,6 +658,16 @@ pub struct Animations {
     pub speed: f32,
     pub window: WindowAnim,
     pub workspace: WorkspaceAnim,
+    /// Bar, dock, widgets, launcher and notifications.
+    pub layers: LayerAnim,
+    /// The gradient of the active window's border turns continuously.
+    pub border_loop: bool,
+    /// Seconds for one turn of the border gradient.
+    pub border_loop_seconds: f32,
+    /// Your own curves, used by `events` (by name).
+    pub curves: Vec<Curve>,
+    /// Settings for one kind of animation each, over the preset.
+    pub events: Vec<AnimEvent>,
 }
 impl Default for Animations {
     fn default() -> Self {
@@ -636,6 +677,146 @@ impl Default for Animations {
             speed: 1.0,
             window: WindowAnim::Popin,
             workspace: WorkspaceAnim::Slide,
+            layers: LayerAnim::Fade,
+            border_loop: false,
+            border_loop_seconds: 6.0,
+            curves: vec![],
+            events: vec![],
+        }
+    }
+}
+
+/// An animation curve: a cubic Bézier (`points` = x1, y1, x2, y2) or a spring.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(default)]
+pub struct Curve {
+    /// Letters, digits and `_` (used by `events[].curve`).
+    pub name: String,
+    pub kind: CurveKind,
+    /// Bézier control points x1, y1, x2, y2 (x in 0–1, y may overshoot).
+    pub points: [f32; 4],
+    /// Spring: mass, stiffness and damping (Hyprland 0.55 and later; earlier
+    /// versions use `points`).
+    pub mass: f32,
+    pub stiffness: f32,
+    pub damping: f32,
+}
+impl Default for Curve {
+    fn default() -> Self {
+        Curve {
+            name: "myCurve".into(),
+            kind: CurveKind::Bezier,
+            points: [0.16, 1.0, 0.3, 1.0],
+            mass: 1.0,
+            stiffness: 200.0,
+            damping: 20.0,
+        }
+    }
+}
+
+/// One kind of animation (windows opening, workspaces switching…) set by hand.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(default)]
+pub struct AnimEvent {
+    pub leaf: AnimLeaf,
+    pub enabled: bool,
+    /// Duration in milliseconds.
+    pub duration_ms: u32,
+    /// A curve of `curves`, a built-in one (`easeOutQuint`, `easeInOutCubic`,
+    /// `easeOutBack`, `easeOutExpo`, `snappy`, `linear`, `spring`) or empty for
+    /// the preset's.
+    pub curve: String,
+    /// Hyprland style: `popin 80%`, `slide`, `slide top`, `gnomed` (windows),
+    /// `slidevert`, `slidefade 20%` (workspaces), `loop` (border angle)… Empty:
+    /// the preset's.
+    pub style: String,
+}
+impl Default for AnimEvent {
+    fn default() -> Self {
+        AnimEvent {
+            leaf: AnimLeaf::WindowsIn,
+            enabled: true,
+            duration_ms: 400,
+            curve: String::new(),
+            style: String::new(),
+        }
+    }
+}
+
+/// Effects of the compositor: blur style, glow, shadows, dimming, wobbly
+/// windows… Some need a recent Hyprland: they are left out where it is older.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(default)]
+pub struct Effects {
+    /// Look of the blur (Hyprland 0.57 and later; `classic` elsewhere).
+    pub blur_style: BlurStyle,
+    /// Speed of animated blur styles (aurora, drops, water, heat shimmer, fluid
+    /// jar): 1.0 = normal.
+    pub blur_speed: f32,
+    /// Strength of the blur style's effect: 1.0 = normal.
+    pub blur_intensity: f32,
+    pub blur_noise: f32,
+    pub blur_contrast: f32,
+    pub blur_brightness: f32,
+    pub blur_vibrancy: f32,
+    /// Floating windows show the wallpaper through, not the windows below.
+    pub blur_xray: bool,
+    /// Blur behind menus and popups too.
+    pub blur_popups: bool,
+    /// Surfaces with a blurred background (when `windows.blur` is on).
+    pub blur_layers: Vec<LayerKind>,
+    /// Corner shape: 2 = round, 3–4 = squircle (smoother, like phones).
+    pub rounding_power: f32,
+    /// Shadow color. Empty: the palette's background.
+    pub shadow_color: String,
+    /// Shadow offset in px (x, y).
+    pub shadow_offset: [i32; 2],
+    /// Shadow falloff, 1 (soft) to 4 (hard).
+    pub shadow_power: u32,
+    /// How dark inactive windows get, with `windows.dim_inactive`.
+    pub dim_strength: f32,
+    /// Inner glow on windows (Hyprland 0.55 and later).
+    pub glow: bool,
+    pub glow_range: u32,
+    /// Glow color. Empty: the palette's accent.
+    pub glow_color: String,
+    /// Windows wobble like jelly when moved (Hyprland 0.57 and later).
+    pub wobble: bool,
+    /// Wobble strength: 0.2 = Hyprland's default.
+    pub wobble_intensity: f32,
+    /// Motion blur on moving windows (Hyprland 0.57 and later).
+    pub motion_blur: bool,
+}
+impl Default for Effects {
+    fn default() -> Self {
+        Effects {
+            blur_style: BlurStyle::Classic,
+            blur_speed: 1.0,
+            blur_intensity: 1.0,
+            blur_noise: 0.0117,
+            blur_contrast: 0.8916,
+            blur_brightness: 0.8172,
+            blur_vibrancy: 0.17,
+            blur_xray: false,
+            blur_popups: true,
+            blur_layers: vec![
+                LayerKind::Bar,
+                LayerKind::Dock,
+                LayerKind::Widgets,
+                LayerKind::Launcher,
+                LayerKind::Notifications,
+            ],
+            rounding_power: 2.0,
+            shadow_color: String::new(),
+            shadow_offset: [0, 4],
+            shadow_power: 3,
+            dim_strength: 0.15,
+            glow: false,
+            glow_range: 10,
+            glow_color: String::new(),
+            wobble: false,
+            wobble_intensity: 0.2,
+            motion_blur: false,
         }
     }
 }
@@ -711,6 +892,7 @@ pub struct Appearance {
     pub fonts: Fonts,
     pub windows: WindowStyle,
     pub animations: Animations,
+    pub effects: Effects,
     pub icons: Icons,
     pub terminal: TerminalStyle,
     pub boot: BootStyle,
@@ -726,6 +908,7 @@ impl Default for Appearance {
             fonts: Fonts::default(),
             windows: WindowStyle::default(),
             animations: Animations::default(),
+            effects: Effects::default(),
             icons: Icons::default(),
             terminal: TerminalStyle::default(),
             boot: BootStyle::default(),
@@ -1250,7 +1433,29 @@ impl Recipe {
         if self.users.is_empty() {
             self.users.push(User::default());
         }
-        self.appearance.animations.speed = self.appearance.animations.speed.clamp(0.1, 5.0);
+        let an = &mut self.appearance.animations;
+        an.speed = an.speed.clamp(0.1, 5.0);
+        an.border_loop_seconds = an.border_loop_seconds.clamp(0.5, 120.0);
+        for c in &mut an.curves {
+            c.name.retain(|ch| ch.is_ascii_alphanumeric() || ch == '_');
+            c.points[0] = c.points[0].clamp(0.0, 1.0);
+            c.points[2] = c.points[2].clamp(0.0, 1.0);
+            c.points[1] = c.points[1].clamp(-2.0, 3.0);
+            c.points[3] = c.points[3].clamp(-2.0, 3.0);
+            c.mass = c.mass.clamp(0.01, 100.0);
+            c.stiffness = c.stiffness.clamp(1.0, 2000.0);
+            c.damping = c.damping.clamp(0.1, 200.0);
+        }
+        for e in &mut an.events {
+            e.duration_ms = e.duration_ms.clamp(10, 10_000);
+        }
+        let fx = &mut self.appearance.effects;
+        fx.rounding_power = fx.rounding_power.clamp(1.0, 10.0);
+        fx.shadow_power = fx.shadow_power.clamp(1, 4);
+        fx.dim_strength = fx.dim_strength.clamp(0.0, 1.0);
+        fx.blur_speed = fx.blur_speed.clamp(0.05, 10.0);
+        fx.blur_intensity = fx.blur_intensity.clamp(0.0, 4.0);
+        fx.wobble_intensity = fx.wobble_intensity.clamp(0.0, 2.0);
         self.appearance.windows.opacity_active = self.appearance.windows.opacity_active.clamp(0.1, 1.0);
         self.appearance.windows.opacity_inactive = self.appearance.windows.opacity_inactive.clamp(0.1, 1.0);
         self.appearance.terminal.opacity = self.appearance.terminal.opacity.clamp(0.1, 1.0);

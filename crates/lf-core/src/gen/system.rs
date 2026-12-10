@@ -330,8 +330,9 @@ fn sysctl(paranoid: bool) -> String {
     s
 }
 
-fn hyprland_session_cmd() -> &'static str {
-    "Hyprland"
+/// Hyprland through its watchdog launcher (`start-hyprland`) when there is one.
+fn hyprland_session_cmd() -> String {
+    format!("{LF_LIB}/hyprland-session")
 }
 
 fn display_manager(ctx: &Ctx, files: &mut Files) {
@@ -339,9 +340,9 @@ fn display_manager(ctx: &Ctx, files: &mut Files) {
     let autologin = r.users.iter().find(|u| u.autologin).map(|u| u.name.clone());
     let session_cmd = match r.desktop.environment {
         Environment::Hyprland => hyprland_session_cmd(),
-        Environment::Plasma => "startplasma-wayland",
-        Environment::Gnome => "gnome-session",
-        Environment::None => "",
+        Environment::Plasma => "startplasma-wayland".into(),
+        Environment::Gnome => "gnome-session".into(),
+        Environment::None => String::new(),
     };
     match ctx.comps.display_manager {
         DisplayManager::Greetd => {

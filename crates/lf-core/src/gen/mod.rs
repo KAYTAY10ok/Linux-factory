@@ -368,6 +368,7 @@ mod tests {
                 assert!(ctx.file("mkosi.conf").is_some());
                 assert!(ctx.file("mkosi.postinst.chroot").is_some());
                 assert!(ctx.file(&format!("{SKEL}/.config/hypr/hyprland.conf")).is_some());
+                assert!(ctx.file(&format!("{SKEL}/.config/hypr/hyprland.lua")).is_some());
                 for f in &ctx.files {
                     if let Some(t) = f.text() {
                         assert!(!t.contains("{{"), "{}: unrendered template marker", f.path);
@@ -463,6 +464,8 @@ mod tests {
         );
         assert!(text(&format!("{SKEL}/.config/hypr/hyprland.conf")).contains("env = EDITOR,nvim"));
         assert!(!text(&format!("{SKEL}/.config/hypr/hyprland.conf")).contains("nm-applet"));
+        assert!(text(&format!("{SKEL}/.config/hypr/hyprland.lua")).contains("hl.env(\"EDITOR\", \"nvim\")"));
+        assert!(!text(&format!("{SKEL}/.config/hypr/hyprland.lua")).contains("nm-applet"));
         let post = text("mkosi.postinst.chroot");
         assert!(
             post.contains("systemctl enable systemd-networkd.service")

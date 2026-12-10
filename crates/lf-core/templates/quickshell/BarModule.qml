@@ -81,7 +81,7 @@ Item {
                     color: active ? Theme.accent : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.15)
                     Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                     Text { anchors.centerIn: parent; text: modelData.id; color: active ? Theme.bg : Theme.fg; font.pixelSize: Theme.fontSize - 1; font.family: Theme.font }
-                    MouseArea { anchors.fill: parent; onClicked: Hyprland.dispatch("workspace " + modelData.id) }
+                    MouseArea { anchors.fill: parent; onClicked: Quickshell.execDetached(["/usr/local/lib/linux-factory/hypr-do", "workspace", String(modelData.id)]) }
                 }
             }
         }

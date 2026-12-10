@@ -201,11 +201,61 @@ packages, units and files for each component; `--json` for scripts).
 | `dark` | Dark or light palette. |
 | `[appearance.colors]` | `background`, `surface`, `foreground`, `muted`, `accent`, `accent2`, `urgent` (`#rrggbb` or `#rrggbbaa`), optional `terminal` (16 ANSI colors, derived otherwise). |
 | `[appearance.fonts]` | `ui`, `mono`, `ui_size`, `mono_size` |
-| `[appearance.windows]` | `layout` (`dwindle`, `master`), `gaps_in`, `gaps_out`, `border_width`, `rounding` (0 = square), `border_active` (one color or a gradient list), `border_angle`, `border_inactive`, `opacity_active`, `opacity_inactive`, `blur`, `blur_size`, `blur_passes`, `shadow`, `shadow_range`, `dim_inactive` |
-| `[appearance.animations]` | `enabled`, `preset` (`smooth`, `snappy`, `bouncy`, `slide`, `fade`, `none`), `speed`, `window` (`popin`, `slide`, `fade`, `gnomed`), `workspace` (`slide`, `slidevert`, `fade`, `slidefade`) |
+| `[appearance.windows]` | `layout` (`dwindle`, `master`), `gaps_in`, `gaps_out`, `border_width`, `rounding` (0 = square), `border_active` (one color or a gradient list), `border_angle`, `border_inactive`, `opacity_active`, `opacity_inactive`, `blur`, `blur_size`, `blur_passes`, `shadow`, `shadow_range`, `dim_inactive`, `snap` (floating windows snap to each other and to the screen edges) |
+| `[appearance.animations]` | `enabled`, `preset` (`smooth`, `snappy`, `bouncy`, `slide`, `fade`, `none`), `speed`, `window` (`popin`, `slide`, `fade`, `gnomed`), `workspace` (`slide`, `slidevert`, `fade`, `slidefade`, `slidefadevert`), `layers` (`fade`, `slide`, `popin`: bar, dock, widgets, launcher, notifications), `border_loop` + `border_loop_seconds` (the border gradient turns), `curves` and `events` (see [Effects and animations](#effects-and-animations)) |
+| `[appearance.effects]` | `blur_style` (`classic`, `frost`, `prism`, `acrylic`, `aurora`, `haze`, `ripple`, `drops`, `water`, `heat_shimmer`, `fluid_jar`), `blur_speed`, `blur_intensity`, `blur_noise`, `blur_contrast`, `blur_brightness`, `blur_vibrancy`, `blur_xray`, `blur_popups`, `blur_layers` (`bar`, `dock`, `widgets`, `launcher`, `notifications`), `rounding_power` (2 round, 3–4 squircle), `shadow_color`, `shadow_offset` (`[x, y]`), `shadow_power` (1–4), `dim_strength`, `glow`, `glow_range`, `glow_color`, `wobble`, `wobble_intensity`, `motion_blur` |
 | `[appearance.icons]` | `icon_theme`, `gtk_theme`, `cursor_theme`, `cursor_size` |
 | `[appearance.terminal]` | `opacity`, `padding`, `fastfetch_logo` (`distro`, `small`, `image`, `none`), `fastfetch_style` (`classic`, `icons`, `tree`, `boxed`, `minimal`), `fastfetch_image`, `fetch_on_open` |
 | `[appearance.boot]` | `plymouth`, `plymouth_theme`, `quiet` |
+
+### Effects and animations
+
+The preset (`preset`, `speed`, `window`, `workspace`, `layers`) sets every
+animation. `events` then sets some of them by hand, with your own `curves`:
+
+```toml
+[appearance.animations]
+preset = "smooth"
+border_loop = true          # needs a gradient: border_active = ["#ff4fd8", "#4fd8ff"]
+border_loop_seconds = 5
+
+[[appearance.animations.curves]]
+name = "jelly"              # letters, digits and _
+kind = "spring"             # spring: mass, stiffness, damping · bezier: points
+mass = 1.0
+stiffness = 170.0
+damping = 13.0
+points = [0.34, 1.56, 0.64, 1.0]   # used by Hyprland 0.53, which has no springs
+
+[[appearance.animations.events]]
+leaf = "windowsIn"          # windowsIn, windowsOut, windowsMove, fadeIn, fadeOut, fadeSwitch,
+                            # fadeShadow, fadeDim, border, borderangle, workspaces, workspacesIn,
+                            # workspacesOut, specialWorkspace, layersIn, layersOut,
+                            # fadeLayersIn, fadeLayersOut, zoomFactor
+enabled = true
+duration_ms = 480
+curve = "jelly"             # yours, or lfEase, linear, easeOutQuint, easeInOutCubic,
+                            # easeOutBack, easeOutExpo, snappy, spring
+style = "popin 70%"         # windows: slide [side], popin [N%], gnomed
+                            # layers: slide [side], popin [N%], fade
+                            # workspaces: slide, slidevert, fade, slidefade [N%], slidefadevert [N%]
+                            # borderangle: loop, once
+
+[appearance.effects]
+blur_style = "aurora"
+glow = true
+wobble = true
+motion_blur = true
+rounding_power = 4.0
+```
+
+Hyprland changed its configuration language: 0.53 and 0.54 read
+`hyprland.conf`, 0.55 and later read `hyprland.lua`. Linux Factory writes both
+from the recipe, so the same recipe works with the Hyprland of every
+distribution: 0.57 on Arch and Fedora (COPR) and Debian sid, 0.55 on Debian 13
+(backports), 0.53 on Ubuntu 26.04. Effects a version does not have are left
+out, and `lf validate` says which: blur styles, wobbly windows and motion blur
+need 0.57, glow and springs 0.55.
 
 ## `[bar]`
 
@@ -259,7 +309,16 @@ h = 0.6
 
 `modifier` (`SUPER`), `keyboard_layout` (defaults to `base.keymap`), and
 `custom` entries `{ keys = "SUPER, B", action = "exec, firefox" }` in Hyprland
-syntax.
+syntax (`$mod` is the modifier). A custom keybinding on the keys of a default
+one replaces it.
+
+Actions are written in the classic syntax and translated for `hyprland.lua`:
+`exec`, `killactive`, `exit`, `togglefloating`, `fullscreen`, `pseudo`,
+`togglesplit`, `movefocus`, `movewindow`, `workspace`, `movetoworkspace`,
+`togglespecialworkspace`. Other dispatchers only go into `hyprland.conf`
+(Hyprland 0.53/0.54); for 0.55 and later, write the action in Lua instead
+(`action = "hl.dsp.window.pin()"`), which only goes into `hyprland.lua`.
+`lf validate` warns about both.
 
 ## `[packages]`
 

@@ -47,6 +47,11 @@ cmp <("$LF" get "$OUT/json-import.lf.toml") <("$LF" get "$OUT/json-export.json")
   echo "!! JSON export differs from the TOML recipe" >&2
   exit 1
 }
+# Every effect, custom curves and per-event animations, on each distribution.
+"$LF" import examples/effects-showcase.lf.json --theme glass-mac -o "$OUT/fx-src.lf.toml" --force >/dev/null
+for d in arch debian ubuntu fedora; do
+  render "effects-$d" "$OUT/fx-src.lf.toml" "base.distro=$d" base.release=
+done
 
 mapfile -t scripts < <(find "$OUT" -type f ! -name '*.lf.toml' -print0 |
   xargs -0 -I{} sh -c 'head -n1 "$1" | grep -qE "^#!.*(/|env )(ba|da)?sh( |$)" && printf "%s\n" "$1"' _ {} | sort)
