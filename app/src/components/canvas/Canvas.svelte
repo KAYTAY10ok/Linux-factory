@@ -5,11 +5,13 @@
   import DockView from './DockView.svelte';
   import TermContent from './TermContent.svelte';
   import WidgetView from './WidgetView.svelte';
+  import LiveWallpaper from './LiveWallpaper.svelte';
   import { app, goTo, palette, tr, wallpaperUrl } from '../../lib/state.svelte';
   import { drag, dropzone, track } from '../../lib/drag.svelte';
   import { WIDGETS, clamp, newWidgetId, round3 } from '../../lib/modules';
   import { alpha } from '../../lib/color';
   import { appLabel, hashHue } from '../../lib/sim';
+  import { ANIMATED_BLUR, blurSwatch, leafAnim, styleCss } from '../../lib/anim';
   import type { StartupApp } from '../../lib/types';
 
   const W = 1920;
@@ -100,20 +102,37 @@
     win.border_active.length > 1 ? `linear-gradient(${win.border_angle}deg, ${win.border_active.join(', ')})` : win.border_active[0] ?? p.accent,
   );
 
-  // Animation timings mirror the generated Hyprland bezier presets.
+  // Animation timings, curves and styles mirror the generated Hyprland
+  // configuration (presets, then the recipe's own events and curves).
   const anim = $derived.by(() => {
-    const a = r.appearance.animations;
-    const base: Record<string, [number, string]> = {
-      smooth: [0.55, 'cubic-bezier(0.05, 0.9, 0.1, 1.05)'],
-      snappy: [0.22, 'cubic-bezier(0.2, 0.8, 0.2, 1)'],
-      bouncy: [0.7, 'cubic-bezier(0.34, 1.56, 0.64, 1)'],
-      slide: [0.45, 'cubic-bezier(0.25, 1, 0.5, 1)'],
-      fade: [0.4, 'ease-out'],
-      none: [0, 'linear'],
+    const win = leafAnim(r, 'windowsIn');
+    const ws = leafAnim(r, 'workspaces');
+    const wc = styleCss(win.style);
+    const sc = styleCss(ws.style);
+    return {
+      on: win.on || ws.on,
+      win: win.on ? wc.cls : 'none',
+      winVars: `--dur:${win.seconds}s; --ease:${win.easing}; ${wc.vars}`,
+      ws: ws.on ? sc.cls : 'none',
+      wsVars: `--dur:${ws.seconds}s; --ease:${ws.easing}; ${sc.vars}`,
     };
-    const [d, ease] = base[a.preset] ?? base.smooth;
-    return { on: a.enabled && a.preset !== 'none', dur: d / Math.max(0.1, a.speed), ease, win: a.window, ws: a.workspace };
   });
+  const fx = $derived(r.appearance.effects);
+  const gradient = $derived(win.border_active.length > 1);
+  const borderLoop = $derived(r.appearance.animations.enabled && r.appearance.animations.border_loop && gradient);
+  const shadowCss = $derived.by(() => {
+    const parts: string[] = [];
+    if (win.shadow) {
+      const hard = [0.25, 0.4, 0.55, 0.7][Math.min(3, Math.max(0, fx.shadow_power - 1))];
+      parts.push(`${fx.shadow_offset[0]}px ${fx.shadow_offset[1]}px ${win.shadow_range}px ${fx.shadow_color || `rgba(0,0,0,${hard})`}`);
+    }
+    return parts;
+  });
+  const glowCss = $derived(fx.glow ? `0 0 ${fx.glow_range}px ${fx.glow_color || p.accent}` : '');
+  const cornerShape = $derived(fx.rounding_power > 2.05 ? `corner-shape: superellipse(${Math.log2(fx.rounding_power).toFixed(2)});` : '');
+  const blurTint = $derived(
+    win.blur && fx.blur_style !== 'classic' ? blurSwatch(fx.blur_style, p) : '',
+  );
 
   // ------------------------------------------------------------ interaction
 
@@ -248,6 +267,9 @@
         role="application"
         aria-label={tr('Aperçu du bureau', 'Desktop preview')}
       >
+        {#if r.appearance.background.mode !== 'image'}
+          <LiveWallpaper bg={r.appearance.background} pal={p} still={wallUrl} />
+        {/if}
         <!-- Widgets live on the background layer, under windows. -->
         {#each r.widgets as w (w.id)}
           <div
@@ -265,29 +287,33 @@
         {/each}
 
         {#key `${app.workspace}`}
-          <div class="ws-layer ws-{anim.on ? anim.ws : 'none'}" style="--dur:{anim.dur}s; --ease:{anim.ease}; --dir:{wsDir}">
+          <div class="ws-layer ws-{anim.ws}" style="{anim.wsVars}; --dir:{wsDir}">
             {#key app.animTick}
               {#each windows as wnd, i (wnd.index)}
                 {@const active = wnd.index === focused}
                 {@const radius = win.rounding}
                 {@const isTerm = wnd.s.terminal}
                 <div
-                  class="window anim-{anim.on ? anim.win : 'none'}"
+                  class="window anim-{anim.win}"
                   class:sel={app.selected?.kind === 'window' && app.selected.index === wnd.index}
                   class:floating={wnd.floating}
                   style="left:{wnd.rect.x}px; top:{wnd.rect.y}px; width:{wnd.rect.w}px; height:{wnd.rect.h}px;
                          padding:{win.border_width}px; border-radius:{radius}px;
                          background:{active ? borderActive : win.border_inactive};
                          opacity:{active ? win.opacity_active : win.opacity_inactive};
-                         box-shadow:{win.shadow ? `0 0 ${win.shadow_range}px rgba(0,0,0,0.45)` : 'none'};
-                         --dur:{anim.dur}s; --ease:{anim.ease}; animation-delay:{i * 0.12}s"
+                         box-shadow:{[...shadowCss, ...(active && glowCss ? [glowCss] : [])].join(', ') || 'none'};
+                         {cornerShape}
+                         {anim.winVars}; animation-delay:{i * 0.12}s"
                   onpointerdown={(e) => moveWindow(e, wnd.index, wnd.floating, 'move')}
                   role="button"
                   tabindex="-1"
                 >
+                  {#if active && borderLoop}
+                    <div class="ring" style="border-radius:{radius}px; {cornerShape} background:linear-gradient(var(--ang), {win.border_active.join(', ')}); --a0:{win.border_angle}deg; --spin:{r.appearance.animations.border_loop_seconds}s"></div>
+                  {/if}
                   <div
                     class="win-inner"
-                    style="border-radius:{Math.max(0, radius - win.border_width)}px;
+                    style="border-radius:{Math.max(0, radius - win.border_width)}px; {cornerShape}
                            background:{isTerm ? alpha(p.background, r.appearance.terminal.opacity) : p.background};
                            backdrop-filter:{win.blur && isTerm ? `blur(${win.blur_size}px)` : 'none'};
                            padding:{isTerm ? r.appearance.terminal.padding : 0}px; --fs:{r.appearance.fonts.mono_size * 1.36}px"
@@ -306,7 +332,8 @@
                         </div>
                       </div>
                     {/if}
-                    {#if win.dim_inactive && !active}<div class="dim"></div>{/if}
+                    {#if isTerm && blurTint}<div class="tint" class:drift={ANIMATED_BLUR.includes(fx.blur_style)} style="background:{blurTint}; opacity:{Math.min(0.45, 0.16 * fx.blur_intensity)}; --drift:{8 / Math.max(0.1, fx.blur_speed)}s"></div>{/if}
+                    {#if win.dim_inactive && !active}<div class="dim" style="background:rgba(0,0,0,{fx.dim_strength})"></div>{/if}
                   </div>
                   {#if wnd.floating}
                     <span class="handle" onpointerdown={(e) => moveWindow(e, wnd.index, true, 'resize')} role="presentation"></span>
@@ -352,9 +379,11 @@
   .ws-slidevert { animation: ws-slidevert var(--dur) var(--ease); }
   .ws-fade { animation: fade var(--dur) var(--ease); }
   .ws-slidefade { animation: ws-slidefade var(--dur) var(--ease); }
+  .ws-slidefadevert { animation: ws-slidefadevert var(--dur) var(--ease); }
   @keyframes ws-slide { from { transform: translateX(calc(var(--dir) * 100%)); } }
   @keyframes ws-slidevert { from { transform: translateY(calc(var(--dir) * 100%)); } }
-  @keyframes ws-slidefade { from { transform: translateX(calc(var(--dir) * 20%)); opacity: 0; } }
+  @keyframes ws-slidefade { from { transform: translateX(calc(var(--dir) * var(--part, 0.2) * 100%)); opacity: 0; } }
+  @keyframes ws-slidefadevert { from { transform: translateY(calc(var(--dir) * var(--part, 0.2) * 100%)); opacity: 0; } }
   @keyframes fade { from { opacity: 0; } }
   .window { position: absolute; box-sizing: border-box; cursor: default; animation-fill-mode: both; }
   .window.floating { cursor: move; z-index: 2; }
@@ -362,8 +391,12 @@
   .anim-slide { animation: slide var(--dur) var(--ease) both; }
   .anim-fade { animation: fade var(--dur) var(--ease) both; }
   .anim-gnomed { animation: gnomed var(--dur) var(--ease) both; transform-origin: 50% 100%; }
-  @keyframes popin { from { transform: scale(0.8); opacity: 0; } }
-  @keyframes slide { from { transform: translateY(60px); opacity: 0; } }
+  @keyframes popin { from { transform: scale(var(--pop, 0.8)); opacity: 0; } }
+  @keyframes slide { from { transform: translate(var(--from, 0px, 60px)); opacity: 0; } }
+  .ring { position: absolute; inset: 0; animation: lf-spin var(--spin) linear infinite; }
+  .tint { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen; background-size: 200% 200% !important; }
+  .tint.drift { animation: drift var(--drift) linear infinite alternate; }
+  @keyframes drift { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
   @keyframes gnomed { from { transform: scaleY(0.05) scaleX(0.6); opacity: 0; } }
   .win-inner { position: relative; width: 100%; height: 100%; box-sizing: border-box; overflow: hidden; }
   .dim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.22); }

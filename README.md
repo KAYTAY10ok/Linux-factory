@@ -149,7 +149,14 @@ lf dotfiles import red.lf.toml kitty nvim waybar
 
 # ARM (aarch64)
 lf init --distro fedora --arch aarch64 -o arm.lf.toml
+
+# Recettes JSON : partielles (les clés absentes gardent leur valeur par défaut), fichier ou adresse https://
+lf import mon-os.json --theme glass-mac     # → mon-os.lf.toml, vérifiée
+lf export red.lf.toml --format json -o red.lf.json
+lf build red.lf.json                        # le JSON marche partout où marche le TOML
 ```
+
+Une recette JSON qui nomme le schéma (`"$schema": ".../docs/recipe.schema.json"`, aussi `lf schema`) est complétée et vérifiée par les éditeurs de code ; voir [le format JSON](docs/recipe.md#json) et [`examples/quick-start.lf.json`](examples/quick-start.lf.json).
 
 `lf init --target iso|usb|install --usb-mode persistent|live --no-installer` choisit la sortie, `--arch aarch64` le processeur. `lf init` accepte aussi les choix d'architecture : `--kernel lts --initramfs dracut --bootloader grub --network networkd --wifi iwd --audio pipewire --gpu nvidia --privilege doas --swap partition --size 64 --home-partition 40 --kernel-param nowatchdog --module i2c-dev`. L'assistant (`lf wizard`, mode complet) pose les mêmes questions.
 

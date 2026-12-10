@@ -16,6 +16,8 @@ pub struct Components {
     pub quickshell: bool,
     /// Quickshell is wanted but not installable on this distro.
     pub quickshell_missing: bool,
+    /// Quickshell draws the wallpaper (slideshow, animated or reactive).
+    pub live_wallpaper: bool,
     pub bar_engine: Option<BarEngine>,
     pub terminal_cmd: String,
     pub launcher_cmd: String,
@@ -175,6 +177,7 @@ pub fn components(recipe: &Recipe, catalog: &Catalog) -> Components {
             || !recipe.widgets.is_empty()
             || recipe.dock.enabled);
     let qs_ok = available(catalog, "quickshell", d);
+    let live_wallpaper = hyprland && qs_ok && recipe.appearance.background.mode != WallpaperMode::Image;
     let bar_engine = if !hyprland || !recipe.bar.enabled {
         None
     } else if recipe.bar.engine == BarEngine::Quickshell && !qs_ok {
@@ -208,8 +211,9 @@ pub fn components(recipe: &Recipe, catalog: &Catalog) -> Components {
         display_manager,
         lock_screen,
         idle_daemon,
-        quickshell: wants_qs && qs_ok,
+        quickshell: (wants_qs && qs_ok) || live_wallpaper,
         quickshell_missing: wants_qs && !qs_ok,
+        live_wallpaper,
         bar_engine,
         terminal_cmd,
         launcher_cmd,
@@ -217,6 +221,12 @@ pub fn components(recipe: &Recipe, catalog: &Catalog) -> Components {
         browser_cmd,
         hyprland,
     }
+}
+
+/// A video file Quickshell plays with QtMultimedia (GIFs need nothing more).
+pub fn is_video(path: &str) -> bool {
+    let p = path.to_ascii_lowercase();
+    [".mp4", ".webm", ".mkv", ".mov", ".m4v", ".avi"].iter().any(|e| p.ends_with(e))
 }
 
 /// First word of a startup command, if it names a catalog app.
@@ -397,8 +407,15 @@ pub fn resolve(recipe: &Recipe, catalog: &Catalog) -> Resolved {
     if recipe.appearance.boot.plymouth {
         add("plymouth", &mut r);
     }
-    if comps.quickshell && recipe.widgets.iter().any(|w| w.kind == WidgetKind::Visualizer) {
+    let bg = &recipe.appearance.background;
+    if comps.quickshell
+        && (recipe.widgets.iter().any(|w| w.kind == WidgetKind::Visualizer)
+            || (comps.live_wallpaper && bg.mode == WallpaperMode::Reactive))
+    {
         add("cava", &mut r);
+    }
+    if comps.live_wallpaper && bg.mode == WallpaperMode::Animated && is_video(&bg.video) {
+        add("qt-multimedia", &mut r);
     }
 
     // Storage.

@@ -126,6 +126,10 @@ pub struct Ctx<'a> {
     pub term: Vec<String>,
     /// Wallpaper path inside the image.
     pub wallpaper: String,
+    /// Slideshow images inside the image, the wallpaper first.
+    pub slides: Vec<String>,
+    /// The animated wallpaper's video (or GIF) inside the image.
+    pub video: Option<String>,
     /// fastfetch logo image path inside the image, if any.
     pub fastfetch_image: Option<String>,
 }
@@ -242,17 +246,57 @@ pub fn render(recipe: &Recipe, catalog: &Catalog, opts: &RenderOptions) -> Resul
 
     let mut files = Files(Vec::new());
 
-    // Wallpaper and fastfetch logo.
-    let wp_ext = if a.wallpaper.starts_with("builtin:") || a.wallpaper.to_ascii_lowercase().ends_with(".svg") {
-        "png".to_string()
-    } else {
-        std::path::Path::new(&a.wallpaper).extension().and_then(|e| e.to_str()).unwrap_or("png").to_ascii_lowercase()
+    // Wallpaper, slideshow images, the animated wallpaper's video and the fastfetch logo.
+    let image_ext = |src: &str| {
+        if src.starts_with("builtin:") || src.to_ascii_lowercase().ends_with(".svg") {
+            "png".to_string()
+        } else {
+            match std::path::Path::new(src)
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.to_ascii_lowercase())
+                .as_deref()
+            {
+                Some("jpg") | Some("jpeg") => "jpg".to_string(),
+                Some("webp") => "webp".to_string(),
+                _ => "png".to_string(),
+            }
+        }
     };
-    let wallpaper_path = format!("{WALLPAPER_DIR}/wallpaper.{wp_ext}");
+    let wallpaper_path = format!("{WALLPAPER_DIR}/wallpaper.{}", image_ext(&a.wallpaper));
     if !opts.preview && !a.wallpaper.is_empty() {
         let (bytes, _) = wallpaper::wallpaper_file(&a.wallpaper, opts.width, opts.height)?;
         files.root(&wallpaper_path, bytes);
     }
+    let bg = &a.background;
+    let mut slides = vec![wallpaper_path.clone()];
+    if bg.mode == WallpaperMode::Slideshow {
+        for (i, src) in bg.slides.iter().enumerate() {
+            let path = format!("{WALLPAPER_DIR}/slides/{:02}.{}", i + 1, image_ext(src));
+            if !opts.preview {
+                let (bytes, _) = wallpaper::wallpaper_file(src, opts.width, opts.height)?;
+                files.root(&path, bytes);
+            }
+            slides.push(path);
+        }
+    }
+    let video = if comps.live_wallpaper && bg.mode == WallpaperMode::Animated && !bg.video.trim().is_empty() {
+        let src = bg.video.trim();
+        let ext = std::path::Path::new(src)
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.to_ascii_lowercase())
+            .filter(|e| e.chars().all(|c| c.is_ascii_alphanumeric()))
+            .unwrap_or_else(|| "mp4".into());
+        let path = format!("{WALLPAPER_DIR}/live.{ext}");
+        if !opts.preview {
+            let bytes = std::fs::read(src).map_err(|e| wallpaper::WallpaperError::Io(src.to_string(), e))?;
+            files.root(&path, bytes);
+        }
+        Some(path)
+    } else {
+        None
+    };
     let fastfetch_image = if a.terminal.fastfetch_logo == FastfetchLogo::Image {
         let src = if a.terminal.fastfetch_image.is_empty() {
             a.wallpaper.clone()
@@ -280,6 +324,8 @@ pub fn render(recipe: &Recipe, catalog: &Catalog, opts: &RenderOptions) -> Resul
         palette: palette.clone(),
         term,
         wallpaper: wallpaper_path,
+        slides,
+        video,
         fastfetch_image,
     };
 
@@ -368,6 +414,7 @@ mod tests {
                 assert!(ctx.file("mkosi.conf").is_some());
                 assert!(ctx.file("mkosi.postinst.chroot").is_some());
                 assert!(ctx.file(&format!("{SKEL}/.config/hypr/hyprland.conf")).is_some());
+                assert!(ctx.file(&format!("{SKEL}/.config/hypr/hyprland.lua")).is_some());
                 for f in &ctx.files {
                     if let Some(t) = f.text() {
                         assert!(!t.contains("{{"), "{}: unrendered template marker", f.path);
@@ -463,6 +510,8 @@ mod tests {
         );
         assert!(text(&format!("{SKEL}/.config/hypr/hyprland.conf")).contains("env = EDITOR,nvim"));
         assert!(!text(&format!("{SKEL}/.config/hypr/hyprland.conf")).contains("nm-applet"));
+        assert!(text(&format!("{SKEL}/.config/hypr/hyprland.lua")).contains("hl.env(\"EDITOR\", \"nvim\")"));
+        assert!(!text(&format!("{SKEL}/.config/hypr/hyprland.lua")).contains("nm-applet"));
         let post = text("mkosi.postinst.chroot");
         assert!(
             post.contains("systemctl enable systemd-networkd.service")
@@ -729,5 +778,103 @@ mod tests {
         let ctx = render(&r, c, &RenderOptions::default()).unwrap();
         assert!(!ctx.resolved.native.contains("systemd-cryptsetup"));
         assert!(!ctx.file("mkosi.conf").unwrap().text().unwrap().contains("InitrdPackages=systemd-cryptsetup"));
+    }
+
+    #[test]
+    fn wallpaper_modes() {
+        let c = Catalog::get();
+        let preview = RenderOptions { preview: true, ..Default::default() };
+        let text = |ctx: &BuildContext, path: &str| -> String {
+            ctx.file(path).unwrap_or_else(|| panic!("{path} missing")).text().unwrap().to_string()
+        };
+        let qs = format!("{SKEL}/.config/quickshell");
+        let script = format!("{ROOT}{LF_LIB}/wallpaper-slideshow");
+
+        // Arch: a live scene in Quickshell, on the background layer.
+        let mut r = rec("nord", Distro::Arch);
+        r.appearance.background.mode = WallpaperMode::Animated;
+        r.appearance.background.scene = Scene::Waves;
+        let ctx = render(&r, c, &preview).unwrap();
+        assert!(ctx.components.live_wallpaper && ctx.components.quickshell);
+        for f in [
+            "Wallpaper.qml",
+            "WallpaperScene.qml",
+            "WallpaperSlideshow.qml",
+            "WallpaperReactive.qml",
+            "WallpaperVideo.qml",
+        ] {
+            assert!(ctx.file(&format!("{qs}/{f}")).is_some(), "{f}");
+        }
+        let shell = text(&ctx, &format!("{qs}/shell.qml"));
+        assert!(shell.contains("Wallpaper {") && shell.contains("scene: \"waves\""));
+        let lua = text(&ctx, &format!("{SKEL}/.config/hypr/hyprland.lua"));
+        // swaybg stays underneath: shown at once, and if Quickshell stops.
+        assert!(lua.contains("lf-wallpaper") && lua.contains("swaybg") && !lua.contains("wallpaper-slideshow"));
+        assert!(ctx.file(&format!("{SKEL}/.config/cava/lf-wallpaper.conf")).is_none());
+
+        // Reactive: cava, with its own configuration.
+        r.appearance.background.mode = WallpaperMode::Reactive;
+        r.appearance.background.fps = 120;
+        let ctx = render(&r, c, &preview).unwrap();
+        assert!(ctx.resolved.native.contains("cava"));
+        let cava = text(&ctx, &format!("{SKEL}/.config/cava/lf-wallpaper.conf"));
+        assert!(cava.contains("framerate = 60") && cava.contains("bars = 64"));
+
+        // Slideshow on Arch: Quickshell does the transitions.
+        r.appearance.background.mode = WallpaperMode::Slideshow;
+        r.appearance.background.slides = vec!["builtin:gruvbox".into(), "builtin:crimson".into()];
+        let ctx = render(&r, c, &preview).unwrap();
+        let shell = text(&ctx, &format!("{qs}/shell.qml"));
+        assert!(shell.contains(&format!("{WALLPAPER_DIR}/slides/02.png")));
+        assert!(ctx.file(&script).is_none());
+
+        // Debian has no Quickshell: a plain swaybg slideshow, a still image otherwise.
+        r.base.distro = Distro::Debian;
+        let ctx = render(&r, c, &preview).unwrap();
+        assert!(!ctx.components.live_wallpaper);
+        assert!(ctx.file(&format!("{qs}/Wallpaper.qml")).is_none());
+        let sh = text(&ctx, &script);
+        assert!(sh.contains(&format!("{WALLPAPER_DIR}/wallpaper.png {WALLPAPER_DIR}/slides/01.png")));
+        assert!(text(&ctx, &format!("{SKEL}/.config/hypr/hyprland.lua")).contains("wallpaper-slideshow"));
+        r.appearance.background.mode = WallpaperMode::Animated;
+        let ctx = render(&r, c, &preview).unwrap();
+        assert!(ctx.file(&script).is_none());
+        assert!(text(&ctx, &format!("{SKEL}/.config/hypr/hyprland.lua")).contains("swaybg"));
+    }
+
+    #[test]
+    fn wallpaper_files_are_copied() {
+        let c = Catalog::get();
+        let dir = std::env::temp_dir().join(format!("lf-video-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let video = dir.join("loop.webm");
+        std::fs::write(&video, b"not really a video").unwrap();
+        let opts = RenderOptions { width: 320, height: 180, ..Default::default() };
+
+        let mut r = rec("nord", Distro::Fedora);
+        r.appearance.background.mode = WallpaperMode::Slideshow;
+        r.appearance.background.slides = vec!["builtin:gruvbox".into()];
+        let ctx = render(&r, c, &opts).unwrap();
+        let slide = ctx.file(&format!("{ROOT}{WALLPAPER_DIR}/slides/01.png")).expect("slide");
+        assert!(slide.content.starts_with(b"\x89PNG"));
+
+        r.appearance.background.mode = WallpaperMode::Animated;
+        r.appearance.background.video = video.to_string_lossy().into_owned();
+        let ctx = render(&r, c, &opts).unwrap();
+        let live = ctx.file(&format!("{ROOT}{WALLPAPER_DIR}/live.webm")).expect("video");
+        assert_eq!(live.content, b"not really a video");
+        assert!(ctx.file(&format!("{ROOT}{WALLPAPER_DIR}/slides/01.png")).is_none());
+        assert!(ctx.resolved.native.contains("qt6-qtmultimedia"));
+        assert!(text_of(&ctx, &format!("{SKEL}/.config/quickshell/shell.qml")).contains("live.webm"));
+
+        // Without Quickshell the video would never play: it is left out.
+        r.base.distro = Distro::Debian;
+        let ctx = render(&r, c, &opts).unwrap();
+        assert!(ctx.file(&format!("{ROOT}{WALLPAPER_DIR}/live.webm")).is_none());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    fn text_of(ctx: &BuildContext, path: &str) -> String {
+        ctx.file(path).unwrap_or_else(|| panic!("{path} missing")).text().unwrap().to_string()
     }
 }

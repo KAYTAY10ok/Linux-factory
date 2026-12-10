@@ -1,0 +1,22 @@
+{
+  "$schema": "https://raw.githubusercontent.com/KAYTAY10ok/Linux-factory/main/docs/recipe.schema.json",
+  "meta": {
+    "name": "Quick Start",
+    "description": "A partial JSON recipe: every missing key keeps its default value (or the theme's, with lf import --theme)."
+  },
+  "base": {
+    "distro": "arch",
+    "hostname": "quickstart",
+    "locale": "fr_FR.UTF-8",
+    "keymap": "fr",
+    "timezone": "Europe/Paris"
+  },
+  "users": [{ "name": "alex", "full_name": "Alex", "admin": true }],
+  "packages": {
+    "packs": ["web-essentials", "ricing"],
+    "apps": ["firefox", "vscode", "obsidian", "mpv", "btop"]
+  },
+  "appearance": {
+    "windows": { "rounding": 14, "gaps_in": 6, "gaps_out": 14, "blur": true, "blur_size": 8 }
+  }
+}

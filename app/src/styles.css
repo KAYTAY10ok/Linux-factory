@@ -112,3 +112,14 @@ input[type='number'] { font-family: var(--mono); font-size: 11.5px; }
 .badge.accent { background: var(--accent-bg); color: var(--accent-2); }
 /* Section labels: quiet and in sentence case, like Linear. */
 .caps { font-size: 11.5px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+
+/* The looping border gradient of the desktop preview. */
+@property --ang {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes lf-spin {
+  from { --ang: var(--a0, 0deg); }
+  to { --ang: calc(var(--a0, 0deg) + 360deg); }
+}

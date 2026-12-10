@@ -38,6 +38,29 @@ render variant-usb-live examples/live-iso.lf.toml output.target=usb output.usb.m
 render variant-install examples/live-iso.lf.toml output.target=install output.install.boot_entry=first disk.encryption=true
 render variant-arm64-fedora examples/live-iso.lf.toml base.distro=fedora base.release= base.arch=aarch64 output.target=iso
 render variant-arm64-debian examples/live-iso.lf.toml base.distro=debian base.release= base.arch=aarch64 output.target=usb output.usb.mode=persistent
+# A partial JSON recipe, imported over a theme, then the round trip TOML → JSON.
+"$LF" import examples/quick-start.lf.json --theme glass-mac -o "$OUT/json-src.lf.toml" --force >/dev/null
+render json-import "$OUT/json-src.lf.toml"
+"$LF" export "$OUT/json-import.lf.toml" --format json -o "$OUT/json-export.json" >/dev/null
+"$LF" validate "$OUT/json-export.json" >/dev/null
+cmp <("$LF" get "$OUT/json-import.lf.toml") <("$LF" get "$OUT/json-export.json") || {
+  echo "!! JSON export differs from the TOML recipe" >&2
+  exit 1
+}
+# Every effect, custom curves and per-event animations, on each distribution.
+"$LF" import examples/effects-showcase.lf.json --theme glass-mac -o "$OUT/fx-src.lf.toml" --force >/dev/null
+for d in arch debian ubuntu fedora; do
+  render "effects-$d" "$OUT/fx-src.lf.toml" "base.distro=$d" base.release=
+done
+# Live wallpapers: in Quickshell on Arch and Fedora, a swaybg slideshow on Debian and Ubuntu.
+for d in arch fedora; do
+  render "wall-scene-$d" examples/live-iso.lf.toml "base.distro=$d" base.release= appearance.background.mode=animated appearance.background.scene=particles
+  render "wall-reactive-$d" examples/live-iso.lf.toml "base.distro=$d" base.release= appearance.background.mode=reactive
+done
+for d in arch debian ubuntu fedora; do
+  render "wall-slides-$d" examples/live-iso.lf.toml "base.distro=$d" base.release= appearance.background.mode=slideshow \
+    'appearance.background.slides=["builtin:nord","builtin:gruvbox"]' appearance.background.shuffle=true
+done
 
 mapfile -t scripts < <(find "$OUT" -type f ! -name '*.lf.toml' -print0 |
   xargs -0 -I{} sh -c 'head -n1 "$1" | grep -qE "^#!.*(/|env )(ba|da)?sh( |$)" && printf "%s\n" "$1"' _ {} | sort)

@@ -25,6 +25,7 @@
       case 'apps': return stack ? `${stack.totals.packages} pkg` : `${r.packages.packs.length} packs`;
       case 'desktop': return r.desktop.environment;
       case 'appearance': return r.appearance.theme;
+      case 'effects': return r.appearance.animations.enabled ? `${r.appearance.animations.preset} · ${r.appearance.effects.blur_style}` : r.appearance.effects.blur_style;
       case 'bar': return r.bar.enabled ? r.bar.engine : 'off';
       case 'widgets': return String(r.widgets.length);
       case 'dock': return r.dock.enabled ? String(r.dock.apps.length) : 'off';

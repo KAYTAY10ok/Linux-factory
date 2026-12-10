@@ -13,6 +13,7 @@
   import UsbDialog from './components/shell/UsbDialog.svelte';
   import GalleryDialog from './components/shell/GalleryDialog.svelte';
   import DotfilesDialog from './components/shell/DotfilesDialog.svelte';
+  import ImportDialog from './components/shell/ImportDialog.svelte';
   import Resizer from './components/shell/Resizer.svelte';
   import ArchitectureView from './components/arch/ArchitectureView.svelte';
   import CodeView from './components/code/CodeView.svelte';
@@ -45,8 +46,9 @@
       if (img && app.recipe) {
         app.recipe.appearance.wallpaper = img;
         toast(tr('Fond d’écran mis à jour', 'Wallpaper updated'), 'ok');
-      } else if (paths.some((p) => p.endsWith('.toml'))) {
-        toast(tr('Ouvre une recette avec Fichier › Ouvrir', 'Open a recipe with File › Open'));
+      } else {
+        const recipe = paths.find((p) => /\.(toml|json)$/i.test(p));
+        if (recipe) openRecipe(recipe);
       }
     }).then((u) => (unlisten = u));
     return () => unlisten();
@@ -132,6 +134,7 @@
   <UsbDialog />
   <GalleryDialog />
   <DotfilesDialog />
+  <ImportDialog />
 
   {#if drag.active && drag.data}
     <div class="ghost" style="left:{drag.x + 12}px; top:{drag.y + 12}px">{drag.data.label}</div>

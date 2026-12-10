@@ -32,7 +32,10 @@ pub const COMMANDS: &[&str] = &[
     "palette_from_wallpaper",
     "wallpaper_image",
     "recipe_to_toml",
+    "recipe_to_json",
     "recipe_from_toml",
+    "recipe_parse",
+    "schema",
     "save_recipe",
     "load_recipe",
     "doctor",
@@ -116,12 +119,22 @@ pub fn dispatch(cmd: &str, args: Value) -> ApiResult {
             }
             Ok(Value::String(r.to_toml().map_err(|e| e.to_string())?))
         }
+        "recipe_to_json" => {
+            let mut r = recipe_arg(&args)?;
+            if args.get("seal").and_then(Value::as_bool).unwrap_or(true) {
+                seal_passwords(&mut r)?;
+            }
+            Ok(Value::String(r.to_json().map_err(|e| e.to_string())?))
+        }
+        // TOML or JSON alike (the name is kept for the editors of 0.1).
         "recipe_from_toml" => {
             let text = str_arg(&args, "toml").ok_or("missing `toml`")?;
-            let mut r = Recipe::from_toml(text).map_err(|e| e.to_string())?;
+            let mut r = Recipe::parse(text).map_err(|e| e.to_string())?;
             r.normalize();
             to_value(&r)
         }
+        "recipe_parse" => recipe_parse(&args),
+        "schema" => Ok(crate::recipe::json_schema()),
         "save_recipe" => {
             let mut r = recipe_arg(&args)?;
             let path = path_arg(&args, "path")?;
@@ -129,13 +142,14 @@ pub fn dispatch(cmd: &str, args: Value) -> ApiResult {
             if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
                 std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
             }
-            std::fs::write(&path, r.to_toml().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            let text = r.to_format(Format::of_path(&path)).map_err(|e| e.to_string())?;
+            std::fs::write(&path, text).map_err(|e| e.to_string())?;
             Ok(json!({ "path": path.display().to_string() }))
         }
         "load_recipe" => {
             let path = path_arg(&args, "path")?;
             let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            let mut r = Recipe::from_toml(&text).map_err(|e| e.to_string())?;
+            let mut r = Recipe::parse(&text).map_err(|e| format!("{}: {e}", path.display()))?;
             r.normalize();
             to_value(&r)
         }
@@ -194,6 +208,38 @@ fn to_value<T: serde::Serialize>(v: &T) -> ApiResult {
     serde_json::to_value(v).map_err(|e| e.to_string())
 }
 
+/// Read a recipe written in TOML or JSON, whole or partial (`text`, or a
+/// `path`, or an `https://` `url`). With `theme`, on top of that theme: a short
+/// JSON (a distribution, some apps) gets a complete desktop. Returns the recipe
+/// with the keys that were not understood (`unknown`) and its validation.
+fn recipe_parse(args: &Value) -> ApiResult {
+    let text = match (str_arg(args, "text"), str_arg(args, "path"), str_arg(args, "url")) {
+        (Some(t), _, _) => t.to_string(),
+        (None, Some(p), _) => {
+            let path = expand_home(p);
+            std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?
+        }
+        (None, None, Some(url)) => crate::gallery::fetch_text(url).map_err(|e| e.get(lang_arg(args)).to_string())?,
+        _ => return Err("missing `text`, `path` or `url`".into()),
+    };
+    let base = match str_arg(args, "theme") {
+        Some(id) => {
+            crate::gallery::find_theme(id).ok_or_else(|| format!("unknown theme `{id}`"))?;
+            Recipe::from_theme(id)
+        }
+        None => Recipe::default(),
+    };
+    let parsed = Recipe::parse_over(&base, &text).map_err(|e| e.to_string())?;
+    let mut r = parsed.recipe;
+    r.normalize();
+    Ok(json!({
+        "format": match Format::sniff(&text) { Format::Json => "json", Format::Toml => "toml" },
+        "unknown": parsed.unknown,
+        "issues": validate::validate(&r, Catalog::get()),
+        "recipe": to_value(&r)?,
+    }))
+}
+
 fn str_arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
     args.get(key).and_then(Value::as_str).filter(|s| !s.is_empty())
 }
@@ -248,6 +294,15 @@ fn catalog() -> ApiResult {
         AnimPreset,
         WindowAnim,
         WorkspaceAnim,
+        LayerAnim,
+        CurveKind,
+        AnimLeaf,
+        BlurStyle,
+        LayerKind,
+        WallpaperMode,
+        Scene,
+        SlideTransition,
+        ReactiveStyle,
         FastfetchLogo,
         FastfetchStyle,
         BarEngine,
@@ -702,6 +757,42 @@ mod tests {
         assert!(v.as_str().unwrap().starts_with("data:image/svg+xml;base64,"));
         let p = dispatch("palette_from_wallpaper", json!({ "source": "builtin:gruvbox" })).unwrap();
         assert_eq!(p["terminal"].as_array().unwrap().len(), 16);
+    }
+
+    #[test]
+    fn json_recipes() {
+        let recipe = dispatch("default_recipe", json!({ "theme": "glass-mac" })).unwrap();
+        let mut with_pw = recipe.clone();
+        with_pw["users"][0]["password"] = json!("hunter2");
+        let text = dispatch("recipe_to_json", json!({ "recipe": with_pw })).unwrap();
+        let t = text.as_str().unwrap();
+        assert!(t.contains("\"$schema\"") && !t.contains("hunter2") && t.contains("$6$"));
+
+        // A short JSON over a theme gets the theme's desktop.
+        let short = r#"{"meta": {"name": "Short"}, "base": {"distro": "debian"}, "bogus": 1}"#;
+        let p = dispatch("recipe_parse", json!({ "text": short, "theme": "glass-mac" })).unwrap();
+        assert_eq!(p["format"], "json");
+        assert_eq!(p["unknown"], json!(["bogus"]));
+        assert_eq!(p["recipe"]["meta"]["name"], "Short");
+        assert_eq!(p["recipe"]["base"]["distro"], "debian");
+        assert_eq!(p["recipe"]["widgets"], recipe["widgets"]);
+        assert!(p["issues"].is_array());
+        assert!(dispatch("recipe_parse", json!({ "text": short, "theme": "nope" })).is_err());
+        assert!(dispatch("recipe_parse", json!({ "url": "http://example.com/a.json" })).is_err());
+
+        // Saved and loaded in the format of the file name.
+        let dir = std::env::temp_dir().join(format!("lf-api-json-{}", std::process::id()));
+        let path = dir.join("os.json");
+        dispatch("save_recipe", json!({ "recipe": recipe, "path": path.display().to_string() })).unwrap();
+        assert!(std::fs::read_to_string(&path).unwrap().starts_with('{'));
+        let back = dispatch("load_recipe", json!({ "path": path.display().to_string() })).unwrap();
+        assert_eq!(back, recipe);
+        let p = dispatch("recipe_parse", json!({ "path": path.display().to_string() })).unwrap();
+        assert_eq!(p["recipe"], recipe);
+        let _ = std::fs::remove_dir_all(dir);
+
+        let schema = dispatch("schema", Value::Null).unwrap();
+        assert!(schema["properties"]["appearance"].is_object());
     }
 
     #[test]

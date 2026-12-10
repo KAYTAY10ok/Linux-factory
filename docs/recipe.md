@@ -23,6 +23,44 @@ the mouse as the equivalent `lf set` line.
 noms de champs sont en anglais, les messages de validation en français et en
 anglais.*
 
+## JSON
+
+A recipe can also be written in JSON, with the same keys: `my-os.lf.json`
+works everywhere a `.lf.toml` does (`lf build`, `lf run`, the editor's
+*Open*), and saving to a `.json` name writes JSON. Like a browser's
+configuration, a JSON recipe can be partial: missing keys keep their default
+value. Keys that are not recipe keys (a typo, an option of another version) are
+reported and ignored.
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/KAYTAY10ok/Linux-factory/main/docs/recipe.schema.json",
+  "meta": { "name": "Quick Start" },
+  "base": { "distro": "arch", "locale": "fr_FR.UTF-8", "keymap": "fr" },
+  "packages": { "apps": ["firefox", "vscode", "obsidian"] },
+  "appearance": { "windows": { "rounding": 14, "blur": true } }
+}
+```
+
+- `lf import my-os.json [--theme glass-mac] [-o my-os.lf.toml]` reads a JSON
+  or TOML recipe, from a file or an `https://` address, over the defaults or a
+  theme (its colors, bar, dock and widgets), checks it and writes a complete
+  recipe. In the editor: *File › Import a JSON / TOML recipe…*, or drop the
+  file on the window.
+- `lf export my-os.lf.toml --format json` prints the recipe as JSON (`-o` to
+  write a file); *File › Download the recipe (.json)* in the editor. The
+  *Recipe* tab edits either format.
+- [`recipe.schema.json`](recipe.schema.json) (also `lf schema`) is the JSON
+  Schema of every key, with its type, documentation and default: editors such
+  as VS Code complete and check a recipe that names it in `"$schema"`.
+  [`examples/quick-start.lf.json`](../examples/quick-start.lf.json) is a
+  partial recipe to start from.
+
+*Une recette peut aussi s'écrire en JSON, complète ou partielle : les clés
+absentes gardent leur valeur par défaut. `lf import` la lit (fichier ou
+adresse https://, éventuellement par-dessus un thème) et `lf export --format
+json` l'écrit ; dans l'éditeur, Fichier › Importer une recette JSON / TOML.*
+
 ## `[meta]`
 
 | Key | Default | |
@@ -163,11 +201,97 @@ packages, units and files for each component; `--json` for scripts).
 | `dark` | Dark or light palette. |
 | `[appearance.colors]` | `background`, `surface`, `foreground`, `muted`, `accent`, `accent2`, `urgent` (`#rrggbb` or `#rrggbbaa`), optional `terminal` (16 ANSI colors, derived otherwise). |
 | `[appearance.fonts]` | `ui`, `mono`, `ui_size`, `mono_size` |
-| `[appearance.windows]` | `layout` (`dwindle`, `master`), `gaps_in`, `gaps_out`, `border_width`, `rounding` (0 = square), `border_active` (one color or a gradient list), `border_angle`, `border_inactive`, `opacity_active`, `opacity_inactive`, `blur`, `blur_size`, `blur_passes`, `shadow`, `shadow_range`, `dim_inactive` |
-| `[appearance.animations]` | `enabled`, `preset` (`smooth`, `snappy`, `bouncy`, `slide`, `fade`, `none`), `speed`, `window` (`popin`, `slide`, `fade`, `gnomed`), `workspace` (`slide`, `slidevert`, `fade`, `slidefade`) |
+| `[appearance.windows]` | `layout` (`dwindle`, `master`), `gaps_in`, `gaps_out`, `border_width`, `rounding` (0 = square), `border_active` (one color or a gradient list), `border_angle`, `border_inactive`, `opacity_active`, `opacity_inactive`, `blur`, `blur_size`, `blur_passes`, `shadow`, `shadow_range`, `dim_inactive`, `snap` (floating windows snap to each other and to the screen edges) |
+| `[appearance.background]` | `mode` (`image`, `slideshow`, `animated`, `reactive`) and its settings: see [Live wallpapers](#live-wallpapers) |
+| `[appearance.animations]` | `enabled`, `preset` (`smooth`, `snappy`, `bouncy`, `slide`, `fade`, `none`), `speed`, `window` (`popin`, `slide`, `fade`, `gnomed`), `workspace` (`slide`, `slidevert`, `fade`, `slidefade`, `slidefadevert`), `layers` (`fade`, `slide`, `popin`: bar, dock, widgets, launcher, notifications), `border_loop` + `border_loop_seconds` (the border gradient turns), `curves` and `events` (see [Effects and animations](#effects-and-animations)) |
+| `[appearance.effects]` | `blur_style` (`classic`, `frost`, `prism`, `acrylic`, `aurora`, `haze`, `ripple`, `drops`, `water`, `heat_shimmer`, `fluid_jar`), `blur_speed`, `blur_intensity`, `blur_noise`, `blur_contrast`, `blur_brightness`, `blur_vibrancy`, `blur_xray`, `blur_popups`, `blur_layers` (`bar`, `dock`, `widgets`, `launcher`, `notifications`), `rounding_power` (2 round, 3–4 squircle), `shadow_color`, `shadow_offset` (`[x, y]`), `shadow_power` (1–4), `dim_strength`, `glow`, `glow_range`, `glow_color`, `wobble`, `wobble_intensity`, `motion_blur` |
 | `[appearance.icons]` | `icon_theme`, `gtk_theme`, `cursor_theme`, `cursor_size` |
 | `[appearance.terminal]` | `opacity`, `padding`, `fastfetch_logo` (`distro`, `small`, `image`, `none`), `fastfetch_style` (`classic`, `icons`, `tree`, `boxed`, `minimal`), `fastfetch_image`, `fetch_on_open` |
 | `[appearance.boot]` | `plymouth`, `plymouth_theme`, `quiet` |
+
+### Live wallpapers
+
+`[appearance.background]` sets how the wallpaper moves. `wallpaper` stays the
+still image: the first image of a slideshow, the image under a scene or the
+sound-reactive effects, and the one shown at once while the motion starts.
+
+```toml
+[appearance.background]
+mode = "slideshow"          # image, slideshow, animated, reactive
+slides = ["builtin:nord", "/home/me/Pictures/peaks.jpg"]   # after the wallpaper
+interval_min = 10           # minutes per image (1–1440)
+shuffle = false
+transition = "fade"         # fade, slide, zoom, none
+transition_ms = 900
+
+# mode = "animated": a built-in scene, drawn in the theme's colors…
+scene = "aurora"            # aurora, waves, particles, gradient, orbs
+# …or a looped, muted video or GIF (MP4, WebM, MKV, MOV), copied into the image
+video = ""
+speed = 1.0                 # 0.05–10
+
+# mode = "reactive": effects over the wallpaper that follow the sound (cava, PipeWire)
+reactive = "bars"           # bars, wave, pulse, glow
+sensitivity = 1.0           # 0.1–5
+
+fps = 30                    # scenes and reactive effects (5–144); fewer saves battery
+pause_fullscreen = true     # freeze while a window is fullscreen
+```
+
+The motion runs in Quickshell on Hyprland's background layer, so it needs
+Hyprland and a distribution that packages Quickshell: Arch or Fedora. On
+Debian and Ubuntu a slideshow still changes images (with swaybg, without a
+transition), and animated or reactive wallpapers fall back to the still image;
+`lf validate` says so.
+
+### Effects and animations
+
+The preset (`preset`, `speed`, `window`, `workspace`, `layers`) sets every
+animation. `events` then sets some of them by hand, with your own `curves`:
+
+```toml
+[appearance.animations]
+preset = "smooth"
+border_loop = true          # needs a gradient: border_active = ["#ff4fd8", "#4fd8ff"]
+border_loop_seconds = 5
+
+[[appearance.animations.curves]]
+name = "jelly"              # letters, digits and _
+kind = "spring"             # spring: mass, stiffness, damping · bezier: points
+mass = 1.0
+stiffness = 170.0
+damping = 13.0
+points = [0.34, 1.56, 0.64, 1.0]   # used by Hyprland 0.53, which has no springs
+
+[[appearance.animations.events]]
+leaf = "windowsIn"          # windowsIn, windowsOut, windowsMove, fadeIn, fadeOut, fadeSwitch,
+                            # fadeShadow, fadeDim, border, borderangle, workspaces, workspacesIn,
+                            # workspacesOut, specialWorkspace, layersIn, layersOut,
+                            # fadeLayersIn, fadeLayersOut, zoomFactor
+enabled = true
+duration_ms = 480
+curve = "jelly"             # yours, or lfEase, linear, easeOutQuint, easeInOutCubic,
+                            # easeOutBack, easeOutExpo, snappy, spring
+style = "popin 70%"         # windows: slide [side], popin [N%], gnomed
+                            # layers: slide [side], popin [N%], fade
+                            # workspaces: slide, slidevert, fade, slidefade [N%], slidefadevert [N%]
+                            # borderangle: loop, once
+
+[appearance.effects]
+blur_style = "aurora"
+glow = true
+wobble = true
+motion_blur = true
+rounding_power = 4.0
+```
+
+Hyprland changed its configuration language: 0.53 and 0.54 read
+`hyprland.conf`, 0.55 and later read `hyprland.lua`. Linux Factory writes both
+from the recipe, so the same recipe works with the Hyprland of every
+distribution: 0.57 on Arch and Fedora (COPR) and Debian sid, 0.55 on Debian 13
+(backports), 0.53 on Ubuntu 26.04. Effects a version does not have are left
+out, and `lf validate` says which: blur styles, wobbly windows and motion blur
+need 0.57, glow and springs 0.55.
 
 ## `[bar]`
 
@@ -221,7 +345,16 @@ h = 0.6
 
 `modifier` (`SUPER`), `keyboard_layout` (defaults to `base.keymap`), and
 `custom` entries `{ keys = "SUPER, B", action = "exec, firefox" }` in Hyprland
-syntax.
+syntax (`$mod` is the modifier). A custom keybinding on the keys of a default
+one replaces it.
+
+Actions are written in the classic syntax and translated for `hyprland.lua`:
+`exec`, `killactive`, `exit`, `togglefloating`, `fullscreen`, `pseudo`,
+`togglesplit`, `movefocus`, `movewindow`, `workspace`, `movetoworkspace`,
+`togglespecialworkspace`. Other dispatchers only go into `hyprland.conf`
+(Hyprland 0.53/0.54); for 0.55 and later, write the action in Lua instead
+(`action = "hl.dsp.window.pin()"`), which only goes into `hyprland.lua`.
+`lf validate` warns about both.
 
 ## `[packages]`
 

@@ -7,7 +7,14 @@ use std::fmt::Write;
 /// Hyprland-specific helpers.
 pub fn generate(ctx: &Ctx, files: &mut Files) {
     let r = ctx.recipe;
-    files.home(".config/hypr/user.conf", "# Your personal Hyprland overrides. This file is never overwritten.\n");
+    files.home(
+        ".config/hypr/user.conf",
+        "# Your personal Hyprland overrides (Hyprland 0.53 and 0.54). This file is never overwritten.\n",
+    );
+    files.home(
+        ".config/hypr/user.lua",
+        "-- Your personal Hyprland overrides (Hyprland 0.55 and later, Lua). This file is never overwritten.\n-- Example: hl.config({ general = { gaps_out = 20 } })\n",
+    );
     match r.desktop.notifications {
         Notifications::Mako => files.home(".config/mako/config", mako(ctx)),
         Notifications::Dunst => files.home(".config/dunst/dunstrc", dunst(ctx)),
@@ -81,7 +88,7 @@ fn powermenu(ctx: &Ctx) -> String {
         Launcher::Wofi => "wofi --dmenu --prompt power",
     };
     format!(
-        "#!/bin/sh\n{}choice=$(printf '%s\\n' \"  Lock\" \"  Logout\" \"  Suspend\" \"  Reboot\" \"  Shutdown\" | {dmenu})\ncase \"$choice\" in\n  *Lock) loginctl lock-session ;;\n  *Logout) hyprctl dispatch exit ;;\n  *Suspend) systemctl suspend ;;\n  *Reboot) systemctl reboot ;;\n  *Shutdown) systemctl poweroff ;;\nesac\n",
+        "#!/bin/sh\n{}choice=$(printf '%s\\n' \"  Lock\" \"  Logout\" \"  Suspend\" \"  Reboot\" \"  Shutdown\" | {dmenu})\ncase \"$choice\" in\n  *Lock) loginctl lock-session ;;\n  *Logout) {LF_LIB}/hypr-do exit ;;\n  *Suspend) systemctl suspend ;;\n  *Reboot) systemctl reboot ;;\n  *Shutdown) systemctl poweroff ;;\nesac\n",
         ctx.header("#")
     )
 }

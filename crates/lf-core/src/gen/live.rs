@@ -453,7 +453,7 @@ fi
 NEW_HOST=""; NEW_TZ=""; NEW_PW=""; COPY_NET=0
 if [ "$ASK_LOCALE" = 1 ]; then
   NEW_HOST=$(ask "$(p "Nom de la machine [$HOST_DEFAULT] : " "Computer name [$HOST_DEFAULT]: ")")
-  if [ -n "$NEW_HOST" ] && ! printf '%s' "$NEW_HOST" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9-]{{0,62}}$'; then
+  if [ -n "$NEW_HOST" ] && ! grep -Eq '^[A-Za-z0-9][A-Za-z0-9-]{{0,62}}$' <<<"$NEW_HOST"; then
     t "  nom ignoré (lettres, chiffres et - uniquement)" "  name ignored (letters, digits and - only)"; NEW_HOST=""
   fi
   NEW_TZ=$(ask "$(p "Fuseau horaire [$TZ_DEFAULT] : " "Time zone [$TZ_DEFAULT]: ")")

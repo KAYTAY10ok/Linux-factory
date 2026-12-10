@@ -40,7 +40,7 @@ jobs:
         run: cargo test -p lf-core -p lf-cli
 
   generated:
-    name: Generated scripts (syntax + ShellCheck)
+    name: Generated scripts and Hyprland configurations
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -53,6 +53,8 @@ jobs:
       - run: cargo build -p lf-cli
       - name: Render the examples and check every generated script
         run: .github/scripts/check-generated.sh target/debug/lf "$RUNNER_TEMP/generated"
+      - name: Check the Hyprland configurations with Hyprland 0.57, 0.55 and 0.53
+        run: .github/scripts/check-hyprland.sh "$RUNNER_TEMP/generated"
 
   frontend:
     name: Editor (Svelte)

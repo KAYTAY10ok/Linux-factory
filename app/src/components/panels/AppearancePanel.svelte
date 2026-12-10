@@ -7,23 +7,15 @@
   import ColorField from '../ui/ColorField.svelte';
   import Segmented from '../ui/Segmented.svelte';
   import Icon from '../Icon.svelte';
-  import { app, palette, toast, tr, wallpaperUrl } from '../../lib/state.svelte';
-  import { call, isTauri, pickFile } from '../../lib/api';
+  import WallpaperSection from './WallpaperSection.svelte';
+  import { app, goTo, palette, toast, tr } from '../../lib/state.svelte';
+  import { call, pickFile } from '../../lib/api';
   import type { Palette } from '../../lib/types';
 
   const r = $derived(app.recipe);
   const a = $derived(r.appearance);
   const w = $derived(a.windows);
 
-  let thumbs: Record<string, string> = $state({});
-  $effect(() => {
-    for (const wp of app.catalog?.wallpapers ?? []) wallpaperUrl(`builtin:${wp.id}`).then((u) => (thumbs[wp.id] = u));
-  });
-
-  async function chooseImage() {
-    const path = await pickFile({ title: tr('Choisir une image', 'Choose an image'), filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'svg'] }] });
-    if (path) a.wallpaper = path;
-  }
   async function chooseFetchImage() {
     const path = await pickFile({ title: tr('Image pour fastfetch', 'Image for fastfetch'), filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }] });
     if (path) a.terminal.fastfetch_image = path;
@@ -50,15 +42,7 @@
   const effective = $derived(palette());
 </script>
 
-<Section title={tr('Fond d’écran', 'Wallpaper')} hint={isTauri ? tr('Astuce : glisse une image depuis ton explorateur de fichiers sur la fenêtre.', 'Tip: drag an image from your file manager onto the window.') : ''}>
-  <div class="walls">
-    {#each app.catalog?.wallpapers ?? [] as wp}
-      <button class="wall" class:on={a.wallpaper === `builtin:${wp.id}`} style="background-image:url({thumbs[wp.id] ?? ''})" title={wp.name} onclick={() => (a.wallpaper = `builtin:${wp.id}`)}></button>
-    {/each}
-    <button class="wall add" class:on={!a.wallpaper.startsWith('builtin:')} onclick={chooseImage} title={tr('Mon image…', 'My image…')}><Icon name="image" size={20} /></button>
-  </div>
-  {#if !a.wallpaper.startsWith('builtin:')}<Row label={tr('Fichier', 'File')}><input bind:value={a.wallpaper} spellcheck="false" /></Row>{/if}
-</Section>
+<WallpaperSection />
 
 <Section title={tr('Couleurs', 'Colors')}>
   <Segmented bind:value={a.dark} options={[{ value: true, label: tr('Sombre', 'Dark') }, { value: false, label: tr('Clair', 'Light') }]} />
@@ -100,25 +84,12 @@
   <Row label={tr('Bordure inactive', 'Inactive border')}><ColorField bind:value={w.border_inactive} /></Row>
   <Row label={tr('Opacité active', 'Active opacity')}><Slider bind:value={w.opacity_active} min={0.3} max={1} step={0.01} /></Row>
   <Row label={tr('Opacité inactive', 'Inactive opacity')}><Slider bind:value={w.opacity_inactive} min={0.3} max={1} step={0.01} /></Row>
-  <Toggle bind:checked={w.blur} label={tr('Flou d’arrière-plan', 'Background blur')} />
-  {#if w.blur}
-    <Row label={tr('Taille du flou', 'Blur size')}><Slider bind:value={w.blur_size} min={1} max={20} /></Row>
-    <Row label={tr('Passes', 'Passes')}><Slider bind:value={w.blur_passes} min={1} max={6} /></Row>
-  {/if}
-  <Toggle bind:checked={w.shadow} label={tr('Ombres', 'Shadows')} />
-  {#if w.shadow}<Row label={tr('Portée', 'Range')}><Slider bind:value={w.shadow_range} min={2} max={60} unit="px" /></Row>{/if}
-  <Toggle bind:checked={w.dim_inactive} label={tr('Assombrir les fenêtres inactives', 'Dim inactive windows')} />
-</Section>
-
-<Section title={tr('Animations et transitions', 'Animations and transitions')}>
-  <Toggle bind:checked={a.animations.enabled} label={tr('Activer les animations', 'Enable animations')} />
-  {#if a.animations.enabled}
-    <Row label={tr('Style', 'Style')}><Choice bind:value={a.animations.preset} enumName="AnimPreset" /></Row>
-    <Row label={tr('Ouverture', 'Window open')}><Choice bind:value={a.animations.window} enumName="WindowAnim" /></Row>
-    <Row label={tr('Espaces', 'Workspaces')}><Choice bind:value={a.animations.workspace} enumName="WorkspaceAnim" /></Row>
-    <Row label={tr('Vitesse', 'Speed')}><Slider bind:value={a.animations.speed} min={0.25} max={3} step={0.05} unit="×" /></Row>
-    <button class="btn" onclick={() => app.animTick++}><Icon name="play" size={14} /> {tr('Prévisualiser', 'Preview')}</button>
-  {/if}
+  <button class="more" onclick={() => goTo('effects')}>
+    <Icon name="sparkles" size={15} />
+    <span><b>{tr('Effets et animations', 'Effects and animations')}</b>
+      {tr('Flou (aurore, givre, eau…), lueur, ombres, fenêtres élastiques, courbes et animations sur mesure', 'Blur (aurora, frost, water…), glow, shadows, wobbly windows, custom curves and animations')}</span>
+    <Icon name="chevRight" size={14} />
+  </button>
 </Section>
 
 <Section title={tr('Polices', 'Fonts')}>
@@ -162,15 +133,14 @@
 </Section>
 
 <style>
-  .walls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-  .wall { aspect-ratio: 16 / 10; border-radius: var(--r); border: 2px solid transparent; background-size: cover; background-position: center; cursor: pointer; background-color: var(--bg-2); color: var(--fg-2); display: grid; place-items: center; }
-  .wall.on { border-color: var(--accent); }
-  .wall.add { border: 1px dashed var(--line-2); }
   .sw-row { display: flex; gap: 4px; }
   .sw-row span { flex: 1; height: 22px; border-radius: var(--r); border: 1px solid rgba(255, 255, 255, 0.1); }
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 10px; border-radius: var(--r); border: 1px solid var(--line-2); background: var(--bg-2); color: var(--fg); cursor: pointer; font-size: 12.5px; }
   .btn.small { padding: 4px 8px; font-size: 12px; }
   .grad { display: flex; flex-direction: column; gap: 6px; }
   .grad-item { display: flex; align-items: center; gap: 6px; }
+  .more { display: flex; align-items: center; gap: 10px; text-align: left; padding: 9px 10px; border-radius: var(--r); border: 1px solid var(--accent-line); background: var(--accent-bg); color: var(--fg-2); cursor: pointer; font-size: 11.5px; }
+  .more span { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+  .more b { color: var(--fg); font-weight: 600; font-size: 12.5px; }
   .icon-btn { border: 0; background: transparent; color: var(--muted); cursor: pointer; display: flex; align-items: center; flex: 0 0 auto !important; }
 </style>

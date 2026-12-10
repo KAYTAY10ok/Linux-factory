@@ -4,7 +4,7 @@
 use crate::catalog::{Catalog, Lang};
 use crate::color::Rgba;
 use crate::recipe::*;
-use crate::resolve::{components, resolve, startup_app_id, Resolved};
+use crate::resolve::{components, is_video, resolve, startup_app_id, Components, Resolved};
 use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -270,6 +270,7 @@ pub fn validate(recipe: &Recipe, catalog: &Catalog) -> Vec<Issue> {
             format!("Wallpaper file not found: {}", a.wallpaper),
         );
     }
+    validate_background(recipe, catalog, &comps, &info.name, &mut r);
     let colors = [
         ("background", &a.colors.background),
         ("surface", &a.colors.surface),
@@ -639,6 +640,11 @@ pub fn validate(recipe: &Recipe, catalog: &Catalog) -> Vec<Issue> {
         );
     }
 
+    // ── Effects, animations and keybindings (Hyprland) ──
+    if comps.hyprland {
+        validate_hyprland(recipe, &comps, &release, &mut r);
+    }
+
     // ── Imported dotfiles ──
     validate_dotfiles(recipe, &mut r);
 
@@ -650,6 +656,298 @@ pub fn validate(recipe: &Recipe, catalog: &Catalog) -> Vec<Issue> {
     let mut out = r.0;
     out.sort_by_key(|i| i.level);
     out
+}
+
+/// Effects, animation curves and events, and custom keybindings, against the
+/// Hyprland version the distribution installs.
+/// Above this, a video wallpaper weighs on the image and its updates.
+const VIDEO_WARN_BYTES: u64 = 200 * 1024 * 1024;
+
+fn validate_background(recipe: &Recipe, catalog: &Catalog, comps: &Components, distro: &str, r: &mut Report) {
+    let bg = &recipe.appearance.background;
+    let missing = |src: &str| !src.starts_with("builtin:") && !std::path::Path::new(src).exists();
+    match bg.mode {
+        WallpaperMode::Image => return,
+        WallpaperMode::Slideshow => {
+            if bg.slides.is_empty() {
+                r.warn(
+                    "background.slides_empty",
+                    "appearance.background.slides",
+                    "Le diaporama n'a qu'une image : ajoute des images après le fond d'écran.",
+                    "The slideshow has a single image: add images after the wallpaper.",
+                );
+            }
+            for (i, src) in bg.slides.iter().enumerate() {
+                let path = format!("appearance.background.slides[{i}]");
+                if let Some(id) = src.strip_prefix("builtin:") {
+                    if catalog.wallpaper_svg(id).is_none() {
+                        r.error(
+                            "background.slide_unknown",
+                            &path,
+                            format!("Fond d'écran intégré « {id} » inconnu."),
+                            format!("Unknown builtin wallpaper “{id}”."),
+                        );
+                    }
+                } else if missing(src) {
+                    r.error(
+                        "background.slide_missing",
+                        &path,
+                        format!("Image du diaporama introuvable : {src}"),
+                        format!("Slideshow image not found: {src}"),
+                    );
+                }
+            }
+        }
+        WallpaperMode::Animated => {
+            let video = bg.video.trim();
+            if !video.is_empty() {
+                let gif = video.to_ascii_lowercase().ends_with(".gif");
+                if !gif && !is_video(video) {
+                    r.error(
+                        "background.video_format",
+                        "appearance.background.video",
+                        "Format non pris en charge : choisis une vidéo MP4, WebM, MKV, MOV ou un GIF.",
+                        "Unsupported format: pick an MP4, WebM, MKV or MOV video, or a GIF.",
+                    );
+                } else if let Ok(meta) = std::fs::metadata(video) {
+                    if meta.len() > VIDEO_WARN_BYTES {
+                        let mb = meta.len() / (1024 * 1024);
+                        r.warn(
+                            "background.video_large",
+                            "appearance.background.video",
+                            format!("La vidéo pèse {mb} Mo : elle est copiée dans l'image, qui grossit d'autant."),
+                            format!("The video weighs {mb} MB: it is copied into the image, which grows by as much."),
+                        );
+                    }
+                } else {
+                    r.error(
+                        "background.video_missing",
+                        "appearance.background.video",
+                        format!("Vidéo introuvable : {video}"),
+                        format!("Video not found: {video}"),
+                    );
+                }
+            }
+        }
+        WallpaperMode::Reactive => {}
+    }
+    let live = bg.mode != WallpaperMode::Slideshow;
+    if !comps.hyprland {
+        r.info(
+            "background.hyprland_only",
+            "appearance.background.mode",
+            "Diaporama, fonds animés et réactifs s'appliquent à Hyprland uniquement : les autres bureaux gardent l'image fixe.",
+            "Slideshows, animated and reactive wallpapers only apply to Hyprland: other desktops keep the still image.",
+        );
+    } else if live && !comps.live_wallpaper {
+        r.warn(
+            "background.live_unavailable",
+            "appearance.background.mode",
+            format!(
+                "Les fonds animés et réactifs demandent Quickshell, absent de {distro} : l'image fixe sera utilisée."
+            ),
+            format!(
+                "Animated and reactive wallpapers need Quickshell, which {distro} lacks: the still image will be used."
+            ),
+        );
+    } else if !live && !comps.live_wallpaper && !bg.slides.is_empty() {
+        r.info(
+            "background.slideshow_basic",
+            "appearance.background.transition",
+            format!("Sans Quickshell sur {distro}, les images du diaporama changent sans transition."),
+            format!("Without Quickshell on {distro}, the slideshow's images change without a transition."),
+        );
+    }
+    if comps.live_wallpaper && bg.mode != WallpaperMode::Slideshow && bg.fps > 60 {
+        r.info(
+            "background.fps_high",
+            "appearance.background.fps",
+            "Plus de 60 images par seconde : animation plus fluide, mais plus de travail pour le processeur graphique et la batterie.",
+            "Over 60 frames per second: smoother motion, but more work for the GPU and the battery.",
+        );
+    }
+}
+
+fn validate_hyprland(recipe: &Recipe, comps: &Components, release: &str, r: &mut Report) {
+    use crate::gen::hyprland::{builtin_curve_names, keybind_notes, shipped_minor, style_choices, style_ok, KeyNote};
+    let minor = shipped_minor(recipe.base.distro, release);
+    let older = |v: u32| minor.is_some_and(|m| m < v);
+    let an = &recipe.appearance.animations;
+    let fx = &recipe.appearance.effects;
+
+    // Curves.
+    let builtin = builtin_curve_names();
+    let mut names: Vec<&str> = vec![];
+    for (i, c) in an.curves.iter().enumerate() {
+        let path = format!("appearance.animations.curves[{i}].name");
+        let n = c.name.as_str();
+        if n.is_empty() || !n.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_') {
+            r.warn(
+                "curve.name",
+                &path,
+                format!("Nom de courbe « {n} » invalide (lettres, chiffres et _) : courbe ignorée."),
+                format!("Invalid curve name “{n}” (letters, digits and _): curve ignored."),
+            );
+        } else if builtin.iter().any(|b| b == n) || names.contains(&n) {
+            r.warn(
+                "curve.duplicate",
+                &path,
+                format!("La courbe « {n} » existe déjà : celle-ci est ignorée."),
+                format!("Curve “{n}” already exists: this one is ignored."),
+            );
+        } else {
+            names.push(n);
+        }
+        if c.kind == CurveKind::Spring && older(55) {
+            r.info(
+                "curve.spring_old",
+                &path,
+                format!("Hyprland 0.{} ne connaît pas les ressorts : la courbe de Bézier « points » de « {n} » est utilisée.", minor.unwrap_or(0)),
+                format!("Hyprland 0.{} has no springs: the Bézier “points” of “{n}” are used instead.", minor.unwrap_or(0)),
+            );
+        }
+    }
+
+    // Animation events.
+    if an.enabled && an.preset != AnimPreset::None {
+        for (i, e) in an.events.iter().enumerate() {
+            let leaf = e.leaf.as_str();
+            if an.events[..i].iter().any(|o| o.leaf == e.leaf) {
+                r.warn(
+                    "anim.duplicate",
+                    &format!("appearance.animations.events[{i}]"),
+                    format!("« {leaf} » est réglé deux fois : le dernier réglage l'emporte."),
+                    format!("“{leaf}” is set twice: the last setting wins."),
+                );
+            }
+            if !style_ok(e.leaf, &e.style) {
+                let choices = style_choices(e.leaf);
+                r.warn(
+                    "anim.style",
+                    &format!("appearance.animations.events[{i}].style"),
+                    format!(
+                        "Style « {} » invalide pour « {leaf} » (choix : {choices}) : style du préréglage utilisé.",
+                        e.style.trim()
+                    ),
+                    format!(
+                        "Invalid style “{}” for “{leaf}” (choices: {choices}): the preset's style is used.",
+                        e.style.trim()
+                    ),
+                );
+            }
+            let curve = e.curve.trim();
+            if !curve.is_empty() && !builtin.iter().any(|b| b == curve) && !an.curves.iter().any(|c| c.name == curve) {
+                r.warn(
+                    "anim.curve",
+                    &format!("appearance.animations.events[{i}].curve"),
+                    format!("Courbe « {curve} » inconnue pour « {leaf} » : courbe du préréglage utilisée."),
+                    format!("Unknown curve “{curve}” for “{leaf}”: the preset's curve is used."),
+                );
+            }
+        }
+    } else if !an.events.is_empty() || an.border_loop {
+        r.info(
+            "anim.off",
+            "appearance.animations",
+            "Animations désactivées : les réglages par animation et la bordure tournante sont ignorés.",
+            "Animations are off: per-animation settings and the looping border are ignored.",
+        );
+    }
+    let gradient = recipe.appearance.windows.border_active.len() > 1 || recipe.appearance.palette_from_wallpaper;
+    if an.enabled && an.preset != AnimPreset::None && an.border_loop && !gradient {
+        r.info(
+            "anim.border_loop",
+            "appearance.animations.border_loop",
+            "La bordure tournante a besoin d'un dégradé : mets au moins deux couleurs de bordure active.",
+            "The looping border needs a gradient: set at least two active border colors.",
+        );
+    }
+
+    // Effects that need a recent Hyprland.
+    if let Some(m) = minor {
+        let mut fr = vec![];
+        let mut en = vec![];
+        if fx.blur_style != BlurStyle::Classic {
+            fr.push(format!("flou « {} »", fx.blur_style.as_str()));
+            en.push(format!("“{}” blur", fx.blur_style.as_str()));
+        }
+        if fx.wobble {
+            fr.push("fenêtres élastiques".to_string());
+            en.push("wobbly windows".to_string());
+        }
+        if fx.motion_blur {
+            fr.push("flou de mouvement".to_string());
+            en.push("motion blur".to_string());
+        }
+        if m < 57 && !fr.is_empty() {
+            r.info(
+                "fx.needs_057",
+                "appearance.effects",
+                format!(
+                    "Hyprland 0.{m} (installé ici) ignore : {}. Ces effets demandent Hyprland 0.57 (Arch, Fedora, Debian sid).",
+                    fr.join(", ")
+                ),
+                format!(
+                    "Hyprland 0.{m} (installed here) ignores: {}. These effects need Hyprland 0.57 (Arch, Fedora, Debian sid).",
+                    en.join(", ")
+                ),
+            );
+        }
+        if m < 55 && fx.glow {
+            r.info(
+                "fx.needs_055",
+                "appearance.effects.glow",
+                format!("Hyprland 0.{m} (installé ici) n'a pas la lueur des fenêtres (0.55 et plus)."),
+                format!("Hyprland 0.{m} (installed here) has no window glow (0.55 and later)."),
+            );
+        }
+    }
+
+    // Custom keybindings.
+    for (i, note) in keybind_notes(recipe, comps) {
+        let k = &recipe.keybinds.custom[i];
+        let path = format!("keybinds.custom[{i}]");
+        let keys = k.keys.trim();
+        match note {
+            KeyNote::Empty => r.warn(
+                "keybind.empty",
+                &path,
+                "Raccourci sans touche ou sans action : ignoré.",
+                "Keybinding without a key or an action: ignored.",
+            ),
+            KeyNote::Replaces(default) => r.info(
+                "keybind.replaces",
+                &path,
+                format!("« {keys} » remplace le raccourci par défaut ({default})."),
+                format!("“{keys}” replaces the default keybinding ({default})."),
+            ),
+            KeyNote::SameKeys(j) => r.warn(
+                "keybind.same_keys",
+                &path,
+                format!("« {keys} » est déjà utilisé par keybinds.custom[{j}] : les deux actions s'exécuteront."),
+                format!("“{keys}” is already used by keybinds.custom[{j}]: both actions will run."),
+            ),
+            KeyNote::ClassicOnly if !older(55) => r.warn(
+                "keybind.classic_only",
+                &path,
+                format!(
+                    "L'action « {} » n'a pas d'équivalent connu en Lua : elle ne marche qu'avec Hyprland 0.53/0.54 (Ubuntu 26.04). Écris-la en Lua (hl.dsp.…) pour Hyprland 0.55 et plus.",
+                    k.action.trim()
+                ),
+                format!(
+                    "Action “{}” has no known Lua equivalent: it only works with Hyprland 0.53/0.54 (Ubuntu 26.04). Write it in Lua (hl.dsp.…) for Hyprland 0.55 and later.",
+                    k.action.trim()
+                ),
+            ),
+            KeyNote::LuaOnly if minor.is_none_or(|m| m < 55) => r.warn(
+                "keybind.lua_only",
+                &path,
+                format!("L'action Lua « {} » ne marche qu'avec Hyprland 0.55 et plus.", k.action.trim()),
+                format!("Lua action “{}” only works with Hyprland 0.55 and later.", k.action.trim()),
+            ),
+            _ => {}
+        }
+    }
 }
 
 fn validate_dotfiles(recipe: &Recipe, r: &mut Report) {
@@ -1288,5 +1586,93 @@ mod tests {
         assert!(code("kernel.cmdline_core", Level::Warning));
         assert!(code("kernel.blacklist_rootfs", Level::Error), "btrfs is the root file system");
         assert!(code("kernel.blacklist_storage", Level::Warning));
+    }
+
+    #[test]
+    fn effects_animations_and_keybindings() {
+        let c = Catalog::get();
+        let mut rec = Recipe::from_theme("catppuccin");
+        rec.users[0].password = Some("secret".into());
+        rec.base.distro = Distro::Ubuntu;
+        rec.base.release = "resolute".into();
+        rec.appearance.windows.border_active = vec!["#ffffff".into()];
+        let an = &mut rec.appearance.animations;
+        an.enabled = true;
+        an.border_loop = true;
+        an.curves = vec![Curve { name: "jelly".into(), kind: CurveKind::Spring, ..Default::default() }];
+        an.events = vec![
+            AnimEvent { leaf: AnimLeaf::WindowsIn, style: "fade".into(), curve: "nope".into(), ..Default::default() },
+            AnimEvent { leaf: AnimLeaf::WindowsIn, curve: "jelly".into(), ..Default::default() },
+        ];
+        rec.appearance.effects.blur_style = BlurStyle::Aurora;
+        rec.appearance.effects.glow = true;
+        rec.keybinds.custom = vec![Keybind { keys: "$mod, Q".into(), action: "hl.dsp.window.pin()".into() }];
+        let issues = validate(&rec, c);
+        let codes: Vec<&str> = issues.iter().map(|i| i.code.as_str()).collect();
+        for code in [
+            "curve.spring_old",
+            "anim.style",
+            "anim.curve",
+            "anim.duplicate",
+            "anim.border_loop",
+            "fx.needs_057",
+            "fx.needs_055",
+            "keybind.replaces",
+            "keybind.lua_only",
+        ] {
+            assert!(codes.contains(&code), "{code} missing: {codes:?}");
+        }
+        assert!(!has_errors(&issues), "{issues:#?}");
+
+        // On Arch (Hyprland 0.57), the same recipe needs none of the version notes.
+        rec.base.distro = Distro::Arch;
+        rec.base.release = String::new();
+        let codes: Vec<String> = validate(&rec, c).into_iter().map(|i| i.code).collect();
+        for code in ["curve.spring_old", "fx.needs_057", "fx.needs_055", "keybind.lua_only"] {
+            assert!(!codes.iter().any(|c| c == code), "{code} on Arch: {codes:?}");
+        }
+    }
+
+    #[test]
+    fn wallpaper_modes() {
+        let c = Catalog::get();
+        let codes = |rec: &Recipe| -> Vec<String> { validate(rec, c).into_iter().map(|i| i.code).collect() };
+        let mut rec = Recipe::from_theme("catppuccin");
+        rec.users[0].password = Some("secret".into());
+        let bg = &mut rec.appearance.background;
+        bg.mode = WallpaperMode::Slideshow;
+        let got = codes(&rec);
+        assert!(got.contains(&"background.slides_empty".to_string()), "{got:?}");
+
+        let bg = &mut rec.appearance.background;
+        bg.slides = vec!["builtin:nope".into(), "/nowhere/slide.png".into(), "builtin:nord".into()];
+        let issues = validate(&rec, c);
+        let errors: Vec<_> =
+            issues.iter().filter(|i| i.level == Level::Error).map(|i| (i.code.as_str(), i.path.as_str())).collect();
+        assert!(errors.contains(&("background.slide_unknown", "appearance.background.slides[0]")), "{errors:?}");
+        assert!(errors.contains(&("background.slide_missing", "appearance.background.slides[1]")), "{errors:?}");
+        assert_eq!(errors.len(), 2, "{errors:?}");
+
+        let bg = &mut rec.appearance.background;
+        bg.mode = WallpaperMode::Animated;
+        bg.video = "/nowhere/loop.mp4".into();
+        assert!(codes(&rec).contains(&"background.video_missing".to_string()));
+        rec.appearance.background.video = "/nowhere/loop.txt".into();
+        assert!(codes(&rec).contains(&"background.video_format".to_string()));
+        rec.appearance.background.video.clear();
+        rec.appearance.background.fps = 120;
+        let got = codes(&rec);
+        assert!(got.contains(&"background.fps_high".to_string()), "{got:?}");
+        assert!(!got.iter().any(|c| c == "background.live_unavailable"));
+
+        // Debian has no Quickshell; Plasma has its own wallpapers.
+        rec.base.distro = Distro::Debian;
+        let got = codes(&rec);
+        assert!(got.contains(&"background.live_unavailable".to_string()), "{got:?}");
+        rec.appearance.background.mode = WallpaperMode::Slideshow;
+        rec.appearance.background.slides = vec!["builtin:nord".into()];
+        assert!(codes(&rec).contains(&"background.slideshow_basic".to_string()));
+        rec.desktop.environment = Environment::Plasma;
+        assert!(codes(&rec).contains(&"background.hyprland_only".to_string()));
     }
 }
