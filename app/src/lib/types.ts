@@ -49,6 +49,7 @@ export interface Recipe {
     };
     animations: Animations;
     effects: Effects;
+    background: Background;
     icons: { icon_theme: string; cursor_theme: string; cursor_size: number; gtk_theme: string };
     terminal: { opacity: number; padding: number; fastfetch_logo: string; fastfetch_style: string; fastfetch_image: string; fetch_on_open: boolean };
     boot: { plymouth: boolean; plymouth_theme: string; quiet: boolean };
@@ -189,4 +190,11 @@ export interface Effects {
   blur_brightness: number; blur_vibrancy: number; blur_xray: boolean; blur_popups: boolean; blur_layers: string[];
   rounding_power: number; shadow_color: string; shadow_offset: [number, number]; shadow_power: number; dim_strength: number;
   glow: boolean; glow_range: number; glow_color: string; wobble: boolean; wobble_intensity: number; motion_blur: boolean;
+}
+/** How the wallpaper moves: a still image, a slideshow, an animated scene or video, or effects reacting to the sound. */
+export interface Background {
+  mode: 'image' | 'slideshow' | 'animated' | 'reactive';
+  slides: string[]; interval_min: number; shuffle: boolean; transition: 'fade' | 'slide' | 'zoom' | 'none'; transition_ms: number;
+  video: string; scene: 'aurora' | 'waves' | 'particles' | 'gradient' | 'orbs'; speed: number;
+  reactive: 'bars' | 'wave' | 'pulse' | 'glow'; sensitivity: number; fps: number; pause_fullscreen: boolean;
 }

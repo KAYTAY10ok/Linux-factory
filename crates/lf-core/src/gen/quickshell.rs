@@ -22,9 +22,35 @@ const TEMPLATES: &[(&str, &str)] = &[
     ("Dock.qml", include_str!("../../templates/quickshell/Dock.qml")),
 ];
 
+/// The live wallpaper's files, written when Quickshell draws the wallpaper.
+const WALLPAPER_TEMPLATES: &[(&str, &str)] = &[
+    ("Wallpaper.qml", include_str!("../../templates/quickshell/Wallpaper.qml")),
+    ("WallpaperSlideshow.qml", include_str!("../../templates/quickshell/WallpaperSlideshow.qml")),
+    ("WallpaperScene.qml", include_str!("../../templates/quickshell/WallpaperScene.qml")),
+    ("WallpaperReactive.qml", include_str!("../../templates/quickshell/WallpaperReactive.qml")),
+    ("WallpaperVideo.qml", include_str!("../../templates/quickshell/WallpaperVideo.qml")),
+];
+
 pub fn generate(ctx: &Ctx, files: &mut Files) {
     for (name, body) in TEMPLATES {
         files.home(&format!(".config/quickshell/{name}"), *body);
+    }
+    if ctx.comps.live_wallpaper {
+        for (name, body) in WALLPAPER_TEMPLATES {
+            files.home(&format!(".config/quickshell/{name}"), *body);
+        }
+        let bg = &ctx.recipe.appearance.background;
+        if bg.mode == WallpaperMode::Reactive {
+            let bars = if matches!(bg.reactive, ReactiveStyle::Bars | ReactiveStyle::Wave) { 64 } else { 16 };
+            files.home(
+                ".config/cava/lf-wallpaper.conf",
+                format!(
+                    "{}# Raw output consumed by the reactive wallpaper.\n[general]\nframerate = {}\nbars = {bars}\n\n[input]\nmethod = pipewire\nsource = auto\n\n[output]\nmethod = raw\nraw_target = /dev/stdout\ndata_format = ascii\nascii_max_range = 100\nbar_delimiter = 59\nframe_delimiter = 10\n\n[smoothing]\nnoise_reduction = 60\n",
+                    ctx.header("#"),
+                    bg.fps.clamp(5, 60)
+                ),
+            );
+        }
     }
     files.home(".config/quickshell/Theme.qml", theme_qml(ctx));
     files.home(".config/quickshell/shell.qml", shell_qml(ctx));
@@ -131,6 +157,29 @@ fn shell_qml(ctx: &Ctx) -> String {
     let variants = |body: &str| {
         format!("    Variants {{\n        model: Quickshell.screens\n        delegate: Component {{\n{body}        }}\n    }}\n")
     };
+
+    if ctx.comps.live_wallpaper {
+        let bg = &r.appearance.background;
+        let list = |l: &[String]| l.iter().map(|p| format!("\"{}\"", esc(p))).collect::<Vec<_>>().join(", ");
+        let body = format!(
+            "            Wallpaper {{\n                property var modelData\n                modelScreen: modelData\n                mode: \"{mode}\"\n                still: \"{still}\"\n                slides: [{slides}]\n                intervalMin: {interval}\n                shuffle: {shuffle}\n                transition: \"{transition}\"\n                transitionMs: {tms}\n                video: \"{video}\"\n                scene: \"{scene}\"\n                speed: {speed}\n                reactive: \"{reactive}\"\n                sensitivity: {sens}\n                fps: {fps}\n                pauseFullscreen: {pause}\n            }}\n",
+            mode = bg.mode,
+            still = esc(&ctx.wallpaper),
+            slides = list(&ctx.slides),
+            interval = bg.interval_min,
+            shuffle = bg.shuffle,
+            transition = bg.transition,
+            tms = bg.transition_ms,
+            video = esc(ctx.video.as_deref().unwrap_or("")),
+            scene = bg.scene,
+            speed = bg.speed,
+            reactive = bg.reactive,
+            sens = bg.sensitivity,
+            fps = bg.fps,
+            pause = bg.pause_fullscreen,
+        );
+        s.push_str(&variants(&body));
+    }
 
     if ctx.comps.bar_engine == Some(BarEngine::Quickshell) {
         let list = |mods: &[BarModule]| mods.iter().map(|m| format!("\"{m}\"")).collect::<Vec<_>>().join(", ");

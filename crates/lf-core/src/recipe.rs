@@ -160,6 +160,23 @@ string_enum!(WidgetKind {
     Visualizer = "visualizer", Notes = "notes", Quote = "quote", Image = "image",
 } default Clock);
 string_enum!(WidgetStyle { Glass = "glass", Solid = "solid", Transparent = "transparent" } default Glass);
+string_enum!(
+    /// How the wallpaper is shown.
+    WallpaperMode { Image = "image", Slideshow = "slideshow", Animated = "animated", Reactive = "reactive" } default Image
+);
+string_enum!(
+    /// A built-in animated wallpaper, drawn live in the wallpaper's colors.
+    Scene { Aurora = "aurora", Waves = "waves", Particles = "particles", Gradient = "gradient", Orbs = "orbs" } default Aurora
+);
+string_enum!(
+    /// Change from one slideshow image to the next.
+    SlideTransition { Fade = "fade", Slide = "slide", Zoom = "zoom", None = "none" } default Fade
+);
+string_enum!(
+    /// What a reactive wallpaper draws with the sound playing.
+    ReactiveStyle { Bars = "bars", Wave = "wave", Pulse = "pulse", Glow = "glow" } default Bars
+);
+
 string_enum!(Placement { Tile = "tile", Float = "float" } default Tile);
 string_enum!(Filesystem { Ext4 = "ext4", Btrfs = "btrfs", Xfs = "xfs" } default Btrfs);
 string_enum!(Bootloader { SystemdBoot = "systemd-boot", Grub = "grub", Limine = "limine" } default SystemdBoot);
@@ -893,6 +910,8 @@ pub struct Appearance {
     pub windows: WindowStyle,
     pub animations: Animations,
     pub effects: Effects,
+    /// Still image, slideshow, animated or reacting to the sound.
+    pub background: Background,
     pub icons: Icons,
     pub terminal: TerminalStyle,
     pub boot: BootStyle,
@@ -909,9 +928,58 @@ impl Default for Appearance {
             windows: WindowStyle::default(),
             animations: Animations::default(),
             effects: Effects::default(),
+            background: Background::default(),
             icons: Icons::default(),
             terminal: TerminalStyle::default(),
             boot: BootStyle::default(),
+        }
+    }
+}
+
+/// How the wallpaper (`appearance.wallpaper`) is shown. Slideshows, animated
+/// and reactive wallpapers are drawn by Quickshell (Arch, Fedora); elsewhere
+/// a slideshow switches images without a transition and the others stay still.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(default)]
+pub struct Background {
+    pub mode: WallpaperMode,
+    /// Slideshow: more images (`builtin:<id>` or paths), after the wallpaper.
+    pub slides: Vec<String>,
+    /// Slideshow: minutes per image.
+    pub interval_min: u32,
+    pub shuffle: bool,
+    pub transition: SlideTransition,
+    pub transition_ms: u32,
+    /// Animated: a video (MP4, WebM, MKV) or GIF file. Empty: the built-in `scene`.
+    pub video: String,
+    pub scene: Scene,
+    /// Animated and reactive: speed of the motion, 1.0 = normal.
+    pub speed: f32,
+    /// Reactive: what reacts to the sound, drawn over the wallpaper.
+    pub reactive: ReactiveStyle,
+    /// Reactive: how strongly it reacts, 1.0 = normal.
+    pub sensitivity: f32,
+    /// Frames per second of scenes and reactive effects (lower saves battery).
+    pub fps: u32,
+    /// Stop moving while a window is fullscreen.
+    pub pause_fullscreen: bool,
+}
+impl Default for Background {
+    fn default() -> Self {
+        Background {
+            mode: WallpaperMode::Image,
+            slides: vec![],
+            interval_min: 10,
+            shuffle: false,
+            transition: SlideTransition::Fade,
+            transition_ms: 900,
+            video: String::new(),
+            scene: Scene::Aurora,
+            speed: 1.0,
+            reactive: ReactiveStyle::Bars,
+            sensitivity: 1.0,
+            fps: 30,
+            pause_fullscreen: true,
         }
     }
 }
@@ -1449,6 +1517,13 @@ impl Recipe {
         for e in &mut an.events {
             e.duration_ms = e.duration_ms.clamp(10, 10_000);
         }
+        let bg = &mut self.appearance.background;
+        bg.interval_min = bg.interval_min.clamp(1, 24 * 60);
+        bg.transition_ms = bg.transition_ms.min(10_000);
+        bg.speed = bg.speed.clamp(0.05, 10.0);
+        bg.sensitivity = bg.sensitivity.clamp(0.1, 5.0);
+        bg.fps = bg.fps.clamp(5, 144);
+        bg.slides.retain(|s| !s.trim().is_empty());
         let fx = &mut self.appearance.effects;
         fx.rounding_power = fx.rounding_power.clamp(1.0, 10.0);
         fx.shadow_power = fx.shadow_power.clamp(1, 4);

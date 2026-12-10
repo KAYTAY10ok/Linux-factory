@@ -94,6 +94,7 @@
     package: 'M21 8l-9-5-9 5 9 5zM3 8v8l9 5 9-5V8M12 13v8M7.5 5.5l9 5',
     chevDown: 'M6 9l6 6 6-6',
     chevRight: 'M9 6l6 6-6 6',
+    chevLeft: 'M15 6l-6 6 6 6',
     split: 'M4 4h16v16H4zM12 4v16',
     bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
     refresh: 'M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4',

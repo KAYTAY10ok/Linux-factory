@@ -171,6 +171,8 @@ pub fn stack(recipe: &Recipe, catalog: &Catalog, bc: &BuildContext) -> Stack {
         palette: bc.palette.clone(),
         term: vec![],
         wallpaper: String::new(),
+        slides: vec![],
+        video: None,
         fastfetch_image: None,
     };
     let units = system::enabled_units(&ctx);

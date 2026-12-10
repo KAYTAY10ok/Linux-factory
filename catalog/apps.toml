@@ -59,6 +59,16 @@ debian = "none"
 ubuntu = "none"
 fedora = "copr:errornointernet/quickshell:quickshell"
 
+[apps.qt-multimedia]
+name = "Qt Multimedia"
+category = "desktop"
+hidden = true
+desc = { fr = "Lecture des fonds d'écran vidéo (Quickshell)", en = "Plays video wallpapers (Quickshell)" }
+arch = ["qt6-multimedia", "qt6-multimedia-ffmpeg"]
+fedora = ["qt6-qtmultimedia"]
+debian = "none"
+ubuntu = "none"
+
 [apps.cava]
 name = "Cava"
 category = "ricing"

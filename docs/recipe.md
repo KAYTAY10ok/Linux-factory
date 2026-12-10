@@ -202,11 +202,47 @@ packages, units and files for each component; `--json` for scripts).
 | `[appearance.colors]` | `background`, `surface`, `foreground`, `muted`, `accent`, `accent2`, `urgent` (`#rrggbb` or `#rrggbbaa`), optional `terminal` (16 ANSI colors, derived otherwise). |
 | `[appearance.fonts]` | `ui`, `mono`, `ui_size`, `mono_size` |
 | `[appearance.windows]` | `layout` (`dwindle`, `master`), `gaps_in`, `gaps_out`, `border_width`, `rounding` (0 = square), `border_active` (one color or a gradient list), `border_angle`, `border_inactive`, `opacity_active`, `opacity_inactive`, `blur`, `blur_size`, `blur_passes`, `shadow`, `shadow_range`, `dim_inactive`, `snap` (floating windows snap to each other and to the screen edges) |
+| `[appearance.background]` | `mode` (`image`, `slideshow`, `animated`, `reactive`) and its settings: see [Live wallpapers](#live-wallpapers) |
 | `[appearance.animations]` | `enabled`, `preset` (`smooth`, `snappy`, `bouncy`, `slide`, `fade`, `none`), `speed`, `window` (`popin`, `slide`, `fade`, `gnomed`), `workspace` (`slide`, `slidevert`, `fade`, `slidefade`, `slidefadevert`), `layers` (`fade`, `slide`, `popin`: bar, dock, widgets, launcher, notifications), `border_loop` + `border_loop_seconds` (the border gradient turns), `curves` and `events` (see [Effects and animations](#effects-and-animations)) |
 | `[appearance.effects]` | `blur_style` (`classic`, `frost`, `prism`, `acrylic`, `aurora`, `haze`, `ripple`, `drops`, `water`, `heat_shimmer`, `fluid_jar`), `blur_speed`, `blur_intensity`, `blur_noise`, `blur_contrast`, `blur_brightness`, `blur_vibrancy`, `blur_xray`, `blur_popups`, `blur_layers` (`bar`, `dock`, `widgets`, `launcher`, `notifications`), `rounding_power` (2 round, 3–4 squircle), `shadow_color`, `shadow_offset` (`[x, y]`), `shadow_power` (1–4), `dim_strength`, `glow`, `glow_range`, `glow_color`, `wobble`, `wobble_intensity`, `motion_blur` |
 | `[appearance.icons]` | `icon_theme`, `gtk_theme`, `cursor_theme`, `cursor_size` |
 | `[appearance.terminal]` | `opacity`, `padding`, `fastfetch_logo` (`distro`, `small`, `image`, `none`), `fastfetch_style` (`classic`, `icons`, `tree`, `boxed`, `minimal`), `fastfetch_image`, `fetch_on_open` |
 | `[appearance.boot]` | `plymouth`, `plymouth_theme`, `quiet` |
+
+### Live wallpapers
+
+`[appearance.background]` sets how the wallpaper moves. `wallpaper` stays the
+still image: the first image of a slideshow, the image under a scene or the
+sound-reactive effects, and the one shown at once while the motion starts.
+
+```toml
+[appearance.background]
+mode = "slideshow"          # image, slideshow, animated, reactive
+slides = ["builtin:nord", "/home/me/Pictures/peaks.jpg"]   # after the wallpaper
+interval_min = 10           # minutes per image (1–1440)
+shuffle = false
+transition = "fade"         # fade, slide, zoom, none
+transition_ms = 900
+
+# mode = "animated": a built-in scene, drawn in the theme's colors…
+scene = "aurora"            # aurora, waves, particles, gradient, orbs
+# …or a looped, muted video or GIF (MP4, WebM, MKV, MOV), copied into the image
+video = ""
+speed = 1.0                 # 0.05–10
+
+# mode = "reactive": effects over the wallpaper that follow the sound (cava, PipeWire)
+reactive = "bars"           # bars, wave, pulse, glow
+sensitivity = 1.0           # 0.1–5
+
+fps = 30                    # scenes and reactive effects (5–144); fewer saves battery
+pause_fullscreen = true     # freeze while a window is fullscreen
+```
+
+The motion runs in Quickshell on Hyprland's background layer, so it needs
+Hyprland and a distribution that packages Quickshell: Arch or Fedora. On
+Debian and Ubuntu a slideshow still changes images (with swaybg, without a
+transition), and animated or reactive wallpapers fall back to the still image;
+`lf validate` says so.
 
 ### Effects and animations
 

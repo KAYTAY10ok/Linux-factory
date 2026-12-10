@@ -5,6 +5,7 @@
   import DockView from './DockView.svelte';
   import TermContent from './TermContent.svelte';
   import WidgetView from './WidgetView.svelte';
+  import LiveWallpaper from './LiveWallpaper.svelte';
   import { app, goTo, palette, tr, wallpaperUrl } from '../../lib/state.svelte';
   import { drag, dropzone, track } from '../../lib/drag.svelte';
   import { WIDGETS, clamp, newWidgetId, round3 } from '../../lib/modules';
@@ -266,6 +267,9 @@
         role="application"
         aria-label={tr('Aperçu du bureau', 'Desktop preview')}
       >
+        {#if r.appearance.background.mode !== 'image'}
+          <LiveWallpaper bg={r.appearance.background} pal={p} still={wallUrl} />
+        {/if}
         <!-- Widgets live on the background layer, under windows. -->
         {#each r.widgets as w (w.id)}
           <div

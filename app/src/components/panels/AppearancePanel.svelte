@@ -7,23 +7,15 @@
   import ColorField from '../ui/ColorField.svelte';
   import Segmented from '../ui/Segmented.svelte';
   import Icon from '../Icon.svelte';
-  import { app, goTo, palette, toast, tr, wallpaperUrl } from '../../lib/state.svelte';
-  import { call, isTauri, pickFile } from '../../lib/api';
+  import WallpaperSection from './WallpaperSection.svelte';
+  import { app, goTo, palette, toast, tr } from '../../lib/state.svelte';
+  import { call, pickFile } from '../../lib/api';
   import type { Palette } from '../../lib/types';
 
   const r = $derived(app.recipe);
   const a = $derived(r.appearance);
   const w = $derived(a.windows);
 
-  let thumbs: Record<string, string> = $state({});
-  $effect(() => {
-    for (const wp of app.catalog?.wallpapers ?? []) wallpaperUrl(`builtin:${wp.id}`).then((u) => (thumbs[wp.id] = u));
-  });
-
-  async function chooseImage() {
-    const path = await pickFile({ title: tr('Choisir une image', 'Choose an image'), filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'svg'] }] });
-    if (path) a.wallpaper = path;
-  }
   async function chooseFetchImage() {
     const path = await pickFile({ title: tr('Image pour fastfetch', 'Image for fastfetch'), filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }] });
     if (path) a.terminal.fastfetch_image = path;
@@ -50,15 +42,7 @@
   const effective = $derived(palette());
 </script>
 
-<Section title={tr('Fond d’écran', 'Wallpaper')} hint={isTauri ? tr('Astuce : glisse une image depuis ton explorateur de fichiers sur la fenêtre.', 'Tip: drag an image from your file manager onto the window.') : ''}>
-  <div class="walls">
-    {#each app.catalog?.wallpapers ?? [] as wp}
-      <button class="wall" class:on={a.wallpaper === `builtin:${wp.id}`} style="background-image:url({thumbs[wp.id] ?? ''})" title={wp.name} onclick={() => (a.wallpaper = `builtin:${wp.id}`)}></button>
-    {/each}
-    <button class="wall add" class:on={!a.wallpaper.startsWith('builtin:')} onclick={chooseImage} title={tr('Mon image…', 'My image…')}><Icon name="image" size={20} /></button>
-  </div>
-  {#if !a.wallpaper.startsWith('builtin:')}<Row label={tr('Fichier', 'File')}><input bind:value={a.wallpaper} spellcheck="false" /></Row>{/if}
-</Section>
+<WallpaperSection />
 
 <Section title={tr('Couleurs', 'Colors')}>
   <Segmented bind:value={a.dark} options={[{ value: true, label: tr('Sombre', 'Dark') }, { value: false, label: tr('Clair', 'Light') }]} />
@@ -149,10 +133,6 @@
 </Section>
 
 <style>
-  .walls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-  .wall { aspect-ratio: 16 / 10; border-radius: var(--r); border: 2px solid transparent; background-size: cover; background-position: center; cursor: pointer; background-color: var(--bg-2); color: var(--fg-2); display: grid; place-items: center; }
-  .wall.on { border-color: var(--accent); }
-  .wall.add { border: 1px dashed var(--line-2); }
   .sw-row { display: flex; gap: 4px; }
   .sw-row span { flex: 1; height: 22px; border-radius: var(--r); border: 1px solid rgba(255, 255, 255, 0.1); }
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 10px; border-radius: var(--r); border: 1px solid var(--line-2); background: var(--bg-2); color: var(--fg); cursor: pointer; font-size: 12.5px; }

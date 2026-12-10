@@ -143,6 +143,25 @@
             "workspace": "slide"
           }
         },
+        "background": {
+          "$ref": "#/$defs/Background",
+          "default": {
+            "fps": 30,
+            "interval_min": 10,
+            "mode": "image",
+            "pause_fullscreen": true,
+            "reactive": "bars",
+            "scene": "aurora",
+            "sensitivity": 1.0,
+            "shuffle": false,
+            "slides": [],
+            "speed": 1.0,
+            "transition": "fade",
+            "transition_ms": 900,
+            "video": ""
+          },
+          "description": "Still image, slideshow, animated or reacting to the sound."
+        },
         "boot": {
           "$ref": "#/$defs/BootStyle",
           "default": {
@@ -307,6 +326,83 @@
         "yay"
       ],
       "type": "string"
+    },
+    "Background": {
+      "description": "How the wallpaper (`appearance.wallpaper`) is shown. Slideshows, animated\nand reactive wallpapers are drawn by Quickshell (Arch, Fedora); elsewhere\na slideshow switches images without a transition and the others stay still.",
+      "properties": {
+        "fps": {
+          "default": 30,
+          "description": "Frames per second of scenes and reactive effects (lower saves battery).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "interval_min": {
+          "default": 10,
+          "description": "Slideshow: minutes per image.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "mode": {
+          "$ref": "#/$defs/WallpaperMode",
+          "default": "image"
+        },
+        "pause_fullscreen": {
+          "default": true,
+          "description": "Stop moving while a window is fullscreen.",
+          "type": "boolean"
+        },
+        "reactive": {
+          "$ref": "#/$defs/ReactiveStyle",
+          "default": "bars",
+          "description": "Reactive: what reacts to the sound, drawn over the wallpaper."
+        },
+        "scene": {
+          "$ref": "#/$defs/Scene",
+          "default": "aurora"
+        },
+        "sensitivity": {
+          "default": 1.0,
+          "description": "Reactive: how strongly it reacts, 1.0 = normal.",
+          "format": "float",
+          "type": "number"
+        },
+        "shuffle": {
+          "default": false,
+          "type": "boolean"
+        },
+        "slides": {
+          "default": [],
+          "description": "Slideshow: more images (`builtin:<id>` or paths), after the wallpaper.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "speed": {
+          "default": 1.0,
+          "description": "Animated and reactive: speed of the motion, 1.0 = normal.",
+          "format": "float",
+          "type": "number"
+        },
+        "transition": {
+          "$ref": "#/$defs/SlideTransition",
+          "default": "fade"
+        },
+        "transition_ms": {
+          "default": 900,
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "video": {
+          "default": "",
+          "description": "Animated: a video (MP4, WebM, MKV) or GIF file. Empty: the built-in `scene`.",
+          "type": "string"
+        }
+      },
+      "type": "object"
     },
     "Bar": {
       "properties": {
@@ -1678,6 +1774,27 @@
       ],
       "type": "string"
     },
+    "ReactiveStyle": {
+      "description": "What a reactive wallpaper draws with the sound playing.",
+      "enum": [
+        "bars",
+        "wave",
+        "pulse",
+        "glow"
+      ],
+      "type": "string"
+    },
+    "Scene": {
+      "description": "A built-in animated wallpaper, drawn live in the wallpaper's colors.",
+      "enum": [
+        "aurora",
+        "waves",
+        "particles",
+        "gradient",
+        "orbs"
+      ],
+      "type": "string"
+    },
     "SecProfile": {
       "enum": [
         "standard",
@@ -1785,6 +1902,16 @@
         "bash",
         "zsh",
         "fish"
+      ],
+      "type": "string"
+    },
+    "SlideTransition": {
+      "description": "Change from one slideshow image to the next.",
+      "enum": [
+        "fade",
+        "slide",
+        "zoom",
+        "none"
       ],
       "type": "string"
     },
@@ -2077,6 +2204,16 @@
       },
       "type": "object"
     },
+    "WallpaperMode": {
+      "description": "How the wallpaper is shown.",
+      "enum": [
+        "image",
+        "slideshow",
+        "animated",
+        "reactive"
+      ],
+      "type": "string"
+    },
     "Widget": {
       "description": "A desktop widget. Position and size are fractions (0..1) of the screen so\nlayouts adapt to any resolution.",
       "properties": {
@@ -2293,6 +2430,21 @@
           "speed": 1.0,
           "window": "popin",
           "workspace": "slide"
+        },
+        "background": {
+          "fps": 30,
+          "interval_min": 10,
+          "mode": "image",
+          "pause_fullscreen": true,
+          "reactive": "bars",
+          "scene": "aurora",
+          "sensitivity": 1.0,
+          "shuffle": false,
+          "slides": [],
+          "speed": 1.0,
+          "transition": "fade",
+          "transition_ms": 900,
+          "video": ""
         },
         "boot": {
           "plymouth": true,

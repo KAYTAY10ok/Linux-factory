@@ -21,6 +21,12 @@ pub fn generate(ctx: &Ctx, files: &mut Files) {
     files.home_exec(".config/hypr/scene.sh", scene_script(ctx));
     files.root_exec(&format!("{LF_LIB}/hypr-do"), HYPR_DO);
     files.root_exec(&format!("{LF_LIB}/hyprland-session"), HYPRLAND_SESSION);
+    if ctx.recipe.appearance.background.mode == WallpaperMode::Slideshow
+        && !ctx.comps.live_wallpaper
+        && ctx.slides.len() > 1
+    {
+        files.root_exec(&format!("{LF_LIB}/wallpaper-slideshow"), slideshow_script(ctx));
+    }
     match ctx.comps.lock_screen {
         LockScreen::Hyprlock => files.home(".config/hypr/hyprlock.conf", hyprlock_conf(ctx)),
         LockScreen::Swaylock => files.home(".config/swaylock/config", swaylock_conf(ctx)),
@@ -200,6 +206,7 @@ struct LayerRule {
     blur_popups: bool,
     ignore_alpha: Option<f32>,
     animation: String,
+    no_anim: bool,
 }
 
 /// A Hyprland action, written in both languages.
@@ -607,7 +614,13 @@ impl Model {
         // Autostart.
         let auto = &mut m.autostart;
         auto.push("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP HYPRLAND_INSTANCE_SIGNATURE".into());
-        auto.push(format!("swaybg -i {} -m fill", ctx.wallpaper));
+        if r.appearance.background.mode == WallpaperMode::Slideshow && !ctx.comps.live_wallpaper && ctx.slides.len() > 1
+        {
+            auto.push(format!("{LF_LIB}/wallpaper-slideshow"));
+        } else {
+            // Also under a live wallpaper: shown at once, and if Quickshell stops.
+            auto.push(format!("swaybg -i {} -m fill", ctx.wallpaper));
+        }
         if let Some(BarEngine::Waybar) = ctx.comps.bar_engine {
             auto.push("waybar".into());
         }
@@ -889,6 +902,19 @@ impl Model {
                 blur_popups: blur && fx.blur_popups,
                 ignore_alpha: blur.then_some(0.0),
                 animation: anim.into(),
+                no_anim: false,
+            });
+        }
+        if ctx.comps.live_wallpaper {
+            // The live wallpaper is there from the start, without sliding in.
+            self.layer_rules.push(LayerRule {
+                name: "lf-wallpaper".into(),
+                namespace: "^(lf-wallpaper)$".into(),
+                blur: false,
+                blur_popups: false,
+                ignore_alpha: None,
+                animation: String::new(),
+                no_anim: true,
             });
         }
     }
@@ -965,6 +991,9 @@ impl Model {
                 }
                 if !l.animation.is_empty() {
                     effects.push(format!("animation {}", l.animation));
+                }
+                if l.no_anim {
+                    effects.push("no_anim on".to_string());
                 }
                 let _ = writeln!(s, "layerrule = {}, match:namespace {}", effects.join(", "), l.namespace);
             }
@@ -1093,6 +1122,9 @@ impl Model {
                 }
                 if !l.animation.is_empty() {
                     fields.push(format!("animation = {}", lua_str(&l.animation)));
+                }
+                if l.no_anim {
+                    fields.push("no_anim = true".into());
                 }
                 let _ = writeln!(s, "hl.layer_rule({{ {} }})", fields.join(", "));
             }
@@ -1241,6 +1273,22 @@ pub fn hyprland_lua(ctx: &Ctx) -> String {
 }
 
 /// Shell command executed for a startup-scene entry.
+/// Slideshow without Quickshell: swaybg shows each image, the next one starts
+/// before the previous one stops, so the screen never goes blank.
+fn slideshow_script(ctx: &Ctx) -> String {
+    let bg = &ctx.recipe.appearance.background;
+    let mut s = String::from("#!/bin/sh\n");
+    s.push_str(&ctx.header("#"));
+    let _ = write!(
+        s,
+        "interval={secs}\nshuffle={shuffle}\nlist=$(mktemp)\ntrap 'rm -f \"$list\"; kill $current 2>/dev/null' EXIT INT TERM\ncurrent=\"\"\nwhile :; do\n  printf '%s\\n' {images} >\"$list\"\n  if [ \"$shuffle\" = 1 ] && command -v shuf >/dev/null; then shuf -o \"$list\" \"$list\"; fi\n  while IFS= read -r img; do\n    swaybg -i \"$img\" -m fill </dev/null &\n    next=$!\n    sleep 1\n    [ -n \"$current\" ] && kill \"$current\" 2>/dev/null\n    current=$next\n    sleep \"$interval\"\n  done <\"$list\"\ndone\n",
+        secs = u64::from(bg.interval_min.max(1)) * 60,
+        shuffle = u8::from(bg.shuffle),
+        images = ctx.slides.iter().map(|p| sh_quote(p)).collect::<Vec<_>>().join(" "),
+    );
+    s
+}
+
 pub fn scene_command(ctx: &Ctx, st: &StartupApp) -> String {
     let app = startup_app_id(ctx.catalog, &st.command).and_then(|id| ctx.catalog.app(id).map(|a| (id, a)));
     let is_bare_id = app.is_some_and(|(id, _)| st.command.trim() == id);
