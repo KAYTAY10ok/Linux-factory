@@ -561,6 +561,7 @@ export const SECTIONS: { id: string; group: 'system' | 'session' | 'output'; ico
   { id: 'apps', group: 'system', icon: 'apps', fr: 'Logiciels', en: 'Software', keys: ['packages', 'system.package_manager'] },
   { id: 'desktop', group: 'session', icon: 'desktop', fr: 'Session', en: 'Session', keys: ['desktop'] },
   { id: 'appearance', group: 'session', icon: 'palette', fr: 'Apparence', en: 'Look', keys: ['appearance'] },
+  { id: 'effects', group: 'session', icon: 'sparkles', fr: 'Effets & animations', en: 'Effects & animations', keys: ['appearance.effects', 'appearance.animations', 'appearance.windows.blur', 'appearance.windows.shadow', 'appearance.windows.snap'] },
   { id: 'bar', group: 'session', icon: 'bar', fr: 'Barre', en: 'Bar', keys: ['bar'] },
   { id: 'widgets', group: 'session', icon: 'widgets', fr: 'Widgets', en: 'Widgets', keys: ['widgets'] },
   { id: 'dock', group: 'session', icon: 'dock', fr: 'Dock', en: 'Dock', keys: ['dock'] },

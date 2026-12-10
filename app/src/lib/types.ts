@@ -45,8 +45,10 @@ export interface Recipe {
       layout: string; gaps_in: number; gaps_out: number; border_width: number; rounding: number;
       border_active: string[]; border_inactive: string; border_angle: number; opacity_active: number; opacity_inactive: number;
       blur: boolean; blur_size: number; blur_passes: number; shadow: boolean; shadow_range: number; dim_inactive: boolean;
+      snap: boolean;
     };
-    animations: { enabled: boolean; preset: string; speed: number; window: string; workspace: string };
+    animations: Animations;
+    effects: Effects;
     icons: { icon_theme: string; cursor_theme: string; cursor_size: number; gtk_theme: string };
     terminal: { opacity: number; padding: number; fastfetch_logo: string; fastfetch_style: string; fastfetch_image: string; fetch_on_open: boolean };
     boot: { plymouth: boolean; plymouth_theme: string; quiet: boolean };
@@ -173,3 +175,18 @@ export type Selection =
   | { kind: 'bar' }
   | { kind: 'dock' }
   | null;
+
+/** A custom animation curve: bezier (`points`) or spring. */
+export interface Curve { name: string; kind: 'bezier' | 'spring'; points: [number, number, number, number]; mass: number; stiffness: number; damping: number }
+/** One Hyprland animation set by hand. */
+export interface AnimEvent { leaf: string; enabled: boolean; duration_ms: number; curve: string; style: string }
+export interface Animations {
+  enabled: boolean; preset: string; speed: number; window: string; workspace: string; layers: string;
+  border_loop: boolean; border_loop_seconds: number; curves: Curve[]; events: AnimEvent[];
+}
+export interface Effects {
+  blur_style: string; blur_speed: number; blur_intensity: number; blur_noise: number; blur_contrast: number;
+  blur_brightness: number; blur_vibrancy: number; blur_xray: boolean; blur_popups: boolean; blur_layers: string[];
+  rounding_power: number; shadow_color: string; shadow_offset: [number, number]; shadow_power: number; dim_strength: number;
+  glow: boolean; glow_range: number; glow_color: string; wobble: boolean; wobble_intensity: number; motion_blur: boolean;
+}

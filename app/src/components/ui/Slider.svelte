@@ -6,7 +6,7 @@
     step = 1,
     unit = '',
   }: { value: number; min?: number; max?: number; step?: number; unit?: string } = $props();
-  const digits = $derived(step < 1 ? (step < 0.1 ? 2 : 1) : 0);
+  const digits = $derived(step >= 1 ? 0 : Math.min(4, Math.ceil(-Math.log10(step) - 1e-9)));
 </script>
 
 <div class="slider">

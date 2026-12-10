@@ -15,6 +15,7 @@
   import AppsPanel from '../panels/AppsPanel.svelte';
   import DesktopPanel from '../panels/DesktopPanel.svelte';
   import AppearancePanel from '../panels/AppearancePanel.svelte';
+  import EffectsPanel from '../panels/EffectsPanel.svelte';
   import BarPanel from '../panels/BarPanel.svelte';
   import WidgetsPanel from '../panels/WidgetsPanel.svelte';
   import DockPanel from '../panels/DockPanel.svelte';
@@ -25,7 +26,7 @@
   const PANELS: Record<string, any> = {
     distro: DistroPanel, hardware: HardwarePanel, storage: StoragePanel, boot: BootPanel, kernel: KernelPanel,
     services: ServicesPanel, network: NetworkPanel, audio: AudioPanel, security: SecurityPanel, users: UsersPanel,
-    locale: LocalePanel, apps: AppsPanel, desktop: DesktopPanel, appearance: AppearancePanel, bar: BarPanel,
+    locale: LocalePanel, apps: AppsPanel, desktop: DesktopPanel, appearance: AppearancePanel, effects: EffectsPanel, bar: BarPanel,
     widgets: WidgetsPanel, dock: DockPanel, startup: StartupPanel, output: OutputPanel,
   };
   const s = $derived(SECTIONS.find((x) => x.id === app.section) ?? SECTIONS[0]);

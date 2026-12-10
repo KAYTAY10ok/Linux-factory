@@ -7,7 +7,7 @@
   import ColorField from '../ui/ColorField.svelte';
   import Segmented from '../ui/Segmented.svelte';
   import Icon from '../Icon.svelte';
-  import { app, palette, toast, tr, wallpaperUrl } from '../../lib/state.svelte';
+  import { app, goTo, palette, toast, tr, wallpaperUrl } from '../../lib/state.svelte';
   import { call, isTauri, pickFile } from '../../lib/api';
   import type { Palette } from '../../lib/types';
 
@@ -100,25 +100,12 @@
   <Row label={tr('Bordure inactive', 'Inactive border')}><ColorField bind:value={w.border_inactive} /></Row>
   <Row label={tr('Opacité active', 'Active opacity')}><Slider bind:value={w.opacity_active} min={0.3} max={1} step={0.01} /></Row>
   <Row label={tr('Opacité inactive', 'Inactive opacity')}><Slider bind:value={w.opacity_inactive} min={0.3} max={1} step={0.01} /></Row>
-  <Toggle bind:checked={w.blur} label={tr('Flou d’arrière-plan', 'Background blur')} />
-  {#if w.blur}
-    <Row label={tr('Taille du flou', 'Blur size')}><Slider bind:value={w.blur_size} min={1} max={20} /></Row>
-    <Row label={tr('Passes', 'Passes')}><Slider bind:value={w.blur_passes} min={1} max={6} /></Row>
-  {/if}
-  <Toggle bind:checked={w.shadow} label={tr('Ombres', 'Shadows')} />
-  {#if w.shadow}<Row label={tr('Portée', 'Range')}><Slider bind:value={w.shadow_range} min={2} max={60} unit="px" /></Row>{/if}
-  <Toggle bind:checked={w.dim_inactive} label={tr('Assombrir les fenêtres inactives', 'Dim inactive windows')} />
-</Section>
-
-<Section title={tr('Animations et transitions', 'Animations and transitions')}>
-  <Toggle bind:checked={a.animations.enabled} label={tr('Activer les animations', 'Enable animations')} />
-  {#if a.animations.enabled}
-    <Row label={tr('Style', 'Style')}><Choice bind:value={a.animations.preset} enumName="AnimPreset" /></Row>
-    <Row label={tr('Ouverture', 'Window open')}><Choice bind:value={a.animations.window} enumName="WindowAnim" /></Row>
-    <Row label={tr('Espaces', 'Workspaces')}><Choice bind:value={a.animations.workspace} enumName="WorkspaceAnim" /></Row>
-    <Row label={tr('Vitesse', 'Speed')}><Slider bind:value={a.animations.speed} min={0.25} max={3} step={0.05} unit="×" /></Row>
-    <button class="btn" onclick={() => app.animTick++}><Icon name="play" size={14} /> {tr('Prévisualiser', 'Preview')}</button>
-  {/if}
+  <button class="more" onclick={() => goTo('effects')}>
+    <Icon name="sparkles" size={15} />
+    <span><b>{tr('Effets et animations', 'Effects and animations')}</b>
+      {tr('Flou (aurore, givre, eau…), lueur, ombres, fenêtres élastiques, courbes et animations sur mesure', 'Blur (aurora, frost, water…), glow, shadows, wobbly windows, custom curves and animations')}</span>
+    <Icon name="chevRight" size={14} />
+  </button>
 </Section>
 
 <Section title={tr('Polices', 'Fonts')}>
@@ -172,5 +159,8 @@
   .btn.small { padding: 4px 8px; font-size: 12px; }
   .grad { display: flex; flex-direction: column; gap: 6px; }
   .grad-item { display: flex; align-items: center; gap: 6px; }
+  .more { display: flex; align-items: center; gap: 10px; text-align: left; padding: 9px 10px; border-radius: var(--r); border: 1px solid var(--accent-line); background: var(--accent-bg); color: var(--fg-2); cursor: pointer; font-size: 11.5px; }
+  .more span { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+  .more b { color: var(--fg); font-weight: 600; font-size: 12.5px; }
   .icon-btn { border: 0; background: transparent; color: var(--muted); cursor: pointer; display: flex; align-items: center; flex: 0 0 auto !important; }
 </style>
