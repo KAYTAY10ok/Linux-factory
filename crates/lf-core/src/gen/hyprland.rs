@@ -609,6 +609,10 @@ impl Model {
         ] {
             m.env.push((k.into(), v));
         }
+        if ctx.comps.quickshell {
+            // Quickshell's icons (dock, launcher widget, tray).
+            m.env.push(("QS_ICON_THEME".into(), a.icons.icon_theme.clone()));
+        }
         m.env.extend(super::system::environment(ctx));
 
         // Autostart.

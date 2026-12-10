@@ -335,9 +335,18 @@ fn catalog() -> ApiResult {
     // Built-in themes and the user's library, each with its origin.
     let mut catalog = serde_json::to_value(Catalog::get()).map_err(|e| e.to_string())?;
     catalog["themes"] = serde_json::to_value(crate::gallery::all_themes()).map_err(|e| e.to_string())?;
+    // Each widget kind's settings and size on a new desktop; the card's are shared.
+    let widgets: BTreeMap<&str, Value> = WidgetKind::ALL
+        .iter()
+        .map(|k| {
+            let (w, h) = crate::widgets::default_size(*k);
+            (k.as_str(), json!({ "options": crate::widgets::options(*k), "size": [w, h] }))
+        })
+        .collect();
     Ok(json!({
         "catalog": catalog,
         "enums": enums,
+        "widgets": { "kinds": widgets, "common": crate::widgets::COMMON },
         "version": env!("CARGO_PKG_VERSION"),
         "commands": COMMANDS,
     }))

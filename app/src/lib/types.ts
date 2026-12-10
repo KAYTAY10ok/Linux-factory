@@ -13,6 +13,25 @@ export interface Widget {
   style: string; options: Record<string, string>;
 }
 
+/** One choice of a widget setting. */
+export interface OptChoice { value: string; fr: string; en: string }
+/** One widget setting, as the engine describes it (lf-core widgets.rs). */
+export interface WidgetOpt {
+  key: string;
+  type: 'bool' | 'int' | 'float' | 'choice' | 'multi' | 'text' | 'long_text' | 'color' | 'image' | 'apps';
+  min?: number; max?: number; step?: number;
+  choices?: OptChoice[];
+  /** Value when unset; empty: the theme's. */
+  default: string;
+  fr: string; en: string;
+  hint_fr?: string; hint_en?: string;
+}
+export interface WidgetSchema {
+  kinds: Record<string, { options: WidgetOpt[]; size: [number, number] }>;
+  /** The card's settings, shared by every widget. */
+  common: WidgetOpt[];
+}
+
 export interface StartupApp {
   command: string; terminal: boolean; keep_shell: boolean; workspace: number;
   placement: 'tile' | 'float'; x: number; y: number; w: number; h: number;

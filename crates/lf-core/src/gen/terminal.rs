@@ -13,8 +13,7 @@ pub fn generate(ctx: &Ctx, files: &mut Files) {
         Terminal::Wezterm => files.home(".config/wezterm/wezterm.lua", wezterm(ctx)),
     }
     files.home(".config/fastfetch/config.jsonc", fastfetch(ctx));
-    files.home(".config/cava/config", cava(ctx, false));
-    files.home(".config/cava/lf-raw.conf", cava(ctx, true));
+    files.home(".config/cava/config", cava(ctx));
     files.home(".config/btop/themes/linux-factory.theme", btop_theme(ctx));
     files.home(
         ".config/btop/btop.conf",
@@ -258,12 +257,8 @@ fn fastfetch(ctx: &Ctx) -> String {
     s
 }
 
-fn cava(ctx: &Ctx, raw: bool) -> String {
+fn cava(ctx: &Ctx) -> String {
     let mut s = ctx.header("#");
-    if raw {
-        s.push_str("# Raw output consumed by the Quickshell visualizer widget.\n[general]\nframerate = 30\nbars = 24\n\n[input]\nmethod = pipewire\nsource = auto\n\n[output]\nmethod = raw\nraw_target = /dev/stdout\ndata_format = ascii\nascii_max_range = 100\nbar_delimiter = 59\nframe_delimiter = 10\n");
-        return s;
-    }
     let _ = write!(
         s,
         "[general]\nframerate = 60\nbar_width = 2\nbar_spacing = 1\n\n[input]\nmethod = pipewire\nsource = auto\n\n[output]\nmethod = noncurses\n\n[color]\ngradient = 1\ngradient_count = 3\ngradient_color_1 = '{}'\ngradient_color_2 = '{}'\ngradient_color_3 = '{}'\n\n[smoothing]\nnoise_reduction = 77\n",

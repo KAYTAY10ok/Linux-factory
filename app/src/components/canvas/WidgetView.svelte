@@ -1,156 +1,485 @@
 <script lang="ts">
-  // Live rendering of a desktop widget (mirrors the Quickshell templates).
+  // Live rendering of a desktop widget, following its settings (mirrors the Quickshell templates).
   import Icon from '../Icon.svelte';
   import { app, now, palette, tr, wallpaperUrl } from '../../lib/state.svelte';
-  import { SONGS } from '../../lib/sim';
+  import { appLabel, hashHue, SONGS, DISTRO_NAMES } from '../../lib/sim';
+  import { widgetOpt } from '../../lib/modules';
   import type { Widget } from '../../lib/types';
 
   let { widget, width, height }: { widget: Widget; width: number; height: number } = $props();
 
   const p = $derived(palette());
   const r = $derived(app.recipe);
-  const rounding = $derived(Math.max(r.appearance.windows.rounding, 4) + 4);
-  const unit = $derived(Math.min(width / 10, height / 4.5));
-  const pad2 = (n: number) => String(n).padStart(2, '0');
-  const time = $derived.by(() => {
+  const o = (k: string) => widgetOpt(widget, k, app.widgets);
+  const on = (k: string) => o(k) === 'true';
+  const n = (k: string, d: number) => {
+    const v = parseFloat(o(k));
+    return Number.isFinite(v) ? v : d;
+  };
+  const list = (k: string) => o(k).split(',').map((s) => s.trim()).filter(Boolean);
+
+  // Editor pixels per screen pixel (the real screen is taken as 1920 wide).
+  const k = $derived(width / Math.max(1, widget.w * 1920));
+  const textScale = $derived(n('text_scale', 1));
+  const px = (base: number) => Math.max(6, Math.round((r.appearance.fonts.ui_size + base) * textScale)) * k;
+  const pad = $derived(n('padding', 14) * k);
+  const shadow = $derived(on('shadow') && widget.style !== 'transparent');
+  const inset = $derived(shadow ? 16 * k : 0);
+  const innerW = $derived(Math.max(1, width - 2 * (pad + inset)));
+  const innerH = $derived(Math.max(1, height - 2 * (pad + inset)));
+  const radius = $derived(n('radius', r.appearance.windows.rounding) * k);
+  const opacity = $derived(n('opacity', r.appearance.windows.blur ? 0.55 : 0.85));
+  const accent = $derived(o('accent') || p.accent);
+  const bg = $derived(
+    widget.style === 'transparent'
+      ? 'transparent'
+      : widget.style === 'solid'
+        ? p.surface
+        : `color-mix(in srgb, ${p.surface} ${Math.round(opacity * 100)}%, transparent)`,
+  );
+  const border = $derived(widget.style !== 'transparent' && on('border'));
+  /** Text height as a share of the inside of the card (the clock's sizes). */
+  const fit = (share: number) => Math.max(8 * k, innerH * share * textScale);
+
+  // Dates in the recipe's language.
+  const locale = $derived((r.base.locale || 'en_US').split('.')[0].replace('_', '-'));
+  function qtDate(d: Date, fmt: string): string {
+    const part = (opts: Intl.DateTimeFormatOptions) => d.toLocaleDateString(locale, opts);
+    return fmt.replace(/dddd|ddd|dd|d|MMMM|MMM|MM|M|yyyy|yy/g, (t) => {
+      switch (t) {
+        case 'dddd': return part({ weekday: 'long' });
+        case 'ddd': return part({ weekday: 'short' });
+        case 'dd': return String(d.getDate()).padStart(2, '0');
+        case 'd': return String(d.getDate());
+        case 'MMMM': return part({ month: 'long' });
+        case 'MMM': return part({ month: 'short' });
+        case 'MM': return String(d.getMonth() + 1).padStart(2, '0');
+        case 'M': return String(d.getMonth() + 1);
+        case 'yyyy': return String(d.getFullYear());
+        default: return String(d.getFullYear()).slice(2);
+      }
+    });
+  }
+  const pad2 = (x: number) => String(x).padStart(2, '0');
+  const h24 = $derived(o('hours') === 'bar' ? r.bar.clock_24h : o('hours') === '24');
+  const hh = $derived(h24 ? pad2(now.date.getHours()) : String(((now.date.getHours() + 11) % 12) + 1));
+  const time = $derived(
+    `${hh}:${pad2(now.date.getMinutes())}${on('seconds') ? ':' + pad2(now.date.getSeconds()) : ''}${h24 ? '' : now.date.getHours() < 12 ? ' AM' : ' PM'}`,
+  );
+  const dateText = $derived(qtDate(now.date, o('date_format') || 'dddd d MMMM'));
+  const user = $derived(r.users[0]?.full_name || r.users[0]?.name || 'user');
+  const greeting = $derived.by(() => {
     const h = now.date.getHours();
-    return r.bar.clock_24h ? `${pad2(h)}:${pad2(now.date.getMinutes())}` : `${((h + 11) % 12) + 1}:${pad2(now.date.getMinutes())}`;
+    if (app.lang === 'fr') return h < 5 || h >= 18 ? 'Bonsoir' : 'Bonjour';
+    return h < 5 || h >= 18 ? 'Good evening' : h < 12 ? 'Good morning' : 'Good afternoon';
   });
 
+  // Moving values for the monitor and the visualizer.
   let tick = $state(0);
   $effect(() => {
-    if (widget.kind !== 'visualizer' && widget.kind !== 'sysmon') return;
+    if (!['visualizer', 'sysmon'].includes(widget.kind)) return;
     const id = setInterval(() => tick++, 160);
     return () => clearInterval(id);
   });
-  const wave = (i: number) => 0.15 + 0.85 * ((Math.sin(i * 0.9 + tick * 0.7) + Math.sin(i * 0.37 + tick * 1.1) + 2) / 4);
+  const wave = (i: number) => 0.12 + 0.88 * ((Math.sin(i * 0.9 + tick * 0.7) + Math.sin(i * 0.37 + tick * 1.1) + 2) / 4);
+  const sens = $derived(n('sensitivity', 1));
+  const bars = $derived(Array.from({ length: Math.round(n('bars', 24)) }, (_, i) => Math.min(1, wave(i) * sens)));
+  const wavePath = $derived.by(() => {
+    const pts = bars.map((v, i) => [(i / Math.max(1, bars.length - 1)) * 100, 100 - v * 90]);
+    return 'M' + pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' L');
+  });
+
+  const METRIC: Record<string, [string, string, () => number]> = {
+    cpu: ['CPU', 'CPU', () => 0.12 + 0.3 * wave(1)],
+    mem: ['RAM', 'RAM', () => 0.42],
+    swap: ['Swap', 'Swap', () => 0.04],
+    disk: ['Disque', 'Disk', () => 0.52],
+    temp: ['Temp.', 'Temp.', () => 0.38 + 0.05 * wave(3)],
+  };
+  const metrics = $derived(list('metrics').filter((m) => METRIC[m]));
+  const metricText = (m: string, v: number) => (m === 'temp' ? `${Math.round(v * 100)}°` : `${Math.round(v * 100)}%`);
 
   const cal = $derived.by(() => {
     const d = now.date;
+    const sunday = o('first_day') === 'sunday';
     const first = new Date(d.getFullYear(), d.getMonth(), 1);
-    const offset = (first.getDay() + 6) % 7;
+    const offset = sunday ? first.getDay() : (first.getDay() + 6) % 7;
     const days = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-    return { offset, days, today: d.getDate(), month: d.toLocaleDateString(app.lang, { month: 'long', year: 'numeric' }) };
+    const names = app.lang === 'fr' ? ['D', 'L', 'M', 'M', 'J', 'V', 'S'] : ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+    const heads = sunday ? names : [...names.slice(1), names[0]];
+    const cells: { day: number; weekend: boolean }[] = [];
+    for (let i = 0; i < offset; i++) cells.push({ day: 0, weekend: false });
+    for (let day = 1; day <= days; day++) {
+      const wd = new Date(d.getFullYear(), d.getMonth(), day).getDay();
+      cells.push({ day, weekend: wd === 0 || wd === 6 });
+    }
+    const rows: (typeof cells)[] = [];
+    for (let i = 0; i < cells.length; i += 7) rows.push(cells.slice(i, i + 7));
+    // ISO week of each row's Thursday (or of its first day).
+    const week = (row: number) => {
+      const day = Math.max(1, row * 7 - offset + 1);
+      const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), day));
+      t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
+      const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+      return Math.ceil(((t.getTime() - y0.getTime()) / 86400000 + 1) / 7);
+    };
+    return { heads, rows, week, today: d.getDate(), month: qtDate(d, 'MMMM yyyy') };
   });
-  const weekdays = $derived(app.lang === 'fr' ? ['L', 'M', 'M', 'J', 'V', 'S', 'D'] : ['M', 'T', 'W', 'T', 'F', 'S', 'S']);
+
+  // Quotes: the main one, or the first of the list.
+  const quote = $derived.by(() => {
+    const text = o('text');
+    const more = o('more').split('\n').map((l) => l.trim()).filter(Boolean);
+    if (text) return { text, author: o('author') };
+    if (more.length) {
+      const [t, a = ''] = more[0].split(/\s+[—–-]\s+/);
+      return { text: t, author: a };
+    }
+    return { text: 'Talk is cheap. Show me the code.', author: 'Linus Torvalds' };
+  });
 
   let imageUrl = $state('');
   $effect(() => {
-    const src = widget.options?.path || '';
-    if (widget.kind === 'image' && src) wallpaperUrl(src).then((u) => (imageUrl = u));
+    const src = widget.kind === 'image' ? o('path') : widget.kind === 'profile' ? o('avatar') : '';
+    if (src) wallpaperUrl(src).then((u) => (imageUrl = u));
     else imageUrl = '';
   });
 
-  const bg = $derived(
-    widget.style === 'transparent' ? 'transparent' : widget.style === 'solid' ? p.surface : `${p.surface}8c`,
+  const launcherApps = $derived(list('apps'));
+  const ALIAS_ICON: Record<string, string> = { files: 'open', browser: 'globe', terminal: 'terminal' };
+
+  const sysinfo = $derived.by(() => {
+    const L = (fr: string, en: string) => (app.lang === 'fr' ? fr : en);
+    const rows: Record<string, [string, string]> = {
+      os: [L('Système', 'OS'), DISTRO_NAMES[r.base.distro] ?? r.base.distro],
+      kernel: [L('Noyau', 'Kernel'), '6.12.8'],
+      uptime: [L('Allumé', 'Uptime'), '2 h 14 min'],
+      packages: [L('Paquets', 'Packages'), '1024'],
+      desktop: [L('Bureau', 'Desktop'), r.desktop.environment === 'hyprland' ? 'Hyprland' : r.desktop.environment],
+      shell: ['Shell', r.desktop.shell],
+      host: [L('Machine', 'Host'), r.base.hostname],
+      user: [L('Utilisateur', 'User'), r.users[0]?.name ?? 'user'],
+    };
+    return list('lines').filter((l) => rows[l]).map((l) => rows[l]);
+  });
+
+  const wsCount = $derived(Math.round(n('count', 5)));
+  const wsActive = $derived(((app.workspace || 1) - 1) % Math.max(1, wsCount));
+  const initials = $derived(
+    (o('name') || user)
+      .split(/\s+/)
+      .map((s) => s[0] ?? '')
+      .join('')
+      .slice(0, 2)
+      .toUpperCase(),
   );
+  const subtitle = $derived(
+    ({ greeting: `${greeting} !`, uptime: tr('Allumé depuis 2 h 14', 'Up for 2 h 14'), host: r.base.hostname, none: '' } as Record<string, string>)[o('subtitle')] ?? '',
+  );
+  const align = $derived(o('align') || 'left');
 </script>
 
 <div
-  class="widget {widget.style}"
-  style="--bg:{bg}; --r:{rounding}px; --u:{unit}px; color:{p.foreground}; --a:{p.accent}; --a2:{p.accent2}; --m:{p.muted}; --s:{p.surface}"
+  class="widget {widget.style} {widget.kind}"
+  class:shadow
+  class:border
+  style="--bg:{bg}; --r:{radius}px; --pad:{pad}px; --inset:{inset}px; color:{p.foreground}; --a:{accent}; --a2:{p.accent2}; --m:{p.muted}; --s:{p.surface}; --fg:{p.foreground}; font-size:{px(1)}px"
 >
-  {#if widget.kind === 'clock'}
-    <div class="center">
-      <div class="big">{time}</div>
-      <div class="sub">{now.date.toLocaleDateString(app.lang, { weekday: 'long', day: 'numeric', month: 'long' })}</div>
-    </div>
-  {:else if widget.kind === 'weather'}
-    <div class="weather">
-      <div class="wl">
-        <div class="sub">{widget.options?.city || r.bar.weather_city || tr('Ma ville', 'My city')}</div>
-        <div class="big">18°</div>
-        <div class="sub">{tr('Ensoleillé', 'Sunny')} · 21° / 9°</div>
-      </div>
-      <div class="wi" style="color:{p.accent2}"><Icon name="sun" size={unit * 1.8} stroke={1.5} /></div>
-    </div>
-  {:else if widget.kind === 'music'}
-    <div class="music">
-      <div class="art" style="background:linear-gradient(135deg, {p.accent}, {p.accent2})"><Icon name="music" size={unit * 0.9} /></div>
-      <div class="meta">
-        <div class="t">{SONGS[0].title}</div>
-        <div class="sub">{SONGS[0].artist}</div>
-        <div class="prog"><span style="width:38%; background:{p.accent}"></span></div>
-        <div class="ctl"><Icon name="prev" size={unit * 0.45} /><Icon name="pause" size={unit * 0.55} /><Icon name="next" size={unit * 0.45} /></div>
-      </div>
-    </div>
-  {:else if widget.kind === 'sysmon'}
-    <div class="sysmon">
-      {#each [['CPU', 0.12 + 0.3 * wave(1)], ['RAM', 0.42], [tr('Disque', 'Disk'), 0.41], ['GPU', 0.1 + 0.2 * wave(4)]] as [label, v]}
-        <div class="sm-row">
-          <span class="sm-l">{label}</span>
-          <span class="bar"><span style="width:{(v as number) * 100}%; background:linear-gradient(90deg, {p.accent2}, {p.accent})"></span></span>
-          <span class="sm-v">{Math.round((v as number) * 100)}%</span>
+  <div class="inner">
+    {#if widget.kind === 'clock'}
+      {@const layout = o('layout')}
+      {#if layout === 'analog'}
+        {@const side = Math.min(innerW, innerH - (on('date') ? px(0) + 6 * k : 0))}
+        {@const h = now.date.getHours() % 12}
+        {@const m = now.date.getMinutes()}
+        {@const s = now.date.getSeconds()}
+        <div class="col center">
+          <svg width={side} height={side} viewBox="-50 -50 100 100">
+            {#each Array.from({ length: 12 }) as _, i}
+              {@const a = (i / 12) * Math.PI * 2}
+              <line x1={Math.sin(a) * 40} y1={-Math.cos(a) * 40} x2={Math.sin(a) * (i % 3 ? 44 : 46)} y2={-Math.cos(a) * (i % 3 ? 44 : 46)} stroke={p.muted} stroke-width={i % 3 ? 1.5 : 2.5} stroke-linecap="round" />
+            {/each}
+            <line x1="0" y1="0" x2={Math.sin(((h + m / 60) / 12) * Math.PI * 2) * 24} y2={-Math.cos(((h + m / 60) / 12) * Math.PI * 2) * 24} stroke={p.foreground} stroke-width="4" stroke-linecap="round" />
+            <line x1="0" y1="0" x2={Math.sin((m / 60) * Math.PI * 2) * 36} y2={-Math.cos((m / 60) * Math.PI * 2) * 36} stroke={p.foreground} stroke-width="2.5" stroke-linecap="round" />
+            {#if on('seconds')}<line x1="0" y1="0" x2={Math.sin((s / 60) * Math.PI * 2) * 40} y2={-Math.cos((s / 60) * Math.PI * 2) * 40} stroke={accent} stroke-width="1.2" />{/if}
+            <circle r="3" fill={accent} />
+          </svg>
+          {#if on('date')}<div class="muted cap" style="font-size:{px(0)}px">{dateText}</div>{/if}
         </div>
-      {/each}
-    </div>
-  {:else if widget.kind === 'calendar'}
-    <div class="cal">
-      <div class="cal-h">{cal.month}</div>
-      <div class="grid">
-        {#each weekdays as d}<span class="wd">{d}</span>{/each}
-        {#each Array.from({ length: cal.offset }) as _}<span></span>{/each}
-        {#each Array.from({ length: cal.days }, (_, i) => i + 1) as d}
-          <span class:today={d === cal.today}>{d}</span>
+      {:else if layout === 'stacked'}
+        <div class="row center" style="gap:{innerW * 0.06}px">
+          <div class="col" style="line-height:0.92">
+            <span class="b" style="font-size:{fit(0.44)}px">{hh.padStart(2, '0')}</span>
+            <span class="b" style="font-size:{fit(0.44)}px; color:{accent}">{pad2(now.date.getMinutes())}</span>
+          </div>
+          {#if on('date')}
+            <div class="col" style="font-size:{fit(0.11)}px">
+              <span style="color:{accent}; font-weight:600">{qtDate(now.date, 'dddd')}</span>
+              <span class="muted">{qtDate(now.date, 'd')}</span>
+              <span class="muted">{qtDate(now.date, 'MMMM')}</span>
+            </div>
+          {/if}
+        </div>
+      {:else}
+        <div class="col center fill" style="gap:{2 * k}px">
+          {#if layout === 'greeting'}<div style="color:{accent}; font-weight:600; font-size:{fit(0.15)}px">{greeting}, {o('name') || user}</div>{/if}
+          <div class="b" class:thin={layout === 'minimal'} style="font-size:{fit(layout === 'minimal' ? 0.62 : layout === 'greeting' ? 0.36 : 0.46)}px">{time}</div>
+          {#if on('date') && layout !== 'minimal'}<div class="muted cap" style="font-size:{fit(0.12)}px">{dateText}</div>{/if}
+        </div>
+      {/if}
+    {:else if widget.kind === 'weather'}
+      {@const metric = o('units') !== 'imperial'}
+      <div class="row fill" style="gap:{innerW * 0.06}px; justify-content:center">
+        <span style="color:{p.accent2}"><Icon name="sun" size={innerH * 0.55} stroke={1.5} /></span>
+        <div class="col">
+          <span class="b" style="font-size:{innerH * 0.36 * textScale}px">{metric ? '18°C' : '64°F'}</span>
+          <span class="muted" style="font-size:{px(-1)}px">{tr('Ensoleillé', 'Sunny')}</span>
+          {#if on('details')}<span class="muted" style="font-size:{px(-2)}px">💧 62 % · 💨 {metric ? '12 km/h' : '7 mph'}</span>{/if}
+          {#if on('place')}<span style="color:{accent}; font-size:{px(-2)}px">{o('city') || r.bar.weather_city || tr('Ma ville', 'My city')}</span>{/if}
+        </div>
+      </div>
+    {:else if widget.kind === 'music'}
+      {@const card = o('layout') === 'card'}
+      <div class="music fill" class:card>
+        {#if on('art')}
+          <div class="art" style="background:linear-gradient(135deg, {accent}, {p.accent2}); border-radius:{Math.max(4, radius * 0.6)}px"><Icon name="music" size={Math.min(innerW, innerH) * 0.25} /></div>
+        {/if}
+        <div class="col meta" style="gap:{3 * k}px">
+          <div class="b ell" style="font-size:{px(2)}px">{SONGS[0].title}</div>
+          <div class="muted ell" style="font-size:{px(0)}px">{SONGS[0].artist}</div>
+          {#if on('progress')}<div class="prog"><span style="width:38%; background:{accent}"></span></div>{/if}
+          {#if on('controls')}
+            <div class="row ctl" style="gap:{18 * k}px">
+              <Icon name="prev" size={px(4)} /><Icon name="pause" size={px(4)} /><Icon name="next" size={px(4)} />
+            </div>
+          {/if}
+        </div>
+      </div>
+    {:else if widget.kind === 'sysmon'}
+      {@const layout = o('layout')}
+      {#if layout === 'rings'}
+        <div class="row fill" style="justify-content:space-around">
+          {#each metrics as m}
+            {@const v = METRIC[m][2]()}
+            {@const size = Math.min(innerH * 0.8, (innerW / metrics.length) * 0.85)}
+            <svg width={size} height={size} viewBox="0 0 40 40">
+              <circle cx="20" cy="20" r="16" fill="none" stroke="color-mix(in srgb, {p.foreground} 14%, transparent)" stroke-width="3.5" />
+              <circle cx="20" cy="20" r="16" fill="none" stroke={accent} stroke-width="3.5" stroke-linecap="round" stroke-dasharray={`${v * 100.5} 100.5`} transform="rotate(-90 20 20)" />
+              <text x="20" y="20" text-anchor="middle" fill={p.foreground} font-size="8" font-weight="700">{metricText(m, v)}</text>
+              <text x="20" y="27.5" text-anchor="middle" fill={p.muted} font-size="4.5">{app.lang === 'fr' ? METRIC[m][0] : METRIC[m][1]}</text>
+            </svg>
+          {/each}
+        </div>
+      {:else if layout === 'text'}
+        <div class="row fill" style="justify-content:space-around">
+          {#each metrics as m}
+            {@const v = METRIC[m][2]()}
+            <div class="col center">
+              <span class="b" style="color:{accent}; font-size:{px(6)}px">{metricText(m, v)}</span>
+              <span class="muted" style="font-size:{px(-1)}px">{app.lang === 'fr' ? METRIC[m][0] : METRIC[m][1]}</span>
+            </div>
+          {/each}
+        </div>
+      {:else}
+        <div class="col fill" style="justify-content:space-around">
+          {#each metrics as m}
+            {@const v = METRIC[m][2]()}
+            <div class="col" style="gap:{3 * k}px">
+              <div class="row" style="justify-content:space-between; font-size:{px(0)}px"><span class="muted">{app.lang === 'fr' ? METRIC[m][0] : METRIC[m][1]}</span><span class="b">{metricText(m, v)}</span></div>
+              <span class="bar"><span style="width:{v * 100}%; background:linear-gradient(90deg, {p.accent2}, {accent})"></span></span>
+            </div>
+          {/each}
+        </div>
+      {/if}
+    {:else if widget.kind === 'calendar'}
+      {@const weeks = on('week_numbers')}
+      <div class="col fill">
+        {#if on('header')}<div class="b cap" style="color:{accent}; font-size:{px(2)}px; margin-bottom:{4 * k}px">{cal.month}</div>{/if}
+        <div class="cal" style="grid-template-columns:repeat({weeks ? 8 : 7}, 1fr); font-size:{px(0)}px">
+          {#if weeks}<span></span>{/if}
+          {#each cal.heads as d}<span class="muted">{d}</span>{/each}
+          {#each cal.rows as row, ri}
+            {#if weeks}<span class="muted wk">{cal.week(ri)}</span>{/if}
+            {#each Array.from({ length: 7 }, (_, i) => row[i]) as c}
+              {#if c && c.day}
+                <span class:today={c.day === cal.today} style={c.day === cal.today ? `background:${accent}` : c.weekend && on('weekends') ? `color:${p.accent2}` : ''}>{c.day}</span>
+              {:else}<span></span>{/if}
+            {/each}
+          {/each}
+        </div>
+      </div>
+    {:else if widget.kind === 'visualizer'}
+      {@const style = o('style')}
+      {#if style === 'wave'}
+        <svg class="fill" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <path d={wavePath} fill="none" stroke={accent} stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round" />
+        </svg>
+      {:else}
+        <div class="viz fill" class:mirror={style === 'mirror'} style="gap:{n('gap', 3) * k}px">
+          {#each bars as v}
+            {#if style === 'dots'}
+              <span class="slot"><i class="dot" style="bottom:{v * 85}%; background:{accent}"></i></span>
+            {:else}
+              <span class="slot"><i style="height:{Math.max(4, v * 100)}%; background:linear-gradient(0deg, {p.accent2}, {accent})"></i></span>
+            {/if}
+          {/each}
+        </div>
+      {/if}
+    {:else if widget.kind === 'notes'}
+      <div class="col fill" style="text-align:{align}; gap:{8 * k}px">
+        {#if o('title')}<div class="b ell" style="color:{accent}; font-size:{px(3)}px">{o('title')}</div>{/if}
+        <div class="nt" class:mono={on('mono')} style="font-size:{px(2)}px">{o('text') || tr('Notes…', 'Notes…')}</div>
+      </div>
+    {:else if widget.kind === 'quote'}
+      <div class="col fill" style="justify-content:center; text-align:{align}; gap:{6 * k}px">
+        <div class="q" style="font-size:{px(3)}px">“{quote.text}”</div>
+        {#if quote.author}<div style="color:{accent}; font-size:{px(0)}px">— {quote.author}</div>{/if}
+      </div>
+    {:else if widget.kind === 'image'}
+      {@const fit = ({ cover: 'cover', contain: 'contain', stretch: '100% 100%' } as Record<string, string>)[o('fit')] ?? 'cover'}
+      {@const circle = on('circle')}
+      <div class="row center fill">
+        <div
+          class="img"
+          style="background-image:{imageUrl ? `url(${imageUrl})` : `linear-gradient(135deg, ${accent}, ${p.accent2})`}; background-size:{fit};
+            border-radius:{circle ? '50%' : `${Math.max(0, radius - pad)}px`}; {circle ? `width:${Math.min(innerW, innerH)}px; height:${Math.min(innerW, innerH)}px` : 'width:100%; height:100%'}"
+        >
+          {#if !imageUrl}<Icon name="image" size={Math.min(innerW, innerH) * 0.3} />{/if}
+        </div>
+      </div>
+    {:else if widget.kind === 'launcher'}
+      {@const cols = Math.max(1, Math.round(n('columns', 3)))}
+      {@const size = n('icon_size', 44) * k}
+      <div class="launch fill" style="grid-template-columns:repeat({cols}, 1fr); row-gap:{10 * k}px">
+        {#each launcherApps as id}
+          {@const hue = hashHue(id)}
+          <div class="col center" style="gap:{4 * k}px">
+            <div class="ico" style="width:{size}px; height:{size}px; border-radius:{size * 0.26}px; background:linear-gradient(145deg, hsl({hue} 70% 62%), hsl({(hue + 40) % 360} 65% 45%)); font-size:{size * 0.45}px">
+              {#if ALIAS_ICON[id]}<Icon name={ALIAS_ICON[id]} size={size * 0.5} stroke={2} />{:else}{appLabel(id, app.catalog?.apps).slice(0, 1).toUpperCase()}{/if}
+            </div>
+            {#if on('labels')}<span class="ell" style="font-size:{px(-1)}px; max-width:100%">{appLabel(id, app.catalog?.apps)}</span>{/if}
+          </div>
         {/each}
       </div>
-    </div>
-  {:else if widget.kind === 'visualizer'}
-    <div class="viz">
-      {#each Array.from({ length: 28 }) as _, i}
-        <span style="height:{wave(i) * 100}%; background:linear-gradient(0deg, {p.accent2}, {p.accent})"></span>
-      {/each}
-    </div>
-  {:else if widget.kind === 'notes'}
-    <div class="notes">
-      <div class="nh"><Icon name="note" size={unit * 0.4} /> Notes</div>
-      <div class="nt">{widget.options?.text || tr('Notes…', 'Notes…')}</div>
-    </div>
-  {:else if widget.kind === 'quote'}
-    <div class="quote">
-      <div class="q">« {widget.options?.text || 'Talk is cheap. Show me the code.'} »</div>
-      <div class="sub">— {widget.options?.author || (widget.options?.text ? '' : 'Linus Torvalds')}</div>
-    </div>
-  {:else if widget.kind === 'image'}
-    <div class="img" style="background-image:{imageUrl ? `url(${imageUrl})` : `linear-gradient(135deg, ${p.accent}, ${p.accent2})`}">
-      {#if !imageUrl}<Icon name="image" size={unit} />{/if}
-    </div>
-  {/if}
+    {:else if widget.kind === 'battery'}
+      {@const level = 0.76}
+      {@const layout = o('layout')}
+      {#if layout === 'bar'}
+        <div class="col fill" style="justify-content:center; gap:{6 * k}px">
+          <div class="row" style="justify-content:space-between; font-size:{px(1)}px"><span class="b">{Math.round(level * 100)} %</span>{#if on('time')}<span class="muted">{tr('2 h 40 restantes', '2 h 40 left')}</span>{/if}</div>
+          <span class="bar"><span style="width:{level * 100}%; background:{accent}"></span></span>
+        </div>
+      {:else if layout === 'text'}
+        <div class="col center fill">
+          <span class="b" style="color:{accent}; font-size:{fit(0.4)}px">{Math.round(level * 100)} %</span>
+          {#if on('time')}<span class="muted" style="font-size:{px(-1)}px">{tr('2 h 40 restantes', '2 h 40 left')}</span>{/if}
+        </div>
+      {:else}
+        {@const size = Math.min(innerW, innerH)}
+        <div class="row center fill">
+          <svg width={size} height={size} viewBox="0 0 40 40">
+            <circle cx="20" cy="20" r="16" fill="none" stroke="color-mix(in srgb, {p.foreground} 14%, transparent)" stroke-width="3" />
+            <circle cx="20" cy="20" r="16" fill="none" stroke={accent} stroke-width="3" stroke-linecap="round" stroke-dasharray={`${level * 100.5} 100.5`} transform="rotate(-90 20 20)" />
+            <text x="20" y={on('time') ? 20 : 22.5} text-anchor="middle" fill={p.foreground} font-size="8" font-weight="700">{Math.round(level * 100)}%</text>
+            {#if on('time')}<text x="20" y="27" text-anchor="middle" fill={p.muted} font-size="4">2 h 40</text>{/if}
+          </svg>
+        </div>
+      {/if}
+    {:else if widget.kind === 'sysinfo'}
+      <div class="row fill" style="gap:{innerW * 0.05}px">
+        {#if on('logo')}
+          <div class="logo" style="color:{accent}; font-size:{Math.min(innerH * 0.7, innerW * 0.3) * textScale}px">{(DISTRO_NAMES[r.base.distro] ?? r.base.distro).slice(0, 1)}</div>
+        {/if}
+        <div class="col mono" style="gap:{3 * k}px; min-width:0; font-size:{px(0)}px">
+          {#each sysinfo as [key, val]}
+            <div class="row ell" style="gap:{8 * k}px"><span class="b" style="color:{accent}">{key}</span><span class="ell">{val}</span></div>
+          {/each}
+        </div>
+      </div>
+    {:else if widget.kind === 'workspaces'}
+      {@const vertical = on('vertical')}
+      {@const style = o('style')}
+      {@const cell = Math.min(vertical ? innerW : innerH, ((vertical ? innerH : innerW) / wsCount) * 0.8)}
+      <div class="ws fill" class:vertical style="gap:{cell * 0.25}px">
+        {#each Array.from({ length: wsCount }, (_, i) => i) as i}
+          {@const active = i === wsActive}
+          {#if style === 'dots'}
+            <span class="wsd" style="width:{cell * (active ? 0.55 : 0.35)}px; height:{cell * (active ? 0.55 : 0.35)}px; background:{active ? accent : `color-mix(in srgb, ${p.foreground} 25%, transparent)`}"></span>
+          {:else if style === 'pills'}
+            <span class="wsp" style="{vertical ? 'height' : 'width'}:{cell * (active ? 1.8 : 0.7)}px; {vertical ? 'width' : 'height'}:{cell * 0.7}px; background:{active ? accent : `color-mix(in srgb, ${p.foreground} 18%, transparent)`}"></span>
+          {:else}
+            <span class="wsn" style="width:{cell}px; height:{cell}px; border-radius:{cell * 0.25}px; font-size:{cell * 0.42}px; background:{active ? accent : `color-mix(in srgb, ${p.foreground} 10%, transparent)`}; color:{active ? p.background : p.foreground}">{i + 1}</span>
+          {/if}
+        {/each}
+      </div>
+    {:else if widget.kind === 'profile'}
+      {@const size = innerH * 0.9}
+      <div class="row fill" style="gap:{innerW * 0.06}px">
+        <div class="avatar" style="width:{size}px; height:{size}px; font-size:{size * 0.4}px; background:{imageUrl ? `center / cover url(${imageUrl})` : `linear-gradient(135deg, ${accent}, ${p.accent2})`}">
+          {#if !imageUrl}{initials}{/if}
+        </div>
+        <div class="col" style="gap:{3 * k}px; min-width:0">
+          <div class="b ell" style="font-size:{px(4)}px">{o('name') || user}</div>
+          {#if subtitle}<div class="muted ell" style="font-size:{px(0)}px">{subtitle}</div>{/if}
+          {#if on('buttons')}
+            <div class="row" style="gap:{8 * k}px; margin-top:{3 * k}px">
+              {#each ['lock', 'power'] as b}<span class="pbtn" style="width:{px(10)}px; height:{px(10)}px; color:{accent}"><Icon name={b} size={px(2)} /></span>{/each}
+            </div>
+          {/if}
+        </div>
+      </div>
+    {/if}
+  </div>
 </div>
 
 <style>
-  .widget { width: 100%; height: 100%; box-sizing: border-box; border-radius: var(--r); background: var(--bg); padding: calc(var(--u) * 0.35); overflow: hidden;
-    font-size: calc(var(--u) * 0.32); font-family: Inter, system-ui, sans-serif; }
-  .widget.glass { backdrop-filter: blur(14px) saturate(1.3); border: 1px solid rgba(255, 255, 255, 0.14); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25); }
-  .widget.solid { box-shadow: 0 8px 26px rgba(0, 0, 0, 0.3); }
-  .center { display: flex; flex-direction: column; justify-content: center; align-items: center; height: 100%; }
-  .big { font-size: calc(var(--u) * 1.25); font-weight: 700; letter-spacing: -0.02em; line-height: 1.05; }
-  .sub { color: var(--m); font-size: calc(var(--u) * 0.3); text-transform: capitalize; }
-  .weather { display: flex; justify-content: space-between; align-items: center; height: 100%; }
-  .music { display: flex; gap: calc(var(--u) * 0.3); height: 100%; align-items: center; }
-  .art { height: 100%; aspect-ratio: 1; border-radius: calc(var(--r) * 0.7); display: grid; place-items: center; color: #fff; flex-shrink: 0; }
-  .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-  .t { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .prog { height: 4px; border-radius: 4px; background: rgba(127, 127, 127, 0.3); overflow: hidden; margin: 4px 0; }
+  .widget { position: relative; width: 100%; height: 100%; box-sizing: border-box; font-family: Inter, system-ui, sans-serif; line-height: 1.2; }
+  .widget::before { content: ''; position: absolute; inset: var(--inset); border-radius: var(--r); background: var(--bg); }
+  .widget.glass::before { backdrop-filter: blur(14px) saturate(1.3); }
+  .widget.border::before { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 14%, transparent); }
+  .widget.shadow::before { box-shadow: 0 5px 18px rgba(0, 0, 0, 0.55); }
+  .widget.shadow.border::before { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 14%, transparent), 0 5px 18px rgba(0, 0, 0, 0.55); }
+  .inner { position: absolute; inset: calc(var(--inset) + var(--pad)); overflow: hidden; }
+  .fill { width: 100%; height: 100%; }
+  .row { display: flex; align-items: center; }
+  .col { display: flex; flex-direction: column; }
+  .center { align-items: center; justify-content: center; }
+  .col.center { text-align: center; }
+  .row.center { height: 100%; }
+  .b { font-weight: 700; letter-spacing: -0.01em; }
+  .thin { font-weight: 300; }
+  .muted { color: var(--m); }
+  .cap { text-transform: capitalize; }
+  .ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+  .music { display: flex; align-items: center; gap: 10%; }
+  .music .art { height: 100%; aspect-ratio: 1; display: grid; place-items: center; color: #fff; flex-shrink: 0; }
+  .music .meta { flex: 1; min-width: 0; }
+  .music.card { flex-direction: column; gap: 6%; }
+  .music.card .art { height: auto; width: 58%; }
+  .music.card .meta { align-items: center; text-align: center; width: 100%; }
+  .prog { height: 4px; border-radius: 4px; background: rgba(127, 127, 127, 0.3); overflow: hidden; width: 100%; }
   .prog span { display: block; height: 100%; }
-  .ctl { display: flex; gap: calc(var(--u) * 0.3); align-items: center; }
-  .sysmon { display: flex; flex-direction: column; justify-content: space-around; height: 100%; }
-  .sm-row { display: flex; align-items: center; gap: 8px; }
-  .sm-l { width: 3.2em; color: var(--m); }
-  .sm-v { width: 2.6em; text-align: right; }
-  .bar { flex: 1; height: calc(var(--u) * 0.16); border-radius: 99px; background: rgba(127, 127, 127, 0.25); overflow: hidden; }
+  .bar { display: block; height: 6px; border-radius: 99px; background: rgba(127, 127, 127, 0.25); overflow: hidden; width: 100%; }
   .bar span { display: block; height: 100%; border-radius: 99px; transition: width 0.16s linear; }
-  .cal { height: 100%; display: flex; flex-direction: column; }
-  .cal-h { font-weight: 700; text-transform: capitalize; margin-bottom: 4px; }
-  .grid { display: grid; grid-template-columns: repeat(7, 1fr); flex: 1; text-align: center; align-items: center; font-size: 0.9em; }
-  .wd { color: var(--a2); font-weight: 600; }
-  .today { background: var(--a); color: #111; border-radius: 99px; font-weight: 700; }
-  .viz { display: flex; align-items: flex-end; gap: 3px; height: 100%; }
-  .viz span { flex: 1; border-radius: 3px 3px 0 0; transition: height 0.16s linear; }
-  .notes .nh { display: flex; gap: 6px; align-items: center; color: var(--a); font-weight: 700; margin-bottom: 6px; }
-  .nt { white-space: pre-wrap; opacity: 0.9; }
-  .quote { display: flex; flex-direction: column; justify-content: center; height: 100%; gap: 6px; }
-  .q { font-style: italic; font-size: 1.05em; }
-  .img { height: 100%; border-radius: calc(var(--r) * 0.7); background-size: cover; background-position: center; display: grid; place-items: center; color: #fff; }
-  .widget.image { padding: calc(var(--u) * 0.15); }
+  .cal { display: grid; flex: 1; text-align: center; align-items: center; }
+  .cal .today { color: #111; border-radius: 99px; font-weight: 700; }
+  .cal .wk { font-size: 0.8em; }
+  .viz { display: flex; align-items: stretch; }
+  .viz .slot { flex: 1; position: relative; }
+  .viz .slot i { position: absolute; bottom: 0; left: 0; right: 0; border-radius: 3px 3px 0 0; transition: height 0.16s linear; }
+  .viz.mirror .slot i { bottom: auto; top: 50%; transform: translateY(-50%); border-radius: 3px; }
+  .viz .slot i.dot { height: auto; aspect-ratio: 1; border-radius: 50%; transition: bottom 0.16s linear; }
+  .nt { white-space: pre-wrap; overflow: hidden; flex: 1; }
+  .q { font-style: italic; }
+  .img { display: grid; place-items: center; background-position: center; background-repeat: no-repeat; color: #fff; }
+  .launch { display: grid; align-content: center; justify-items: center; }
+  .ico { display: grid; place-items: center; color: #fff; font-weight: 800; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+  .logo { font-weight: 800; line-height: 1; flex-shrink: 0; }
+  .ws { display: flex; align-items: center; justify-content: center; }
+  .ws.vertical { flex-direction: column; }
+  .wsd, .wsp { border-radius: 99px; transition: all 0.2s; }
+  .wsn { display: grid; place-items: center; font-weight: 700; }
+  .avatar { border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 800; flex-shrink: 0; }
+  .pbtn { display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--a) 18%, transparent); }
 </style>

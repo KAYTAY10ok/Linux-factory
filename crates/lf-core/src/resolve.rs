@@ -414,6 +414,16 @@ pub fn resolve(recipe: &Recipe, catalog: &Catalog) -> Resolved {
     {
         add("cava", &mut r);
     }
+    let quickshell_bar = comps.bar_engine == Some(BarEngine::Quickshell) && recipe.bar.enabled;
+    if comps.quickshell
+        && (recipe.widgets.iter().any(|w| w.kind == WidgetKind::Battery)
+            || (quickshell_bar
+                && [&recipe.bar.left, &recipe.bar.center, &recipe.bar.right]
+                    .iter()
+                    .any(|s| s.contains(&BarModule::Battery))))
+    {
+        add("upower", &mut r);
+    }
     if comps.live_wallpaper && bg.mode == WallpaperMode::Animated && is_video(&bg.video) {
         add("qt-multimedia", &mut r);
     }

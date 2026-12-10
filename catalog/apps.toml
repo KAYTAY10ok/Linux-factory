@@ -69,6 +69,13 @@ fedora = ["qt6-qtmultimedia"]
 debian = "none"
 ubuntu = "none"
 
+[apps.upower]
+name = "UPower"
+category = "desktop"
+hidden = true
+desc = { fr = "Niveau de la batterie (widget et barre Quickshell)", en = "Battery level (Quickshell widget and bar)" }
+all = ["upower"]
+
 [apps.cava]
 name = "Cava"
 category = "ricing"

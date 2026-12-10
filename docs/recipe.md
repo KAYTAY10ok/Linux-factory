@@ -313,16 +313,168 @@ Modules: `launcher`, `workspaces`, `window-title`, `media`, `clock`, `date`,
 
 ```toml
 [[widgets]]
-kind = "clock"        # clock, weather, music, sysmon, calendar, visualizer, notes, quote, image
+kind = "clock"        # clock, weather, music, sysmon, calendar, visualizer, notes, quote,
+                      # image, launcher, battery, sysinfo, workspaces, profile
 x = 0.02              # position and size as fractions of the screen
 y = 0.07
 w = 0.13
 h = 0.15
 style = "glass"       # glass, solid, transparent
-options = { city = "Lyon" }   # weather: city · notes/quote: text, author · image: path
+
+[widgets.options]     # every setting is optional
+layout = "analog"
+seconds = true
+accent = "#ff6ac1"
 ```
 
-Widgets are drawn by Quickshell on the background layer.
+Widgets are drawn by Quickshell on the background layer (Arch and Fedora).
+Settings may be written as text, booleans, numbers or lists (`metrics =
+["cpu", "mem"]` is the same as `metrics = "cpu,mem"`); an empty or missing
+setting takes its default, and an empty default means "the theme's".
+`lf validate` reports unknown settings (warning) and values out of range
+(error); `lf list widgets` prints this table.
+
+Pictures (`image.path`, `profile.avatar`) are copied into the system, under
+`/usr/share/linux-factory/widgets/`. A theme exported to the gallery keeps
+built-in pictures only, and a shared theme's widget settings are checked on
+import.
+
+**`battery`**
+
+| Setting | Values | Default | |
+|---|---|---|---|
+| `layout` | `ring`, `bar`, `text` | `ring` | Layout |
+| `time` | true/false | `true` | Time left |
+
+**`calendar`**
+
+| Setting | Values | Default | |
+|---|---|---|---|
+| `first_day` | `monday`, `sunday` | `monday` | First day |
+| `header` | true/false | `true` | Month and year |
+| `weekends` | true/false | `true` | Colored weekends |
+| `week_numbers` | true/false | `false` | Week numbers |
+
+**`clock`**
+
+| Setting | Values | Default | |
+|---|---|---|---|
+| `layout` | `digital`, `stacked`, `analog`, `minimal`, `greeting` | `digital` | Layout |
+| `seconds` | true/false | `false` | Seconds |
+| `hours` | `bar`, `24`, `12` | `bar` | Hour format |
+| `date` | true/false | `true` | Date |
+| `date_format` | text | `dddd d MMMM` | Date format — Qt codes: d, dd, ddd, dddd, M, MM, MMM, MMMM, yy, yyyy. |
+| `name` | text | — | Name — Greeting layout. Empty: the account's. |
+
+**`image`**
+
+| Setting | Values | Default | |
+|---|---|---|---|
+| `path` | `builtin:<id>` or a path | — | Image |
+| `fit` | `cover`, `contain`, `stretch` | `cover` | Fit |
+| `circle` | true/false | `false` | Circle |
+
+**`launcher`**
+
+| Setting | Values | Default | |
+|---|---|---|---|
+| `apps` | app ids, plus `terminal`, `browser`, `files` | `terminal,browser,files` | Applications |
+| `columns` | 1–10 | `3` | Columns |
+| `icon_size` | 16–128 | `44` | Icon size |
+| `labels` | true/false | `true` | Names |
+
+**`music`**
+
+| Setting | Values | Default | |
+|---|---|---|---|
+| `layout` | `row`, `card` | `row` | Layout |
+| `player` | text | — | Preferred player — spotify, firefox, mpv… Empty: whichever plays. |
+| `art` | true/false | `true` | Cover art |
+| `controls` | true/false | `true` | Playback buttons |
+| `progress` | true/false | `true` | Progress |
+
+**`notes`**
+
+| Setting | Values | Default | |
+|---|---|---|---|
+| `title` | text | — | Title |
+| `text` | text (several lines) | — | Text |
+| `align` | `left`, `center`, `right` | `left` | Alignment |
+| `mono` | true/false | `false` | Monospace font |
+
+**`profile`**
+
+| Setting | Values | Default | |
+|---|---|---|---|
+| `avatar` | `builtin:<id>` or a path | — | Picture — Empty: the initials. |
+| `name` | text | — | Shown name — Empty: the account's. |
+| `subtitle` | `greeting`, `uptime`, `host`, `none` | `greeting` | Subtitle |
+| `buttons` | true/false | `true` | Buttons — Lock the session and power off. |
+
+**`quote`**
+
+| Setting | Values | Default | |
+|---|---|---|---|
+| `text` | text (several lines) | — | Quote |
+| `author` | text | — | Author |
+| `more` | text (several lines) | — | More quotes — One per line, “text — author”: they take turns. |
+| `every_min` | 1–1440 | `60` | Rotate (min) |
+| `align` | `left`, `center`, `right` | `left` | Alignment |
+
+**`sysinfo`**
+
+| Setting | Values | Default | |
+|---|---|---|---|
+| `lines` | list of `os`, `kernel`, `uptime`, `packages`, `desktop`, `shell`, `host`, `user` | `os,kernel,uptime,packages` | Lines |
+| `logo` | true/false | `true` | Logo |
+
+**`sysmon`**
+
+| Setting | Values | Default | |
+|---|---|---|---|
+| `metrics` | list of `cpu`, `mem`, `swap`, `disk`, `temp` | `cpu,mem` | Metrics |
+| `layout` | `bars`, `rings`, `text` | `bars` | Layout |
+| `interval` | 1–30 | `2` | Refresh (s) |
+| `disk` | text | `/` | Measured disk — A mount point: /, /home… |
+
+**`visualizer`**
+
+| Setting | Values | Default | |
+|---|---|---|---|
+| `style` | `bars`, `mirror`, `wave`, `dots` | `bars` | Style |
+| `bars` | 8–96 | `24` | Number of bars |
+| `gap` | 0–12 | `3` | Spacing |
+| `sensitivity` | 0.2–3 | `1` | Sensitivity |
+
+**`weather`**
+
+| Setting | Values | Default | |
+|---|---|---|---|
+| `city` | text | — | City — Empty: found from the IP address. |
+| `units` | `metric`, `imperial` | `metric` | Units |
+| `details` | true/false | `false` | Humidity and wind |
+| `place` | true/false | `true` | City name |
+| `refresh_min` | 5–180 | `15` | Refresh (min) |
+
+**`workspaces`**
+
+| Setting | Values | Default | |
+|---|---|---|---|
+| `style` | `numbers`, `dots`, `pills` | `numbers` | Style |
+| `count` | 1–10 | `5` | Count |
+| `vertical` | true/false | `false` | Vertical |
+
+**Every widget (its card)**
+
+| Setting | Values | Default | |
+|---|---|---|---|
+| `radius` | 0–60 | — | Corner radius — Empty: the windows' one. |
+| `opacity` | 0–1 | — | Background opacity — Glass style only. Empty: from the blur setting. |
+| `accent` | `#rrggbb` | — | Accent color — Empty: the theme's. |
+| `padding` | 0–48 | `14` | Padding |
+| `text_scale` | 0.5–3 | `1` | Text size |
+| `border` | true/false | `true` | Border |
+| `shadow` | true/false | `false` | Drop shadow |
 
 ## `[[startup]]`
 

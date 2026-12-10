@@ -4,11 +4,13 @@ import QtQuick
 Card {
     id: root
     property string source: ""
-    Image {
+    property string fit: "cover"
+    property bool circle: false
+    RoundedImage {
         anchors.fill: parent
-        anchors.margins: root.variant === "transparent" ? 0 : 6
         source: root.source === "" ? "" : "file://" + root.source
-        fillMode: Image.PreserveAspectCrop
-        asynchronous: true
+        fillMode: root.fit === "contain" ? Image.PreserveAspectFit : root.fit === "stretch" ? Image.Stretch : Image.PreserveAspectCrop
+        radius: Math.max(0, root.cardRadius - root.padding / 2)
+        circle: root.circle
     }
 }

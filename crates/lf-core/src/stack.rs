@@ -174,6 +174,7 @@ pub fn stack(recipe: &Recipe, catalog: &Catalog, bc: &BuildContext) -> Stack {
         slides: vec![],
         video: None,
         fastfetch_image: None,
+        widget_files: Default::default(),
     };
     let units = system::enabled_units(&ctx);
     let b = B { cat: catalog, d, files: bc.files.iter().map(|f| f.path.clone()).collect(), units: units.clone() };

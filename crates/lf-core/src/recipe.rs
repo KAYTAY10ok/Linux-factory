@@ -158,6 +158,7 @@ string_enum!(BarModule {
 string_enum!(WidgetKind {
     Clock = "clock", Weather = "weather", Music = "music", Sysmon = "sysmon", Calendar = "calendar",
     Visualizer = "visualizer", Notes = "notes", Quote = "quote", Image = "image",
+    Launcher = "launcher", Battery = "battery", Sysinfo = "sysinfo", Workspaces = "workspaces", Profile = "profile",
 } default Clock);
 string_enum!(WidgetStyle { Glass = "glass", Solid = "solid", Transparent = "transparent" } default Glass);
 string_enum!(
@@ -1053,8 +1054,40 @@ pub struct Widget {
     pub w: f32,
     pub h: f32,
     pub style: WidgetStyle,
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    /// The widget's settings (see `lf list widgets` and docs/recipe.md):
+    /// text, `true`/`false`, numbers, or lists written `"cpu,mem"` or `["cpu", "mem"]`.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty", deserialize_with = "de_options")]
+    #[schemars(with = "BTreeMap<String, OptionValue>")]
     pub options: BTreeMap<String, String>,
+}
+
+/// A widget setting as written in a recipe (kept as text).
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(untagged)]
+#[allow(dead_code)]
+enum OptionValue {
+    Text(String),
+    Bool(bool),
+    Int(i64),
+    Number(f64),
+    List(Vec<String>),
+}
+
+fn de_options<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMap<String, String>, D::Error> {
+    let raw = BTreeMap::<String, OptionValue>::deserialize(d)?;
+    Ok(raw
+        .into_iter()
+        .map(|(k, v)| {
+            let v = match v {
+                OptionValue::Text(s) => s,
+                OptionValue::Bool(b) => b.to_string(),
+                OptionValue::Int(n) => n.to_string(),
+                OptionValue::Number(n) => format!("{n}"),
+                OptionValue::List(l) => l.join(","),
+            };
+            (k, v)
+        })
+        .collect())
 }
 impl Default for Widget {
     fn default() -> Self {
