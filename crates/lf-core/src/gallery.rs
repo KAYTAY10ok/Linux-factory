@@ -515,6 +515,11 @@ fn join_url(base: &str, rel: &str) -> String {
 }
 
 /// Download over HTTPS with curl (shipped with Windows 10+, macOS and Linux).
+/// Download a text file (a recipe, a theme) from an `https://` address.
+pub fn fetch_text(url: &str) -> Result<String, I18n> {
+    String::from_utf8(fetch(url)?).map_err(|_| i18n("fichier non UTF-8", "file is not UTF-8"))
+}
+
 fn fetch(url: &str) -> Result<Vec<u8>, I18n> {
     if !url.starts_with("https://") {
         return Err(i18n("seules les adresses https:// sont acceptées", "only https:// addresses are accepted"));

@@ -27,7 +27,7 @@
 <div class="toolbar">
   <div class="grp">
     <button class="ic" title={tr('Nouveau projet (Ctrl+N)', 'New project (Ctrl+N)')} onclick={() => (app.dialog = 'new')}><Icon name="plus" size={15} /></button>
-    <button class="ic" title={tr('Ouvrir (Ctrl+O)', 'Open (Ctrl+O)')} onclick={openRecipe}><Icon name="open" size={15} /></button>
+    <button class="ic" title={tr('Ouvrir (Ctrl+O)', 'Open (Ctrl+O)')} onclick={() => openRecipe()}><Icon name="open" size={15} /></button>
     <button class="ic" title={tr('Enregistrer (Ctrl+S)', 'Save (Ctrl+S)')} onclick={() => saveRecipe()}><Icon name="save" size={15} /></button>
   </div>
   <div class="grp">

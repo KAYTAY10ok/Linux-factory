@@ -46,7 +46,7 @@ export const app = $state({
   /** Low architecture zones (kernel, boot, storage, hardware) unlocked for editing this session. */
   unlocked: {} as Record<string, boolean>,
   palette: false,
-  dialog: '' as '' | 'new' | 'about' | 'usb' | 'install' | 'gallery' | 'dotfiles',
+  dialog: '' as '' | 'new' | 'about' | 'usb' | 'install' | 'gallery' | 'dotfiles' | 'import',
   console: [] as ConsoleLine[],
   layout: { side: savedLayout.side ?? 260, inspector: savedLayout.inspector ?? 340, bottom: savedLayout.bottom ?? 210 },
   workspace: 1,
@@ -338,26 +338,45 @@ export async function newRecipe(theme = 'catppuccin', base?: { distro: string; r
   resetHistory();
 }
 
-export async function openRecipe() {
-  const path = await pickFile({ title: tr('Ouvrir une recette', 'Open a recipe'), filters: [{ name: 'Linux Factory', extensions: ['toml'] }] });
+/** Recipe files: TOML (`*.lf.toml`) or JSON. */
+export const RECIPE_FILTERS = [{ name: 'Linux Factory (TOML, JSON)', extensions: ['toml', 'json'] }];
+
+export async function openRecipe(file?: string) {
+  const path = file ?? (await pickFile({ title: tr('Ouvrir une recette (.toml ou .json)', 'Open a recipe (.toml or .json)'), filters: RECIPE_FILTERS }));
   if (!path) return;
+  if (file && dirty() && !confirm(tr('Abandonner les modifications non enregistrées ?', 'Discard unsaved changes?'))) return;
   try {
-    app.recipe = await call<Recipe>('load_recipe', { path });
-    app.path = path;
-    app.savedJson = recipeJson();
-    app.selected = null;
-    resetHistory();
+    const r = await call<{ recipe: Recipe; unknown: string[] }>('recipe_parse', { path, lang: app.lang });
+    useRecipe(r.recipe, path);
     toast(tr('Recette ouverte', 'Recipe opened'), 'ok');
+    showUnknown(r.unknown);
   } catch (e) {
-    toast(String(e), 'error', 6000);
+    toast(String(e).replace(/^Error: /, ''), 'error', 8000);
   }
+}
+
+/** Replace the edited recipe (opened or imported): a new history starts. */
+export function useRecipe(r: Recipe, path = '') {
+  app.recipe = r;
+  app.path = path;
+  app.savedJson = path ? recipeJson() : '';
+  app.selected = null;
+  app.workspace = Math.min(...r.startup.map((s) => s.workspace), 1) || 1;
+  resetHistory();
+}
+
+/** Keys of an opened or imported recipe that the engine did not know. */
+export function showUnknown(unknown: string[]) {
+  if (!unknown.length) return;
+  const list = unknown.slice(0, 6).join(', ') + (unknown.length > 6 ? ` (+${unknown.length - 6})` : '');
+  toast(tr(`Clés inconnues, ignorées : ${list}`, `Unknown keys, ignored: ${list}`), 'info', 10000);
 }
 
 export async function saveRecipe(saveAs = false) {
   let path = app.path;
   if (!path || saveAs) {
     const name = `${app.recipe.meta.name || 'factory-os'}.lf.toml`.replace(/[^\w.-]+/g, '-');
-    path = (await pickFile({ title: tr('Enregistrer la recette', 'Save the recipe'), save: true, defaultPath: name, filters: [{ name: 'Linux Factory', extensions: ['toml'] }] })) ?? '';
+    path = (await pickFile({ title: tr('Enregistrer la recette (.toml, ou .json)', 'Save the recipe (.toml, or .json)'), save: true, defaultPath: name, filters: RECIPE_FILTERS })) ?? '';
     if (!path) return;
   }
   try {
@@ -372,15 +391,17 @@ export async function saveRecipe(saveAs = false) {
   }
 }
 
-export async function downloadToml() {
-  const toml = await call<string>('recipe_to_toml', { recipe: clone(app.recipe), seal: true });
-  const blob = new Blob([toml], { type: 'application/toml' });
+/** Download the recipe as a file: TOML (`*.lf.toml`) or JSON (`*.lf.json`). */
+export async function downloadRecipe(format: 'toml' | 'json' = 'toml') {
+  const text = await call<string>(format === 'json' ? 'recipe_to_json' : 'recipe_to_toml', { recipe: clone(app.recipe), seal: true });
+  const blob = new Blob([text], { type: format === 'json' ? 'application/json' : 'application/toml' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `${app.recipe.meta.name || 'factory-os'}.lf.toml`;
+  a.download = `${app.recipe.meta.name || 'factory-os'}.lf.${format}`.replace(/[^\w.-]+/g, '-');
   a.click();
   URL.revokeObjectURL(a.href);
 }
+export const downloadToml = () => downloadRecipe('toml');
 
 /** Secrets typed for a build: kept in memory only, never in the recipe or the saved state. */
 export const secret = $state({ luks: '', confirm: '' });

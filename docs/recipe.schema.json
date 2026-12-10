@@ -1,0 +1,2273 @@
+{
+  "$defs": {
+    "AnimPreset": {
+      "enum": [
+        "smooth",
+        "snappy",
+        "bouncy",
+        "slide",
+        "fade",
+        "none"
+      ],
+      "type": "string"
+    },
+    "Animations": {
+      "properties": {
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "preset": {
+          "$ref": "#/$defs/AnimPreset",
+          "default": "smooth"
+        },
+        "speed": {
+          "default": 1.0,
+          "description": "Speed multiplier (1.0 = normal, 2.0 = twice as fast).",
+          "format": "float",
+          "type": "number"
+        },
+        "window": {
+          "$ref": "#/$defs/WindowAnim",
+          "default": "popin"
+        },
+        "workspace": {
+          "$ref": "#/$defs/WorkspaceAnim",
+          "default": "slide"
+        }
+      },
+      "type": "object"
+    },
+    "Appearance": {
+      "properties": {
+        "animations": {
+          "$ref": "#/$defs/Animations",
+          "default": {
+            "enabled": true,
+            "preset": "smooth",
+            "speed": 1.0,
+            "window": "popin",
+            "workspace": "slide"
+          }
+        },
+        "boot": {
+          "$ref": "#/$defs/BootStyle",
+          "default": {
+            "plymouth": true,
+            "plymouth_theme": "spinner",
+            "quiet": true
+          }
+        },
+        "colors": {
+          "$ref": "#/$defs/Palette",
+          "default": {
+            "accent": "#cba6f7",
+            "accent2": "#89b4fa",
+            "background": "#1e1e2e",
+            "foreground": "#cdd6f4",
+            "muted": "#7f849c",
+            "surface": "#313244",
+            "urgent": "#f38ba8"
+          }
+        },
+        "dark": {
+          "default": true,
+          "type": "boolean"
+        },
+        "fonts": {
+          "$ref": "#/$defs/Fonts",
+          "default": {
+            "mono": "JetBrainsMono Nerd Font",
+            "mono_size": 11,
+            "ui": "Inter",
+            "ui_size": 11
+          }
+        },
+        "icons": {
+          "$ref": "#/$defs/Icons",
+          "default": {
+            "cursor_size": 24,
+            "cursor_theme": "breeze_cursors",
+            "gtk_theme": "Adwaita-dark",
+            "icon_theme": "Papirus-Dark"
+          }
+        },
+        "palette_from_wallpaper": {
+          "default": false,
+          "description": "Recompute `colors` from the wallpaper at render time.",
+          "type": "boolean"
+        },
+        "terminal": {
+          "$ref": "#/$defs/TerminalStyle",
+          "default": {
+            "fastfetch_image": "",
+            "fastfetch_logo": "distro",
+            "fastfetch_style": "icons",
+            "fetch_on_open": false,
+            "opacity": 0.8799999952316284,
+            "padding": 14
+          }
+        },
+        "theme": {
+          "default": "catppuccin",
+          "description": "Theme preset id this appearance was derived from (informational).",
+          "type": "string"
+        },
+        "wallpaper": {
+          "default": "builtin:catppuccin",
+          "description": "`builtin:<id>` (catalog wallpaper) or a path to a PNG/JPEG/WebP/SVG file.",
+          "type": "string"
+        },
+        "windows": {
+          "$ref": "#/$defs/WindowStyle",
+          "default": {
+            "blur": true,
+            "blur_passes": 2,
+            "blur_size": 8,
+            "border_active": [
+              "#cba6f7",
+              "#89b4fa"
+            ],
+            "border_angle": 45,
+            "border_inactive": "#45475a",
+            "border_width": 2,
+            "dim_inactive": false,
+            "gaps_in": 5,
+            "gaps_out": 12,
+            "layout": "dwindle",
+            "opacity_active": 1.0,
+            "opacity_inactive": 0.9200000166893005,
+            "rounding": 10,
+            "shadow": true,
+            "shadow_range": 18
+          }
+        }
+      },
+      "type": "object"
+    },
+    "AudioConfig": {
+      "properties": {
+        "bluetooth": {
+          "default": true,
+          "type": "boolean"
+        },
+        "low_latency": {
+          "default": false,
+          "description": "Smaller PipeWire buffers for music production and live audio.",
+          "type": "boolean"
+        },
+        "server": {
+          "$ref": "#/$defs/AudioServer",
+          "default": "pipewire"
+        }
+      },
+      "type": "object"
+    },
+    "AudioServer": {
+      "enum": [
+        "pipewire",
+        "pulseaudio",
+        "none"
+      ],
+      "type": "string"
+    },
+    "AurHelper": {
+      "enum": [
+        "none",
+        "paru",
+        "yay"
+      ],
+      "type": "string"
+    },
+    "Bar": {
+      "properties": {
+        "center": {
+          "default": [
+            "clock",
+            "weather"
+          ],
+          "items": {
+            "$ref": "#/$defs/BarModule"
+          },
+          "type": "array"
+        },
+        "clock_24h": {
+          "default": true,
+          "type": "boolean"
+        },
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "engine": {
+          "$ref": "#/$defs/BarEngine",
+          "default": "waybar"
+        },
+        "height": {
+          "default": 34,
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "left": {
+          "default": [
+            "launcher",
+            "workspaces",
+            "media"
+          ],
+          "items": {
+            "$ref": "#/$defs/BarModule"
+          },
+          "type": "array"
+        },
+        "margin": {
+          "default": 6,
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "position": {
+          "$ref": "#/$defs/Edge",
+          "default": "top"
+        },
+        "right": {
+          "default": [
+            "tray",
+            "network",
+            "bluetooth",
+            "volume",
+            "battery",
+            "power"
+          ],
+          "items": {
+            "$ref": "#/$defs/BarModule"
+          },
+          "type": "array"
+        },
+        "style": {
+          "$ref": "#/$defs/BarStyle",
+          "default": "pills"
+        },
+        "weather_city": {
+          "default": "",
+          "description": "City for the weather module/widget (empty = geolocated by wttr.in).",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "BarEngine": {
+      "enum": [
+        "waybar",
+        "quickshell"
+      ],
+      "type": "string"
+    },
+    "BarModule": {
+      "enum": [
+        "launcher",
+        "workspaces",
+        "window-title",
+        "media",
+        "clock",
+        "date",
+        "weather",
+        "cpu",
+        "memory",
+        "temperature",
+        "disk",
+        "network",
+        "bluetooth",
+        "volume",
+        "battery",
+        "backlight",
+        "tray",
+        "notifications",
+        "keyboard-layout",
+        "idle-inhibitor",
+        "power"
+      ],
+      "type": "string"
+    },
+    "BarStyle": {
+      "enum": [
+        "pills",
+        "solid",
+        "floating",
+        "minimal"
+      ],
+      "type": "string"
+    },
+    "Base": {
+      "properties": {
+        "arch": {
+          "$ref": "#/$defs/CpuArch",
+          "default": "x86_64"
+        },
+        "distro": {
+          "$ref": "#/$defs/Distro",
+          "default": "arch"
+        },
+        "hostname": {
+          "default": "factory",
+          "type": "string"
+        },
+        "kernel": {
+          "$ref": "#/$defs/Kernel",
+          "default": "default"
+        },
+        "keymap": {
+          "default": "fr",
+          "type": "string"
+        },
+        "locale": {
+          "default": "fr_FR.UTF-8",
+          "type": "string"
+        },
+        "microcode": {
+          "default": true,
+          "type": "boolean"
+        },
+        "release": {
+          "default": "",
+          "description": "Release id from the catalog (`rolling`, `trixie`, `resolute`, `44`…). Empty = catalog default.",
+          "type": "string"
+        },
+        "timezone": {
+          "default": "Europe/Paris",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "BootConfig": {
+      "properties": {
+        "timeout": {
+          "default": 3,
+          "description": "Seconds the boot menu waits (0 = hidden).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "BootEntry": {
+      "enum": [
+        "next",
+        "first",
+        "none"
+      ],
+      "type": "string"
+    },
+    "BootStyle": {
+      "properties": {
+        "plymouth": {
+          "default": true,
+          "type": "boolean"
+        },
+        "plymouth_theme": {
+          "default": "spinner",
+          "type": "string"
+        },
+        "quiet": {
+          "default": true,
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "Bootloader": {
+      "enum": [
+        "systemd-boot",
+        "grub",
+        "limine"
+      ],
+      "type": "string"
+    },
+    "CpuArch": {
+      "enum": [
+        "x86_64",
+        "aarch64"
+      ],
+      "type": "string"
+    },
+    "Desktop": {
+      "properties": {
+        "display_manager": {
+          "$ref": "#/$defs/DisplayManager",
+          "default": "auto"
+        },
+        "environment": {
+          "$ref": "#/$defs/Environment",
+          "default": "hyprland"
+        },
+        "file_manager": {
+          "$ref": "#/$defs/FileManager",
+          "default": "thunar"
+        },
+        "idle": {
+          "$ref": "#/$defs/Idle",
+          "default": {
+            "enabled": true,
+            "lock_after_min": 10,
+            "screen_off_after_min": 15
+          }
+        },
+        "launcher": {
+          "$ref": "#/$defs/Launcher",
+          "default": "fuzzel"
+        },
+        "lock_screen": {
+          "$ref": "#/$defs/LockScreen",
+          "default": "auto"
+        },
+        "notifications": {
+          "$ref": "#/$defs/Notifications",
+          "default": "mako"
+        },
+        "prompt": {
+          "$ref": "#/$defs/Prompt",
+          "default": "starship"
+        },
+        "shell": {
+          "$ref": "#/$defs/Shell",
+          "default": "zsh"
+        },
+        "terminal": {
+          "$ref": "#/$defs/Terminal",
+          "default": "kitty"
+        }
+      },
+      "type": "object"
+    },
+    "Disk": {
+      "properties": {
+        "bootloader": {
+          "$ref": "#/$defs/Bootloader",
+          "default": "systemd-boot"
+        },
+        "encryption": {
+          "default": false,
+          "type": "boolean"
+        },
+        "esp_size_mb": {
+          "default": 1024,
+          "description": "EFI system partition size in MiB.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "filesystem": {
+          "$ref": "#/$defs/Filesystem",
+          "default": "btrfs"
+        },
+        "home_partition": {
+          "default": false,
+          "description": "Separate `/home` partition.",
+          "type": "boolean"
+        },
+        "home_size_gb": {
+          "default": 8,
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "mount_options": {
+          "default": "",
+          "description": "Root mount options. Empty = automatic (`compress=zstd:1,noatime` on Btrfs, `noatime` otherwise).",
+          "type": "string"
+        },
+        "secure_boot": {
+          "default": false,
+          "type": "boolean"
+        },
+        "size_gb": {
+          "default": 24,
+          "description": "Size of the generated disk image (VM).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "snapshots": {
+          "default": true,
+          "type": "boolean"
+        },
+        "subvolumes": {
+          "default": [
+            "/home",
+            "/var/log",
+            "/var/cache"
+          ],
+          "description": "Btrfs subvolumes created inside the root file system.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "swap": {
+          "$ref": "#/$defs/Swap",
+          "default": "zram"
+        },
+        "swap_size_gb": {
+          "default": 4,
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "DisplayManager": {
+      "enum": [
+        "auto",
+        "sddm",
+        "gdm",
+        "greetd",
+        "ly",
+        "none"
+      ],
+      "type": "string"
+    },
+    "Distro": {
+      "enum": [
+        "arch",
+        "debian",
+        "ubuntu",
+        "fedora"
+      ],
+      "type": "string"
+    },
+    "Dns": {
+      "properties": {
+        "dnssec": {
+          "$ref": "#/$defs/Dnssec",
+          "default": "allow-downgrade"
+        },
+        "nextdns_id": {
+          "default": "",
+          "type": "string"
+        },
+        "protocol": {
+          "$ref": "#/$defs/DnsProtocol",
+          "default": "dot"
+        },
+        "provider": {
+          "$ref": "#/$defs/DnsProvider",
+          "default": "system"
+        },
+        "servers": {
+          "default": [],
+          "description": "For `custom`: `ip#tls-hostname` entries.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "DnsProtocol": {
+      "enum": [
+        "plain",
+        "dot",
+        "doh"
+      ],
+      "type": "string"
+    },
+    "DnsProvider": {
+      "enum": [
+        "system",
+        "cloudflare",
+        "cloudflare-family",
+        "quad9",
+        "google",
+        "adguard",
+        "mullvad",
+        "nextdns",
+        "custom"
+      ],
+      "type": "string"
+    },
+    "Dnssec": {
+      "enum": [
+        "no",
+        "allow-downgrade",
+        "yes"
+      ],
+      "type": "string"
+    },
+    "Dock": {
+      "properties": {
+        "apps": {
+          "default": [
+            "files",
+            "browser",
+            "terminal"
+          ],
+          "description": "App ids from the catalog, or `terminal`, `files`, `browser`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "autohide": {
+          "default": false,
+          "type": "boolean"
+        },
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "icon_size": {
+          "default": 44,
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "position": {
+          "$ref": "#/$defs/Edge",
+          "default": "bottom"
+        }
+      },
+      "type": "object"
+    },
+    "DotFile": {
+      "description": "One imported dotfile.",
+      "properties": {
+        "base64": {
+          "description": "…or binary content, base64.",
+          "type": "string"
+        },
+        "executable": {
+          "type": "boolean"
+        },
+        "path": {
+          "default": "",
+          "description": "Relative to the home directory: `.config/kitty/kitty.conf`.",
+          "type": "string"
+        },
+        "text": {
+          "description": "Text content…",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Edge": {
+      "enum": [
+        "top",
+        "bottom",
+        "left",
+        "right"
+      ],
+      "type": "string"
+    },
+    "Environment": {
+      "enum": [
+        "hyprland",
+        "plasma",
+        "gnome",
+        "none"
+      ],
+      "type": "string"
+    },
+    "Extras": {
+      "properties": {
+        "factory_tool": {
+          "default": false,
+          "description": "Install the `linux-factory` helper inside the OS (re-apply themes later).",
+          "type": "boolean"
+        },
+        "firstboot_commands": {
+          "default": [],
+          "description": "Commands run at the end of the first boot (as root).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "FastfetchLogo": {
+      "enum": [
+        "distro",
+        "small",
+        "image",
+        "none"
+      ],
+      "type": "string"
+    },
+    "FastfetchStyle": {
+      "enum": [
+        "classic",
+        "icons",
+        "tree",
+        "boxed",
+        "minimal"
+      ],
+      "type": "string"
+    },
+    "FileManager": {
+      "enum": [
+        "thunar",
+        "nautilus",
+        "dolphin",
+        "nemo",
+        "yazi"
+      ],
+      "type": "string"
+    },
+    "Filesystem": {
+      "enum": [
+        "ext4",
+        "btrfs",
+        "xfs"
+      ],
+      "type": "string"
+    },
+    "Firewall": {
+      "properties": {
+        "allow_incoming": {
+          "default": [],
+          "items": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "backend": {
+          "$ref": "#/$defs/FirewallBackend",
+          "default": "nftables"
+        }
+      },
+      "type": "object"
+    },
+    "FirewallBackend": {
+      "enum": [
+        "nftables",
+        "ufw",
+        "firewalld",
+        "none"
+      ],
+      "type": "string"
+    },
+    "Fonts": {
+      "properties": {
+        "mono": {
+          "default": "JetBrainsMono Nerd Font",
+          "type": "string"
+        },
+        "mono_size": {
+          "default": 11,
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ui": {
+          "default": "Inter",
+          "type": "string"
+        },
+        "ui_size": {
+          "default": 11,
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "GpuDriver": {
+      "enum": [
+        "amd",
+        "intel",
+        "nvidia",
+        "vm"
+      ],
+      "type": "string"
+    },
+    "GraphicsConfig": {
+      "properties": {
+        "drivers": {
+          "default": [
+            "amd",
+            "intel",
+            "vm"
+          ],
+          "description": "GPU drivers to include. The default image runs on AMD, Intel and virtual machines.",
+          "items": {
+            "$ref": "#/$defs/GpuDriver"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "Icons": {
+      "properties": {
+        "cursor_size": {
+          "default": 24,
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cursor_theme": {
+          "default": "breeze_cursors",
+          "type": "string"
+        },
+        "gtk_theme": {
+          "default": "Adwaita-dark",
+          "type": "string"
+        },
+        "icon_theme": {
+          "default": "Papirus-Dark",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Idle": {
+      "properties": {
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "lock_after_min": {
+          "default": 10,
+          "description": "Minutes before locking.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "screen_off_after_min": {
+          "default": 15,
+          "description": "Minutes before turning screens off.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "ImageFormat": {
+      "enum": [
+        "qcow2",
+        "raw",
+        "vmdk",
+        "vdi"
+      ],
+      "type": "string"
+    },
+    "Initramfs": {
+      "enum": [
+        "auto",
+        "mkinitcpio",
+        "dracut",
+        "booster",
+        "initramfs-tools"
+      ],
+      "type": "string"
+    },
+    "InstallSettings": {
+      "description": "Install on a disk of this computer.",
+      "properties": {
+        "boot_entry": {
+          "$ref": "#/$defs/BootEntry",
+          "default": "next",
+          "description": "UEFI boot entry added for the new system (Linux hosts, efibootmgr):\n`next` boots it once and keeps the current system as the default,\n`first` makes it the default, `none` leaves the firmware alone."
+        }
+      },
+      "type": "object"
+    },
+    "Installer": {
+      "properties": {
+        "ask_disk": {
+          "default": true,
+          "type": "boolean"
+        },
+        "ask_locale": {
+          "default": true,
+          "type": "boolean"
+        },
+        "ask_network": {
+          "default": true,
+          "type": "boolean"
+        },
+        "ask_user": {
+          "default": true,
+          "type": "boolean"
+        },
+        "enabled": {
+          "default": true,
+          "description": "Put the installer (`lf-install`) and the installable disk image on live media.",
+          "type": "boolean"
+        },
+        "mode": {
+          "$ref": "#/$defs/InstallerMode",
+          "default": "guided"
+        }
+      },
+      "type": "object"
+    },
+    "InstallerMode": {
+      "enum": [
+        "guided",
+        "automatic"
+      ],
+      "type": "string"
+    },
+    "IsoSettings": {
+      "description": "Bootable ISO (UEFI, hybrid: also bootable once written to a USB stick).",
+      "properties": {
+        "label": {
+          "default": "",
+          "description": "Volume label (A–Z, 0–9, `_`, at most 32). Empty: derived from the name.",
+          "type": "string"
+        },
+        "ram_entry": {
+          "default": true,
+          "description": "Boot menu entry that copies the whole system to RAM (the medium can then be removed).",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "JournalConfig": {
+      "properties": {
+        "max_use_mb": {
+          "default": 256,
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "persistent": {
+          "default": true,
+          "description": "Keep logs across reboots.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "Kernel": {
+      "enum": [
+        "default",
+        "lts",
+        "hardened",
+        "zen",
+        "lowlatency"
+      ],
+      "type": "string"
+    },
+    "KernelConfig": {
+      "properties": {
+        "blacklist": {
+          "default": [],
+          "description": "Modules never loaded (`/etc/modprobe.d`, `module_blacklist=`).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "cmdline": {
+          "default": [],
+          "description": "Extra kernel command line parameters.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "initramfs": {
+          "$ref": "#/$defs/Initramfs",
+          "default": "auto",
+          "description": "Initramfs generator used by the installed system (`auto` = the distribution's default)."
+        },
+        "modules": {
+          "default": [],
+          "description": "Modules loaded at boot (`/etc/modules-load.d`).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "sysctl": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "Extra sysctl settings (`/etc/sysctl.d`).",
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "Keybind": {
+      "properties": {
+        "action": {
+          "default": "",
+          "description": "Hyprland dispatcher + args, e.g. `exec, grim -g \"$(slurp)\"`",
+          "type": "string"
+        },
+        "keys": {
+          "default": "",
+          "description": "e.g. `SUPER SHIFT, S`",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Keybinds": {
+      "properties": {
+        "custom": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Keybind"
+          },
+          "type": "array"
+        },
+        "keyboard_layout": {
+          "default": "",
+          "type": "string"
+        },
+        "modifier": {
+          "default": "SUPER",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Launcher": {
+      "enum": [
+        "fuzzel",
+        "rofi",
+        "wofi"
+      ],
+      "type": "string"
+    },
+    "Layout": {
+      "enum": [
+        "dwindle",
+        "master"
+      ],
+      "type": "string"
+    },
+    "LockScreen": {
+      "enum": [
+        "auto",
+        "hyprlock",
+        "swaylock",
+        "none"
+      ],
+      "type": "string"
+    },
+    "Meta": {
+      "properties": {
+        "author": {
+          "default": "",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "type": "string"
+        },
+        "name": {
+          "default": "factory-os",
+          "type": "string"
+        },
+        "schema": {
+          "default": 1,
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "version": {
+          "default": "0.1.0",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "NetManager": {
+      "enum": [
+        "networkmanager",
+        "networkd",
+        "none"
+      ],
+      "type": "string"
+    },
+    "NetworkConfig": {
+      "properties": {
+        "hosts": {
+          "default": [],
+          "description": "Extra `/etc/hosts` lines (`10.0.0.2 nas`).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "ipv6": {
+          "default": true,
+          "type": "boolean"
+        },
+        "manager": {
+          "$ref": "#/$defs/NetManager",
+          "default": "networkmanager"
+        },
+        "wifi": {
+          "$ref": "#/$defs/WifiBackend",
+          "default": "wpa_supplicant"
+        }
+      },
+      "type": "object"
+    },
+    "Notifications": {
+      "enum": [
+        "mako",
+        "swaync",
+        "dunst"
+      ],
+      "type": "string"
+    },
+    "Output": {
+      "properties": {
+        "image_format": {
+          "$ref": "#/$defs/ImageFormat",
+          "default": "qcow2"
+        },
+        "install": {
+          "$ref": "#/$defs/InstallSettings",
+          "default": {
+            "boot_entry": "next"
+          }
+        },
+        "iso": {
+          "$ref": "#/$defs/IsoSettings",
+          "default": {
+            "label": "",
+            "ram_entry": true
+          }
+        },
+        "target": {
+          "$ref": "#/$defs/OutputTarget",
+          "default": "vm"
+        },
+        "usb": {
+          "$ref": "#/$defs/UsbSettings",
+          "default": {
+            "grow": true,
+            "mode": "persistent"
+          }
+        },
+        "vm": {
+          "$ref": "#/$defs/VmSettings",
+          "default": {
+            "cpus": 4,
+            "gl": true,
+            "memory_mb": 4096
+          }
+        }
+      },
+      "type": "object"
+    },
+    "OutputTarget": {
+      "enum": [
+        "vm",
+        "iso",
+        "usb",
+        "install"
+      ],
+      "type": "string"
+    },
+    "PackageManagerConfig": {
+      "properties": {
+        "aur_helper": {
+          "$ref": "#/$defs/AurHelper",
+          "default": "none",
+          "description": "AUR helper installed at first boot (Arch)."
+        },
+        "multilib": {
+          "default": false,
+          "description": "Arch multilib repository (32-bit libraries), also enabled automatically for Steam.",
+          "type": "boolean"
+        },
+        "nonfree": {
+          "default": true,
+          "description": "Non-free components: Debian non-free firmware, Ubuntu restricted/multiverse, Fedora RPM Fusion.",
+          "type": "boolean"
+        },
+        "parallel_downloads": {
+          "default": 5,
+          "description": "Parallel downloads (pacman, dnf).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "Packages": {
+      "properties": {
+        "apps": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "enable_flathub": {
+          "default": true,
+          "type": "boolean"
+        },
+        "extra": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "default": {},
+          "description": "Raw distro package names, keyed by distro id.",
+          "type": "object"
+        },
+        "flatpak": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "packs": {
+          "default": [
+            "web-essentials",
+            "ricing"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "pipx": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "Palette": {
+      "description": "UI palette. All colors are `#rrggbb` or `#rrggbbaa`.",
+      "properties": {
+        "accent": {
+          "default": "#cba6f7",
+          "type": "string"
+        },
+        "accent2": {
+          "default": "#89b4fa",
+          "type": "string"
+        },
+        "background": {
+          "default": "#1e1e2e",
+          "type": "string"
+        },
+        "foreground": {
+          "default": "#cdd6f4",
+          "type": "string"
+        },
+        "muted": {
+          "default": "#7f849c",
+          "type": "string"
+        },
+        "surface": {
+          "default": "#313244",
+          "type": "string"
+        },
+        "terminal": {
+          "description": "16 ANSI colors for terminals. Empty = derived from the palette.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "urgent": {
+          "default": "#f38ba8",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Placement": {
+      "enum": [
+        "tile",
+        "float"
+      ],
+      "type": "string"
+    },
+    "Privilege": {
+      "enum": [
+        "sudo",
+        "doas",
+        "run0"
+      ],
+      "type": "string"
+    },
+    "Prompt": {
+      "enum": [
+        "default",
+        "starship"
+      ],
+      "type": "string"
+    },
+    "SecProfile": {
+      "enum": [
+        "standard",
+        "hardened",
+        "paranoid",
+        "custom"
+      ],
+      "type": "string"
+    },
+    "Security": {
+      "properties": {
+        "apparmor": {
+          "default": true,
+          "type": "boolean"
+        },
+        "auto_updates": {
+          "default": false,
+          "type": "boolean"
+        },
+        "dns": {
+          "$ref": "#/$defs/Dns",
+          "default": {
+            "dnssec": "allow-downgrade",
+            "nextdns_id": "",
+            "protocol": "dot",
+            "provider": "system",
+            "servers": []
+          }
+        },
+        "fail2ban": {
+          "default": false,
+          "type": "boolean"
+        },
+        "firejail": {
+          "default": false,
+          "type": "boolean"
+        },
+        "firewall": {
+          "$ref": "#/$defs/Firewall",
+          "default": {
+            "allow_incoming": [],
+            "backend": "nftables"
+          }
+        },
+        "kernel_hardening": {
+          "default": false,
+          "type": "boolean"
+        },
+        "mac_randomization": {
+          "default": false,
+          "type": "boolean"
+        },
+        "profile": {
+          "$ref": "#/$defs/SecProfile",
+          "default": "standard"
+        },
+        "ssh_server": {
+          "default": false,
+          "type": "boolean"
+        },
+        "tor": {
+          "default": false,
+          "type": "boolean"
+        },
+        "usbguard": {
+          "default": false,
+          "type": "boolean"
+        },
+        "wireguard": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "ServicesConfig": {
+      "description": "systemd units changed on top of what the recipe enables.",
+      "properties": {
+        "disable": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "enable": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "mask": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "Shell": {
+      "enum": [
+        "bash",
+        "zsh",
+        "fish"
+      ],
+      "type": "string"
+    },
+    "StartupApp": {
+      "description": "An application opened automatically at login (the \"startup scene\").",
+      "properties": {
+        "command": {
+          "default": "fastfetch",
+          "description": "Catalog app id (`btop`, `firefox`…) or a raw command.",
+          "type": "string"
+        },
+        "h": {
+          "default": 0.6000000238418579,
+          "format": "float",
+          "type": "number"
+        },
+        "keep_shell": {
+          "default": true,
+          "description": "Keep an interactive shell after the command ends (fastfetch…).",
+          "type": "boolean"
+        },
+        "placement": {
+          "$ref": "#/$defs/Placement",
+          "default": "tile"
+        },
+        "terminal": {
+          "default": true,
+          "description": "Run inside the terminal emulator.",
+          "type": "boolean"
+        },
+        "w": {
+          "default": 0.5,
+          "format": "float",
+          "type": "number"
+        },
+        "workspace": {
+          "default": 1,
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "x": {
+          "default": 0.25,
+          "format": "float",
+          "type": "number"
+        },
+        "y": {
+          "default": 0.20000000298023224,
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "Swap": {
+      "enum": [
+        "none",
+        "zram",
+        "file",
+        "partition"
+      ],
+      "type": "string"
+    },
+    "System": {
+      "description": "Low-level architecture of the system, from drivers to services.",
+      "properties": {
+        "audio": {
+          "$ref": "#/$defs/AudioConfig",
+          "default": {
+            "bluetooth": true,
+            "low_latency": false,
+            "server": "pipewire"
+          }
+        },
+        "boot": {
+          "$ref": "#/$defs/BootConfig",
+          "default": {
+            "timeout": 3
+          }
+        },
+        "environment": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "Environment variables for every session (`/etc/environment.d`, Hyprland `env`).",
+          "type": "object"
+        },
+        "graphics": {
+          "$ref": "#/$defs/GraphicsConfig",
+          "default": {
+            "drivers": [
+              "amd",
+              "intel",
+              "vm"
+            ]
+          }
+        },
+        "journal": {
+          "$ref": "#/$defs/JournalConfig",
+          "default": {
+            "max_use_mb": 256,
+            "persistent": true
+          }
+        },
+        "kernel": {
+          "$ref": "#/$defs/KernelConfig",
+          "default": {
+            "blacklist": [],
+            "cmdline": [],
+            "initramfs": "auto",
+            "modules": [],
+            "sysctl": {}
+          }
+        },
+        "network": {
+          "$ref": "#/$defs/NetworkConfig",
+          "default": {
+            "hosts": [],
+            "ipv6": true,
+            "manager": "networkmanager",
+            "wifi": "wpa_supplicant"
+          }
+        },
+        "ntp": {
+          "default": true,
+          "description": "Network time synchronization (systemd-timesyncd, chrony on Fedora).",
+          "type": "boolean"
+        },
+        "oomd": {
+          "default": true,
+          "description": "systemd-oomd: kills runaway processes before the system freezes.",
+          "type": "boolean"
+        },
+        "package_manager": {
+          "$ref": "#/$defs/PackageManagerConfig",
+          "default": {
+            "aur_helper": "none",
+            "multilib": false,
+            "nonfree": true,
+            "parallel_downloads": 5
+          }
+        },
+        "privilege": {
+          "$ref": "#/$defs/Privilege",
+          "default": "sudo",
+          "description": "How administrators get root: `sudo`, `doas` or systemd's `run0`."
+        },
+        "services": {
+          "$ref": "#/$defs/ServicesConfig",
+          "default": {
+            "disable": [],
+            "enable": [],
+            "mask": []
+          }
+        }
+      },
+      "type": "object"
+    },
+    "Terminal": {
+      "enum": [
+        "kitty",
+        "alacritty",
+        "foot",
+        "wezterm"
+      ],
+      "type": "string"
+    },
+    "TerminalStyle": {
+      "properties": {
+        "fastfetch_image": {
+          "default": "",
+          "description": "Image shown by fastfetch when `fastfetch_logo = \"image\"` (path on the build host or `builtin:<wallpaper>`).",
+          "type": "string"
+        },
+        "fastfetch_logo": {
+          "$ref": "#/$defs/FastfetchLogo",
+          "default": "distro"
+        },
+        "fastfetch_style": {
+          "$ref": "#/$defs/FastfetchStyle",
+          "default": "icons"
+        },
+        "fetch_on_open": {
+          "default": false,
+          "description": "Run fastfetch when opening a terminal.",
+          "type": "boolean"
+        },
+        "opacity": {
+          "default": 0.8799999952316284,
+          "format": "float",
+          "type": "number"
+        },
+        "padding": {
+          "default": 14,
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "UsbMode": {
+      "enum": [
+        "persistent",
+        "live"
+      ],
+      "type": "string"
+    },
+    "UsbSettings": {
+      "description": "Bootable USB stick.",
+      "properties": {
+        "grow": {
+          "default": true,
+          "description": "Persistent mode: grow the system to fill the whole stick at first boot.",
+          "type": "boolean"
+        },
+        "mode": {
+          "$ref": "#/$defs/UsbMode",
+          "default": "persistent",
+          "description": "`persistent`: the installed system itself, changes are kept.\n`live`: the ISO written to the stick, every boot starts fresh."
+        }
+      },
+      "type": "object"
+    },
+    "User": {
+      "properties": {
+        "admin": {
+          "default": true,
+          "type": "boolean"
+        },
+        "autologin": {
+          "default": false,
+          "type": "boolean"
+        },
+        "full_name": {
+          "default": "",
+          "type": "string"
+        },
+        "name": {
+          "default": "user",
+          "type": "string"
+        },
+        "password": {
+          "description": "Plain password: hashed (SHA-512 crypt) at render time, never written to the image.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "password_hash": {
+          "description": "Pre-hashed password (crypt format). Takes precedence over `password`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "shell": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Shell"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Overrides `desktop.shell` for this user."
+        }
+      },
+      "type": "object"
+    },
+    "VmSettings": {
+      "properties": {
+        "cpus": {
+          "default": 4,
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "gl": {
+          "default": true,
+          "type": "boolean"
+        },
+        "memory_mb": {
+          "default": 4096,
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "Widget": {
+      "description": "A desktop widget. Position and size are fractions (0..1) of the screen so\nlayouts adapt to any resolution.",
+      "properties": {
+        "h": {
+          "default": 0.1599999964237213,
+          "format": "float",
+          "type": "number"
+        },
+        "id": {
+          "default": "",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/WidgetKind",
+          "default": "clock"
+        },
+        "options": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "style": {
+          "$ref": "#/$defs/WidgetStyle",
+          "default": "glass"
+        },
+        "w": {
+          "default": 0.18000000715255737,
+          "format": "float",
+          "type": "number"
+        },
+        "x": {
+          "default": 0.05000000074505806,
+          "format": "float",
+          "type": "number"
+        },
+        "y": {
+          "default": 0.07999999821186066,
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "WidgetKind": {
+      "enum": [
+        "clock",
+        "weather",
+        "music",
+        "sysmon",
+        "calendar",
+        "visualizer",
+        "notes",
+        "quote",
+        "image"
+      ],
+      "type": "string"
+    },
+    "WidgetStyle": {
+      "enum": [
+        "glass",
+        "solid",
+        "transparent"
+      ],
+      "type": "string"
+    },
+    "WifiBackend": {
+      "enum": [
+        "wpa_supplicant",
+        "iwd",
+        "none"
+      ],
+      "type": "string"
+    },
+    "WindowAnim": {
+      "enum": [
+        "popin",
+        "slide",
+        "fade",
+        "gnomed"
+      ],
+      "type": "string"
+    },
+    "WindowStyle": {
+      "properties": {
+        "blur": {
+          "default": true,
+          "type": "boolean"
+        },
+        "blur_passes": {
+          "default": 2,
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "blur_size": {
+          "default": 8,
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "border_active": {
+          "default": [
+            "#cba6f7",
+            "#89b4fa"
+          ],
+          "description": "One color, or several for a gradient.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "border_angle": {
+          "default": 45,
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "border_inactive": {
+          "default": "#45475a",
+          "type": "string"
+        },
+        "border_width": {
+          "default": 2,
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "dim_inactive": {
+          "default": false,
+          "type": "boolean"
+        },
+        "gaps_in": {
+          "default": 5,
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "gaps_out": {
+          "default": 12,
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "layout": {
+          "$ref": "#/$defs/Layout",
+          "default": "dwindle"
+        },
+        "opacity_active": {
+          "default": 1.0,
+          "format": "float",
+          "type": "number"
+        },
+        "opacity_inactive": {
+          "default": 0.9200000166893005,
+          "format": "float",
+          "type": "number"
+        },
+        "rounding": {
+          "default": 10,
+          "description": "Corner radius in px (0 = square).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "shadow": {
+          "default": true,
+          "type": "boolean"
+        },
+        "shadow_range": {
+          "default": 18,
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "WorkspaceAnim": {
+      "enum": [
+        "slide",
+        "slidevert",
+        "fade",
+        "slidefade"
+      ],
+      "type": "string"
+    }
+  },
+  "$id": "https://raw.githubusercontent.com/KAYTAY10ok/Linux-factory/main/docs/recipe.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Complete recipe.",
+  "properties": {
+    "$schema": {
+      "description": "URL of this schema, for editors.",
+      "type": "string"
+    },
+    "appearance": {
+      "$ref": "#/$defs/Appearance",
+      "default": {
+        "animations": {
+          "enabled": true,
+          "preset": "smooth",
+          "speed": 1.0,
+          "window": "popin",
+          "workspace": "slide"
+        },
+        "boot": {
+          "plymouth": true,
+          "plymouth_theme": "spinner",
+          "quiet": true
+        },
+        "colors": {
+          "accent": "#cba6f7",
+          "accent2": "#89b4fa",
+          "background": "#1e1e2e",
+          "foreground": "#cdd6f4",
+          "muted": "#7f849c",
+          "surface": "#313244",
+          "urgent": "#f38ba8"
+        },
+        "dark": true,
+        "fonts": {
+          "mono": "JetBrainsMono Nerd Font",
+          "mono_size": 11,
+          "ui": "Inter",
+          "ui_size": 11
+        },
+        "icons": {
+          "cursor_size": 24,
+          "cursor_theme": "breeze_cursors",
+          "gtk_theme": "Adwaita-dark",
+          "icon_theme": "Papirus-Dark"
+        },
+        "palette_from_wallpaper": false,
+        "terminal": {
+          "fastfetch_image": "",
+          "fastfetch_logo": "distro",
+          "fastfetch_style": "icons",
+          "fetch_on_open": false,
+          "opacity": 0.8799999952316284,
+          "padding": 14
+        },
+        "theme": "catppuccin",
+        "wallpaper": "builtin:catppuccin",
+        "windows": {
+          "blur": true,
+          "blur_passes": 2,
+          "blur_size": 8,
+          "border_active": [
+            "#cba6f7",
+            "#89b4fa"
+          ],
+          "border_angle": 45,
+          "border_inactive": "#45475a",
+          "border_width": 2,
+          "dim_inactive": false,
+          "gaps_in": 5,
+          "gaps_out": 12,
+          "layout": "dwindle",
+          "opacity_active": 1.0,
+          "opacity_inactive": 0.9200000166893005,
+          "rounding": 10,
+          "shadow": true,
+          "shadow_range": 18
+        }
+      }
+    },
+    "bar": {
+      "$ref": "#/$defs/Bar",
+      "default": {
+        "center": [
+          "clock",
+          "weather"
+        ],
+        "clock_24h": true,
+        "enabled": true,
+        "engine": "waybar",
+        "height": 34,
+        "left": [
+          "launcher",
+          "workspaces",
+          "media"
+        ],
+        "margin": 6,
+        "position": "top",
+        "right": [
+          "tray",
+          "network",
+          "bluetooth",
+          "volume",
+          "battery",
+          "power"
+        ],
+        "style": "pills",
+        "weather_city": ""
+      }
+    },
+    "base": {
+      "$ref": "#/$defs/Base",
+      "default": {
+        "arch": "x86_64",
+        "distro": "arch",
+        "hostname": "factory",
+        "kernel": "default",
+        "keymap": "fr",
+        "locale": "fr_FR.UTF-8",
+        "microcode": true,
+        "release": "",
+        "timezone": "Europe/Paris"
+      }
+    },
+    "desktop": {
+      "$ref": "#/$defs/Desktop",
+      "default": {
+        "display_manager": "auto",
+        "environment": "hyprland",
+        "file_manager": "thunar",
+        "idle": {
+          "enabled": true,
+          "lock_after_min": 10,
+          "screen_off_after_min": 15
+        },
+        "launcher": "fuzzel",
+        "lock_screen": "auto",
+        "notifications": "mako",
+        "prompt": "starship",
+        "shell": "zsh",
+        "terminal": "kitty"
+      }
+    },
+    "disk": {
+      "$ref": "#/$defs/Disk",
+      "default": {
+        "bootloader": "systemd-boot",
+        "encryption": false,
+        "esp_size_mb": 1024,
+        "filesystem": "btrfs",
+        "home_partition": false,
+        "home_size_gb": 8,
+        "mount_options": "",
+        "secure_boot": false,
+        "size_gb": 24,
+        "snapshots": true,
+        "subvolumes": [
+          "/home",
+          "/var/log",
+          "/var/cache"
+        ],
+        "swap": "zram",
+        "swap_size_gb": 4
+      }
+    },
+    "dock": {
+      "$ref": "#/$defs/Dock",
+      "default": {
+        "apps": [
+          "files",
+          "browser",
+          "terminal"
+        ],
+        "autohide": false,
+        "enabled": false,
+        "icon_size": 44,
+        "position": "bottom"
+      }
+    },
+    "dotfiles": {
+      "description": "Imported dotfiles (`lf dotfiles import`), copied into every new\nuser's home, over the generated configuration.",
+      "items": {
+        "$ref": "#/$defs/DotFile"
+      },
+      "type": "array"
+    },
+    "extras": {
+      "$ref": "#/$defs/Extras",
+      "default": {
+        "factory_tool": false,
+        "firstboot_commands": []
+      }
+    },
+    "installer": {
+      "$ref": "#/$defs/Installer",
+      "default": {
+        "ask_disk": true,
+        "ask_locale": true,
+        "ask_network": true,
+        "ask_user": true,
+        "enabled": true,
+        "mode": "guided"
+      }
+    },
+    "keybinds": {
+      "$ref": "#/$defs/Keybinds",
+      "default": {
+        "custom": [],
+        "keyboard_layout": "",
+        "modifier": "SUPER"
+      }
+    },
+    "meta": {
+      "$ref": "#/$defs/Meta",
+      "default": {
+        "author": "",
+        "description": "",
+        "name": "factory-os",
+        "schema": 1,
+        "version": "0.1.0"
+      }
+    },
+    "output": {
+      "$ref": "#/$defs/Output",
+      "default": {
+        "image_format": "qcow2",
+        "install": {
+          "boot_entry": "next"
+        },
+        "iso": {
+          "label": "",
+          "ram_entry": true
+        },
+        "target": "vm",
+        "usb": {
+          "grow": true,
+          "mode": "persistent"
+        },
+        "vm": {
+          "cpus": 4,
+          "gl": true,
+          "memory_mb": 4096
+        }
+      }
+    },
+    "packages": {
+      "$ref": "#/$defs/Packages",
+      "default": {
+        "apps": [],
+        "enable_flathub": true,
+        "extra": {},
+        "flatpak": [],
+        "packs": [
+          "web-essentials",
+          "ricing"
+        ],
+        "pipx": []
+      }
+    },
+    "security": {
+      "$ref": "#/$defs/Security",
+      "default": {
+        "apparmor": true,
+        "auto_updates": false,
+        "dns": {
+          "dnssec": "allow-downgrade",
+          "nextdns_id": "",
+          "protocol": "dot",
+          "provider": "system",
+          "servers": []
+        },
+        "fail2ban": false,
+        "firejail": false,
+        "firewall": {
+          "allow_incoming": [],
+          "backend": "nftables"
+        },
+        "kernel_hardening": false,
+        "mac_randomization": false,
+        "profile": "standard",
+        "ssh_server": false,
+        "tor": false,
+        "usbguard": false,
+        "wireguard": false
+      }
+    },
+    "startup": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/StartupApp"
+      },
+      "type": "array"
+    },
+    "system": {
+      "$ref": "#/$defs/System",
+      "default": {
+        "audio": {
+          "bluetooth": true,
+          "low_latency": false,
+          "server": "pipewire"
+        },
+        "boot": {
+          "timeout": 3
+        },
+        "environment": {},
+        "graphics": {
+          "drivers": [
+            "amd",
+            "intel",
+            "vm"
+          ]
+        },
+        "journal": {
+          "max_use_mb": 256,
+          "persistent": true
+        },
+        "kernel": {
+          "blacklist": [],
+          "cmdline": [],
+          "initramfs": "auto",
+          "modules": [],
+          "sysctl": {}
+        },
+        "network": {
+          "hosts": [],
+          "ipv6": true,
+          "manager": "networkmanager",
+          "wifi": "wpa_supplicant"
+        },
+        "ntp": true,
+        "oomd": true,
+        "package_manager": {
+          "aur_helper": "none",
+          "multilib": false,
+          "nonfree": true,
+          "parallel_downloads": 5
+        },
+        "privilege": "sudo",
+        "services": {
+          "disable": [],
+          "enable": [],
+          "mask": []
+        }
+      },
+      "description": "Low-level architecture: kernel, boot, network, audio, drivers, services…"
+    },
+    "users": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/User"
+      },
+      "type": "array"
+    },
+    "widgets": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Widget"
+      },
+      "type": "array"
+    }
+  },
+  "title": "Linux Factory recipe",
+  "type": "object"
+}

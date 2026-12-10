@@ -16,4 +16,5 @@ sha-crypt = { version = "0.6.0", features = ["getrandom"] }
 # Salt of the password hashes (already used by sha-crypt).
 getrandom = "0.4.3"
 thiserror = "2.0.21"
+schemars = "1.2.3"
 toml = "1.2.3"

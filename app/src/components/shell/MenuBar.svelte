@@ -2,7 +2,7 @@
   // Application menu (Fichier, Édition, Affichage, Système, Construire, Aide) + title.
   import Icon from '../Icon.svelte';
   import {
-    app, dirty, downloadToml, exportContext, goTo, isTauri, openRecipe, openTab, redo, refreshPreview, saveRecipe,
+    app, dirty, downloadRecipe, exportContext, goTo, isTauri, openRecipe, openTab, redo, refreshPreview, saveRecipe,
     setLang, startBuild, runVm, tr, undo,
   } from '../../lib/state.svelte';
   import { exec } from '../../lib/console';
@@ -14,11 +14,13 @@
     {
       id: 'file', label: tr('Fichier', 'File'), items: [
         { label: tr('Nouveau projet…', 'New project…'), key: 'Ctrl+N', run: () => (app.dialog = 'new') },
-        { label: tr('Ouvrir une recette…', 'Open a recipe…'), key: 'Ctrl+O', run: openRecipe },
+        { label: tr('Ouvrir une recette…', 'Open a recipe…'), key: 'Ctrl+O', run: () => openRecipe() },
+        { label: tr('Importer une recette JSON / TOML…', 'Import a JSON / TOML recipe…'), run: () => (app.dialog = 'import') },
         '-',
         { label: tr('Enregistrer', 'Save'), key: 'Ctrl+S', run: () => saveRecipe() },
         { label: tr('Enregistrer sous…', 'Save as…'), key: 'Ctrl+Shift+S', run: () => saveRecipe(true) },
-        { label: tr('Télécharger la recette (.toml)', 'Download the recipe (.toml)'), run: downloadToml },
+        { label: tr('Télécharger la recette (.toml)', 'Download the recipe (.toml)'), run: () => downloadRecipe('toml') },
+        { label: tr('Télécharger la recette (.json)', 'Download the recipe (.json)'), run: () => downloadRecipe('json') },
         '-',
         { label: tr('Exporter le contexte de build…', 'Export the build context…'), run: exportContext, disabled: !isTauri },
       ],
@@ -29,7 +31,7 @@
         { label: tr('Rétablir', 'Redo'), key: 'Ctrl+Y', run: redo, disabled: !app.canRedo },
         '-',
         { label: tr('Palette de commandes…', 'Command palette…'), key: 'Ctrl+Shift+P', run: () => (app.palette = true) },
-        { label: tr('Modifier la recette (TOML)', 'Edit the recipe (TOML)'), run: () => openTab('recipe') },
+        { label: tr('Modifier la recette (TOML / JSON)', 'Edit the recipe (TOML / JSON)'), run: () => openTab('recipe') },
       ],
     },
     {

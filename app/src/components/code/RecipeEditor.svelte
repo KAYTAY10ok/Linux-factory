@@ -1,11 +1,12 @@
 <script lang="ts">
-  // The recipe as TOML, editable. The same file the command line uses (lf build recipe.lf.toml).
+  // The recipe as TOML or JSON, editable. The same file the command line uses (lf build recipe.lf.toml).
   import Icon from '../Icon.svelte';
   import { call } from '../../lib/api';
   import { app, toast, tr } from '../../lib/state.svelte';
   import { highlightLine } from './highlight';
   import type { Recipe } from '../../lib/types';
 
+  let fmt = $state<'toml' | 'json'>((localStorage.getItem('lf.recipeFormat') as 'json') === 'json' ? 'json' : 'toml');
   let text = $state('');
   let base = $state('');
   let error = $state('');
@@ -15,11 +16,11 @@
   let gutter = $state<HTMLElement>();
   const edited = $derived(text !== base);
   const lines = $derived(text.split('\n'));
-  const html = $derived(lines.map((l) => highlightLine(l, 'toml')).join('\n') + '\n');
+  const html = $derived(lines.map((l) => highlightLine(l, fmt)).join('\n') + '\n');
   const errLine = $derived(Number(error.match(/line (\d+)/)?.[1] ?? 0));
 
   async function load() {
-    const t = await call<string>('recipe_to_toml', { recipe: JSON.parse(JSON.stringify(app.recipe)), seal: true });
+    const t = await call<string>(fmt === 'json' ? 'recipe_to_json' : 'recipe_to_toml', { recipe: JSON.parse(JSON.stringify(app.recipe)), seal: true });
     text = base = t;
     stale = false;
     error = '';
@@ -62,6 +63,13 @@
       error = String(e).replace(/^Error: /, '');
     }
   }
+  function setFormat(f: 'toml' | 'json') {
+    if (f === fmt) return;
+    if (edited && !confirm(tr('Abandonner les modifications du texte ?', 'Discard the text changes?'))) return;
+    fmt = f;
+    localStorage.setItem('lf.recipeFormat', f);
+    load();
+  }
   function sync() {
     if (!ta) return;
     if (hl) { hl.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft; }
@@ -85,11 +93,15 @@
 <div class="re">
   <div class="info">
     <Icon name="code" size={12} />
-    <span class="mono">{app.path || `${app.recipe.meta.name || 'factory-os'}.lf.toml`}</span>
+    <span class="mono">{app.path || `${app.recipe.meta.name || 'factory-os'}.lf.${fmt}`}</span>
+    <span class="seg" role="group" aria-label={tr('Format', 'Format')}>
+      <button class:on={fmt === 'toml'} onclick={() => setFormat('toml')}>TOML</button>
+      <button class:on={fmt === 'json'} onclick={() => setFormat('json')}>JSON</button>
+    </span>
     {#if edited}<span class="badge accent">{tr('modifié', 'modified')}</span>{/if}
     {#if stale}<span class="badge warn">{tr('l’interface a changé', 'the interface changed')}</span>{/if}
     <span class="grow"></span>
-    {#if error}<span class="perr" title={error}><Icon name="alert" size={12} /> {error.split('\n')[0]}</span>{:else if edited}<span class="pok"><Icon name="check" size={12} /> TOML OK</span>{/if}
+    {#if error}<span class="perr" title={error}><Icon name="alert" size={12} /> {error.split('\n')[0]}</span>{:else if edited}<span class="pok"><Icon name="check" size={12} /> {fmt.toUpperCase()} OK</span>{/if}
     <button class="btn" onclick={load} disabled={!edited && !stale}>{tr('Recharger', 'Reload')}</button>
     <button class="btn primary" onclick={apply} disabled={!edited || !!error}>{tr('Appliquer', 'Apply')} <span class="kbd">Ctrl+↵</span></button>
   </div>
@@ -109,6 +121,9 @@
   .info { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--line); background: var(--bg-1); font-size: 11.5px; color: var(--fg-2); white-space: nowrap; flex: 0 0 auto; }
   .info :global(svg) { color: var(--muted); }
   .grow { flex: 1; }
+  .seg { display: inline-flex; border: 1px solid var(--line-2); }
+  .seg button { height: 20px; padding: 0 7px; border: 0; background: transparent; color: var(--muted); font: 10px var(--mono); cursor: pointer; }
+  .seg button.on { background: var(--bg-3); color: var(--fg); }
   .perr { display: flex; align-items: center; gap: 5px; color: var(--err); max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
   .perr :global(svg) { color: var(--err); }
   .pok { display: flex; align-items: center; gap: 5px; color: var(--ok); }

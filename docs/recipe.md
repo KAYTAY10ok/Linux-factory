@@ -23,6 +23,44 @@ the mouse as the equivalent `lf set` line.
 noms de champs sont en anglais, les messages de validation en français et en
 anglais.*
 
+## JSON
+
+A recipe can also be written in JSON, with the same keys: `my-os.lf.json`
+works everywhere a `.lf.toml` does (`lf build`, `lf run`, the editor's
+*Open*), and saving to a `.json` name writes JSON. Like a browser's
+configuration, a JSON recipe can be partial: missing keys keep their default
+value. Keys that are not recipe keys (a typo, an option of another version) are
+reported and ignored.
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/KAYTAY10ok/Linux-factory/main/docs/recipe.schema.json",
+  "meta": { "name": "Quick Start" },
+  "base": { "distro": "arch", "locale": "fr_FR.UTF-8", "keymap": "fr" },
+  "packages": { "apps": ["firefox", "vscode", "obsidian"] },
+  "appearance": { "windows": { "rounding": 14, "blur": true } }
+}
+```
+
+- `lf import my-os.json [--theme glass-mac] [-o my-os.lf.toml]` reads a JSON
+  or TOML recipe, from a file or an `https://` address, over the defaults or a
+  theme (its colors, bar, dock and widgets), checks it and writes a complete
+  recipe. In the editor: *File › Import a JSON / TOML recipe…*, or drop the
+  file on the window.
+- `lf export my-os.lf.toml --format json` prints the recipe as JSON (`-o` to
+  write a file); *File › Download the recipe (.json)* in the editor. The
+  *Recipe* tab edits either format.
+- [`recipe.schema.json`](recipe.schema.json) (also `lf schema`) is the JSON
+  Schema of every key, with its type, documentation and default: editors such
+  as VS Code complete and check a recipe that names it in `"$schema"`.
+  [`examples/quick-start.lf.json`](../examples/quick-start.lf.json) is a
+  partial recipe to start from.
+
+*Une recette peut aussi s'écrire en JSON, complète ou partielle : les clés
+absentes gardent leur valeur par défaut. `lf import` la lit (fichier ou
+adresse https://, éventuellement par-dessus un thème) et `lf export --format
+json` l'écrit ; dans l'éditeur, Fichier › Importer une recette JSON / TOML.*
+
 ## `[meta]`
 
 | Key | Default | |

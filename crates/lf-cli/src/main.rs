@@ -82,6 +82,31 @@ enum Cmd {
         #[command(subcommand)]
         cmd: DotfilesCmd,
     },
+    /// Import a recipe written in JSON or TOML, whole or partial (file or https:// address) / Importer une recette JSON ou TOML
+    Import {
+        /// File (.json, .toml) or https:// address / Fichier ou adresse https://
+        source: String,
+        /// Recipe written (default: <name>.lf.toml; .json keeps JSON)
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Start from this theme: the keys of the file go over it / Partir de ce thème
+        #[arg(long)]
+        theme: Option<String>,
+        /// Overwrite the output file / Écraser le fichier de sortie
+        #[arg(long)]
+        force: bool,
+    },
+    /// Write a recipe as JSON or TOML / Exporter une recette en JSON ou TOML
+    Export {
+        recipe: PathBuf,
+        #[arg(long, value_enum, default_value = "json")]
+        format: ExportFormat,
+        /// Output file (default: standard output)
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Print the JSON Schema of recipes (for editors) / Schéma JSON des recettes
+    Schema,
     /// Check a recipe / Vérifier une recette
     Validate { recipe: PathBuf },
     /// Show the packages that will be installed, per source / Paquets résolus
@@ -205,6 +230,12 @@ enum Cmd {
         #[arg(long, default_value_t = 7878)]
         port: u16,
     },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum ExportFormat {
+    Json,
+    Toml,
 }
 
 #[derive(Subcommand)]
@@ -436,6 +467,27 @@ fn run(cmd: Cmd) -> Result<()> {
         }
         Cmd::Gallery { cmd } => gallery_cmd(cmd.unwrap_or(GalleryCmd::List { index: None })),
         Cmd::Dotfiles { cmd } => dotfiles_cmd(cmd),
+        Cmd::Import { source, output, theme, force } => import(&source, output, theme.as_deref(), force),
+        Cmd::Export { recipe, format, output } => {
+            let mut r = load(&recipe)?;
+            api::seal_passwords(&mut r).map_err(|e| anyhow!(e))?;
+            let text = r.to_format(match format {
+                ExportFormat::Json => Format::Json,
+                ExportFormat::Toml => Format::Toml,
+            })?;
+            match output {
+                None => print!("{text}"),
+                Some(path) => {
+                    std::fs::write(&path, text).with_context(|| path.display().to_string())?;
+                    ui::ok(&format!("{} {}", t("Recette écrite :", "Recipe written:"), path.display()));
+                }
+            }
+            Ok(())
+        }
+        Cmd::Schema => {
+            println!("{}", serde_json::to_string_pretty(&lf_core::recipe::json_schema())?);
+            Ok(())
+        }
         Cmd::Validate { recipe } => {
             let r = load(&recipe)?;
             let issues = validate::validate(&r, Catalog::get());
@@ -515,20 +567,74 @@ fn run(cmd: Cmd) -> Result<()> {
 
 // ---------------------------------------------------------------- recipes
 
+/// Read a recipe, TOML or JSON. Keys it does not know are reported, not fatal.
 pub fn load(path: &Path) -> Result<Recipe> {
     let text = std::fs::read_to_string(path).with_context(|| format!("{}", path.display()))?;
-    let mut r = Recipe::from_toml(&text).with_context(|| path.display().to_string())?;
+    let parsed = Recipe::parse_over(&Recipe::default(), &text).with_context(|| path.display().to_string())?;
+    warn_unknown(path, &parsed.unknown);
+    let mut r = parsed.recipe;
     r.normalize();
     Ok(r)
 }
 
+fn warn_unknown(source: &Path, unknown: &[String]) {
+    if unknown.is_empty() {
+        return;
+    }
+    eprintln!(
+        "{} {}: {} {}",
+        ui::yellow("⚠"),
+        source.display(),
+        t("clés inconnues, ignorées :", "unknown keys, ignored:"),
+        unknown.join(", ")
+    );
+}
+
+/// Write a recipe in the format of its file name: `*.json` is JSON, anything else TOML.
 pub fn save(r: &Recipe, path: &Path) -> Result<()> {
     let mut r = r.clone();
     api::seal_passwords(&mut r).map_err(|e| anyhow!(e))?;
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent)?;
     }
-    std::fs::write(path, r.to_toml()?).with_context(|| path.display().to_string())?;
+    std::fs::write(path, r.to_format(Format::of_path(path))?).with_context(|| path.display().to_string())?;
+    Ok(())
+}
+
+/// A recipe file rather than an image: `*.toml` or `*.json`.
+fn is_recipe(path: &Path) -> bool {
+    let p = path.to_string_lossy();
+    p.ends_with(".toml") || p.ends_with(".json")
+}
+
+/// `lf import`: a recipe from a file or an https:// address, written as a
+/// complete, checked recipe.
+fn import(source: &str, output: Option<PathBuf>, theme: Option<&str>, force: bool) -> Result<()> {
+    let args = if source.starts_with("https://") {
+        serde_json::json!({ "url": source, "theme": theme, "lang": ui::lang() })
+    } else {
+        serde_json::json!({ "path": source, "theme": theme, "lang": ui::lang() })
+    };
+    let v = api::dispatch("recipe_parse", args).map_err(|e| anyhow!(e))?;
+    let unknown: Vec<String> = serde_json::from_value(v["unknown"].clone())?;
+    warn_unknown(Path::new(source), &unknown);
+    let r: Recipe = serde_json::from_value(v["recipe"].clone())?;
+    let issues = validate::validate(&r, Catalog::get());
+    ui::print_issues(&issues);
+    let path = output.unwrap_or_else(|| default_output(&r));
+    if path.exists() && !force {
+        bail!("{} {} (--force)", path.display(), t("existe déjà", "already exists"));
+    }
+    save(&r, &path)?;
+    ui::ok(&format!(
+        "{} {} — lf build {}",
+        t("Recette importée :", "Recipe imported:"),
+        path.display(),
+        path.display()
+    ));
+    if has_errors(&issues) {
+        println!("{}", ui::dim(t("Corrige les erreurs avant de construire.", "Fix the errors before building.")));
+    }
     Ok(())
 }
 
@@ -1036,7 +1142,7 @@ fn run_vm(
     dry_run: bool,
 ) -> Result<()> {
     let mut opts = vm::VmOptions { snapshot, ..vm::VmOptions::default() };
-    let image = if target.to_string_lossy().ends_with(".toml") {
+    let image = if is_recipe(target) {
         let r = load(target)?;
         opts.memory_mb = r.output.vm.memory_mb;
         opts.cpus = r.output.vm.cpus;
@@ -1343,7 +1449,7 @@ fn usb_write(
 ) -> Result<()> {
     let lang = ui::lang();
     let purpose = if install.is_some() { Purpose::Install } else { Purpose::Stick };
-    let (image, mut boot) = if source.to_string_lossy().ends_with(".toml") {
+    let (image, mut boot) = if is_recipe(source) {
         let r = load(source)?;
         (
             lf_core::usb::recipe_image(&r, &workdir.unwrap_or_else(host::default_workdir)),

@@ -12,7 +12,7 @@ pub const SCHEMA_VERSION: u32 = 1;
 macro_rules! string_enum {
     ($(#[$m:meta])* $name:ident { $($variant:ident = $s:literal),+ $(,)? } default $def:ident) => {
         $(#[$m])*
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema)]
         pub enum $name { $( #[serde(rename = $s)] $variant ),+ }
         impl $name {
             pub const ALL: &'static [$name] = &[$($name::$variant),+];
@@ -158,7 +158,7 @@ string_enum!(UsbMode { Persistent = "persistent", Live = "live" } default Persis
 string_enum!(BootEntry { Next = "next", First = "first", None = "none" } default Next);
 
 /// Complete recipe.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Recipe {
     pub meta: Meta,
@@ -186,7 +186,7 @@ pub struct Recipe {
 }
 
 /// One imported dotfile.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct DotFile {
     /// Relative to the home directory: `.config/kitty/kitty.conf`.
@@ -222,7 +222,7 @@ impl DotFile {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Meta {
     pub schema: u32,
@@ -243,7 +243,7 @@ impl Default for Meta {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Base {
     pub distro: Distro,
@@ -273,7 +273,7 @@ impl Default for Base {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct User {
     pub name: String,
@@ -304,7 +304,7 @@ impl Default for User {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Disk {
     pub filesystem: Filesystem,
@@ -347,7 +347,7 @@ impl Default for Disk {
 }
 
 /// Low-level architecture of the system, from drivers to services.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct System {
     pub kernel: KernelConfig,
@@ -386,7 +386,7 @@ impl Default for System {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default, schemars::JsonSchema)]
 #[serde(default)]
 pub struct KernelConfig {
     /// Initramfs generator used by the installed system (`auto` = the distribution's default).
@@ -401,7 +401,7 @@ pub struct KernelConfig {
     pub sysctl: BTreeMap<String, String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct BootConfig {
     /// Seconds the boot menu waits (0 = hidden).
@@ -413,7 +413,7 @@ impl Default for BootConfig {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct NetworkConfig {
     pub manager: NetManager,
@@ -433,7 +433,7 @@ impl Default for NetworkConfig {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct AudioConfig {
     pub server: AudioServer,
@@ -447,7 +447,7 @@ impl Default for AudioConfig {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct GraphicsConfig {
     /// GPU drivers to include. The default image runs on AMD, Intel and virtual machines.
@@ -460,7 +460,7 @@ impl Default for GraphicsConfig {
 }
 
 /// systemd units changed on top of what the recipe enables.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default, schemars::JsonSchema)]
 #[serde(default)]
 pub struct ServicesConfig {
     pub enable: Vec<String>,
@@ -468,7 +468,7 @@ pub struct ServicesConfig {
     pub mask: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct JournalConfig {
     /// Keep logs across reboots.
@@ -481,7 +481,7 @@ impl Default for JournalConfig {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct PackageManagerConfig {
     /// Parallel downloads (pacman, dnf).
@@ -499,7 +499,7 @@ impl Default for PackageManagerConfig {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Desktop {
     pub environment: Environment,
@@ -514,7 +514,7 @@ pub struct Desktop {
     pub idle: Idle,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Idle {
     pub enabled: bool,
@@ -530,7 +530,7 @@ impl Default for Idle {
 }
 
 /// UI palette. All colors are `#rrggbb` or `#rrggbbaa`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Palette {
     pub background: String,
@@ -559,7 +559,7 @@ impl Default for Palette {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Fonts {
     pub ui: String,
@@ -573,7 +573,7 @@ impl Default for Fonts {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct WindowStyle {
     pub layout: Layout,
@@ -618,7 +618,7 @@ impl Default for WindowStyle {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Animations {
     pub enabled: bool,
@@ -640,7 +640,7 @@ impl Default for Animations {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Icons {
     pub icon_theme: String,
@@ -659,7 +659,7 @@ impl Default for Icons {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct TerminalStyle {
     pub opacity: f32,
@@ -684,7 +684,7 @@ impl Default for TerminalStyle {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct BootStyle {
     pub plymouth: bool,
@@ -697,7 +697,7 @@ impl Default for BootStyle {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Appearance {
     /// Theme preset id this appearance was derived from (informational).
@@ -733,7 +733,7 @@ impl Default for Appearance {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Bar {
     pub enabled: bool,
@@ -768,7 +768,7 @@ impl Default for Bar {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Dock {
     pub enabled: bool,
@@ -792,7 +792,7 @@ impl Default for Dock {
 
 /// A desktop widget. Position and size are fractions (0..1) of the screen so
 /// layouts adapt to any resolution.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Widget {
     pub id: String,
@@ -821,7 +821,7 @@ impl Default for Widget {
 }
 
 /// An application opened automatically at login (the "startup scene").
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct StartupApp {
     /// Catalog app id (`btop`, `firefox`…) or a raw command.
@@ -853,7 +853,7 @@ impl Default for StartupApp {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Keybinds {
     pub modifier: String,
@@ -866,7 +866,7 @@ impl Default for Keybinds {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Keybind {
     /// e.g. `SUPER SHIFT, S`
@@ -875,7 +875,7 @@ pub struct Keybind {
     pub action: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Packages {
     pub packs: Vec<String>,
@@ -899,7 +899,7 @@ impl Default for Packages {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Firewall {
     pub backend: FirewallBackend,
@@ -911,7 +911,7 @@ impl Default for Firewall {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Dns {
     pub provider: DnsProvider,
@@ -922,7 +922,7 @@ pub struct Dns {
     pub nextdns_id: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Security {
     pub profile: SecProfile,
@@ -993,7 +993,7 @@ impl Security {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Installer {
     /// Put the installer (`lf-install`) and the installable disk image on live media.
@@ -1017,7 +1017,7 @@ impl Default for Installer {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct VmSettings {
     pub memory_mb: u32,
@@ -1031,7 +1031,7 @@ impl Default for VmSettings {
 }
 
 /// Bootable ISO (UEFI, hybrid: also bootable once written to a USB stick).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct IsoSettings {
     /// Volume label (A–Z, 0–9, `_`, at most 32). Empty: derived from the name.
@@ -1046,7 +1046,7 @@ impl Default for IsoSettings {
 }
 
 /// Bootable USB stick.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct UsbSettings {
     /// `persistent`: the installed system itself, changes are kept.
@@ -1062,7 +1062,7 @@ impl Default for UsbSettings {
 }
 
 /// Install on a disk of this computer.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default, schemars::JsonSchema)]
 #[serde(default)]
 pub struct InstallSettings {
     /// UEFI boot entry added for the new system (Linux hosts, efibootmgr):
@@ -1071,7 +1071,7 @@ pub struct InstallSettings {
     pub boot_entry: BootEntry,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Output {
     pub target: OutputTarget,
@@ -1097,7 +1097,7 @@ impl Output {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Extras {
     /// Install the `linux-factory` helper inside the OS (re-apply themes later).
@@ -1110,13 +1110,100 @@ pub struct Extras {
 pub enum RecipeError {
     #[error("invalid TOML recipe: {0}")]
     Parse(#[from] toml::de::Error),
+    #[error("invalid JSON recipe: {0}")]
+    Json(#[from] serde_json::Error),
     #[error("cannot serialize recipe: {0}")]
     Serialize(#[from] toml::ser::Error),
+}
+
+/// The recipe JSON Schema, published with the repository: JSON recipes point
+/// to it with `"$schema"`, so editors complete and check them.
+pub const SCHEMA_URL: &str = "https://raw.githubusercontent.com/KAYTAY10ok/Linux-factory/main/docs/recipe.schema.json";
+
+/// How a recipe is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    Toml,
+    Json,
+}
+
+impl Format {
+    /// From a file name: `*.json` is JSON, anything else TOML.
+    pub fn of_path(path: &std::path::Path) -> Format {
+        match path.extension().and_then(|e| e.to_str()) {
+            Some(e) if e.eq_ignore_ascii_case("json") => Format::Json,
+            _ => Format::Toml,
+        }
+    }
+    /// From the content: a JSON recipe is an object, `{ … }`.
+    pub fn sniff(text: &str) -> Format {
+        if text.trim_start_matches('\u{feff}').trim_start().starts_with('{') {
+            Format::Json
+        } else {
+            Format::Toml
+        }
+    }
+}
+
+/// A recipe read from text, with the keys it did not know.
+#[derive(Debug, Clone)]
+pub struct Parsed {
+    pub recipe: Recipe,
+    /// Keys of the text that are not recipe keys (a typo, an option of another
+    /// version): ignored, as `base.distor` or `widgets[2].colour`.
+    pub unknown: Vec<String>,
 }
 
 impl Recipe {
     pub fn from_toml(text: &str) -> Result<Recipe, RecipeError> {
         Ok(toml::from_str(text)?)
+    }
+
+    pub fn from_json(text: &str) -> Result<Recipe, RecipeError> {
+        Ok(serde_json::from_str(text.trim_start_matches('\u{feff}'))?)
+    }
+
+    /// Read a recipe written in TOML or JSON (told apart by the content).
+    /// Every key is optional: a missing one keeps its default value.
+    pub fn parse(text: &str) -> Result<Recipe, RecipeError> {
+        Ok(Recipe::parse_over(&Recipe::default(), text)?.recipe)
+    }
+
+    /// Read a recipe in TOML or JSON on top of `base`: the keys of the text
+    /// replace those of `base` (tables merge key by key, lists are replaced),
+    /// the others keep `base`'s values. `base` is usually a new recipe with a
+    /// theme applied, so a short JSON (a distribution, a few apps) gets a
+    /// complete desktop.
+    pub fn parse_over(base: &Recipe, text: &str) -> Result<Parsed, RecipeError> {
+        // Parsing the text alone gives errors with a line and a column…
+        let (alone, input): (Recipe, serde_json::Value) = match Format::sniff(text) {
+            Format::Json => (Recipe::from_json(text)?, serde_json::from_str(text.trim_start_matches('\u{feff}'))?),
+            Format::Toml => (Recipe::from_toml(text)?, toml::from_str(text)?),
+        };
+        let unknown = unknown_keys(&input, &serde_json::to_value(&alone)?);
+        // …and on top of a base that is not the default one, a merge.
+        let recipe = if *base == Recipe::default() {
+            alone
+        } else {
+            let mut merged = serde_json::to_value(base)?;
+            merge(&mut merged, input);
+            serde_json::from_value(merged)?
+        };
+        Ok(Parsed { recipe, unknown })
+    }
+
+    /// JSON, with the `$schema` that editors use to complete and check it.
+    pub fn to_json(&self) -> Result<String, RecipeError> {
+        let body = serde_json::to_string_pretty(self)?;
+        Ok(format!("{{\n  \"$schema\": \"{SCHEMA_URL}\",{}\n", &body[1..]))
+    }
+
+    /// In the format of a file name (`*.json` or TOML).
+    pub fn to_format(&self, format: Format) -> Result<String, RecipeError> {
+        match format {
+            Format::Json => self.to_json(),
+            Format::Toml => self.to_toml(),
+        }
     }
 
     pub fn to_toml(&self) -> Result<String, RecipeError> {
@@ -1167,5 +1254,166 @@ impl Recipe {
         self.appearance.windows.opacity_active = self.appearance.windows.opacity_active.clamp(0.1, 1.0);
         self.appearance.windows.opacity_inactive = self.appearance.windows.opacity_inactive.clamp(0.1, 1.0);
         self.appearance.terminal.opacity = self.appearance.terminal.opacity.clamp(0.1, 1.0);
+    }
+}
+
+/// The keys of `input` that `known` (the recipe it gave, serialized again) does
+/// not have, as paths: `base.distor`, `widgets[2].colour`. Values that do not
+/// serialize (empty, false, null) are not reported, nor `$schema`.
+fn unknown_keys(input: &serde_json::Value, known: &serde_json::Value) -> Vec<String> {
+    fn blank(v: &serde_json::Value) -> bool {
+        match v {
+            serde_json::Value::Null => true,
+            serde_json::Value::Bool(b) => !b,
+            serde_json::Value::String(s) => s.is_empty(),
+            serde_json::Value::Array(a) => a.is_empty(),
+            serde_json::Value::Object(o) => o.values().all(blank),
+            serde_json::Value::Number(_) => false,
+        }
+    }
+    fn walk(path: &str, input: &serde_json::Value, known: &serde_json::Value, out: &mut Vec<String>) {
+        match (input, known) {
+            (serde_json::Value::Object(i), serde_json::Value::Object(k)) => {
+                for (key, value) in i {
+                    if path.is_empty() && key == "$schema" {
+                        continue;
+                    }
+                    let p = if path.is_empty() { key.clone() } else { format!("{path}.{key}") };
+                    match k.get(key) {
+                        Some(known) => walk(&p, value, known, out),
+                        None if blank(value) => {}
+                        None => out.push(p),
+                    }
+                }
+            }
+            (serde_json::Value::Array(i), serde_json::Value::Array(k)) => {
+                for (n, (value, known)) in i.iter().zip(k).enumerate() {
+                    walk(&format!("{path}[{n}]"), value, known, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    walk("", input, known, &mut out);
+    out
+}
+
+/// Put `top` over `base`: objects merge key by key, anything else replaces.
+fn merge(base: &mut serde_json::Value, top: serde_json::Value) {
+    match (base, top) {
+        (serde_json::Value::Object(b), serde_json::Value::Object(t)) => {
+            for (key, value) in t {
+                if key == "$schema" {
+                    continue;
+                }
+                match b.get_mut(&key) {
+                    Some(slot) => merge(slot, value),
+                    None => {
+                        b.insert(key, value);
+                    }
+                }
+            }
+        }
+        (slot, value) => *slot = value,
+    }
+}
+
+/// The JSON Schema of a recipe (`docs/recipe.schema.json`): every key, its
+/// type, its documentation and its default value.
+pub fn json_schema() -> serde_json::Value {
+    let mut schema = serde_json::to_value(schemars::schema_for!(Recipe)).unwrap_or_default();
+    if let Some(o) = schema.as_object_mut() {
+        o.insert("$id".into(), SCHEMA_URL.into());
+        o.insert("title".into(), "Linux Factory recipe".into());
+        if let Some(props) = o.get_mut("properties").and_then(|p| p.as_object_mut()) {
+            props.insert(
+                "$schema".into(),
+                serde_json::json!({ "type": "string", "description": "URL of this schema, for editors." }),
+            );
+        }
+    }
+    schema
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn json_round_trip() {
+        let mut r = Recipe::default();
+        r.meta.name = "Json OS".into();
+        r.widgets.push(Widget::default());
+        r.normalize();
+        let text = r.to_json().unwrap();
+        assert!(text.starts_with("{\n  \"$schema\": \""), "{text}");
+        let back = Recipe::parse(&text).unwrap();
+        assert_eq!(back, r);
+        let parsed = Recipe::parse_over(&Recipe::default(), &text).unwrap();
+        assert!(parsed.unknown.is_empty(), "{:?}", parsed.unknown);
+    }
+
+    #[test]
+    fn toml_and_json_are_told_apart() {
+        assert_eq!(Format::sniff("  {\"meta\":{}}"), Format::Json);
+        assert_eq!(Format::sniff("\u{feff}{}"), Format::Json);
+        assert_eq!(Format::sniff("[meta]\nname = \"x\""), Format::Toml);
+        assert_eq!(Format::of_path(std::path::Path::new("a/b.JSON")), Format::Json);
+        assert_eq!(Format::of_path(std::path::Path::new("b.lf.toml")), Format::Toml);
+        let r = Recipe::parse("[meta]\nname = \"T\"\n").unwrap();
+        assert_eq!(r.meta.name, "T");
+        let r = Recipe::parse(r#"{"meta": {"name": "J"}}"#).unwrap();
+        assert_eq!(r.meta.name, "J");
+    }
+
+    #[test]
+    fn partial_json_keeps_defaults_and_reports_unknown_keys() {
+        let text = r#"{
+            "$schema": "x",
+            "meta": { "name": "Partial", "colour": "red" },
+            "dotfiles": [],
+            "widgetz": [1],
+            "widgets": [ { "kind": "clock", "sise": 3 } ]
+        }"#;
+        let p = Recipe::parse_over(&Recipe::default(), text).unwrap();
+        assert_eq!(p.recipe.meta.name, "Partial");
+        assert_eq!(p.recipe.base, Base::default());
+        assert_eq!(p.unknown, vec!["meta.colour", "widgets[0].sise", "widgetz"]);
+    }
+
+    #[test]
+    fn parse_over_merges_on_the_base() {
+        let mut base = Recipe::default();
+        base.meta.name = "Base".into();
+        base.meta.version = "9".into();
+        base.widgets.push(Widget::default());
+        let p = Recipe::parse_over(&base, r#"{"meta": {"name": "Top"}, "widgets": []}"#).unwrap();
+        assert_eq!(p.recipe.meta.name, "Top");
+        assert_eq!(p.recipe.meta.version, "9");
+        assert!(p.recipe.widgets.is_empty(), "lists are replaced");
+        let p = Recipe::parse_over(&base, "[meta]\nname = \"Toml\"\n").unwrap();
+        assert_eq!(p.recipe.meta.name, "Toml");
+        assert_eq!(p.recipe.widgets.len(), 1);
+    }
+
+    #[test]
+    fn bad_json_says_where() {
+        let e = Recipe::parse("{\n  \"meta\": {\"name\": 3}\n}").unwrap_err().to_string();
+        assert!(e.contains("line 2"), "{e}");
+    }
+
+    #[test]
+    fn committed_schema_is_up_to_date() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/recipe.schema.json");
+        let fresh = serde_json::to_string_pretty(&json_schema()).unwrap() + "\n";
+        if std::env::var_os("LF_BLESS").is_some() {
+            std::fs::write(&path, &fresh).unwrap();
+        }
+        let committed = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            committed == fresh,
+            "docs/recipe.schema.json is stale: run `LF_BLESS=1 cargo test -p lf-core committed_schema` (or `lf schema > docs/recipe.schema.json`)"
+        );
     }
 }
