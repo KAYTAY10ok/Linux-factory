@@ -1690,7 +1690,8 @@ mod tests {
         if std::env::var_os("LF_BLESS").is_some() {
             std::fs::write(&path, &fresh).unwrap();
         }
-        let committed = std::fs::read_to_string(&path).unwrap_or_default();
+        // Git on Windows may check the file out with CRLF line endings.
+        let committed = std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n");
         assert!(
             committed == fresh,
             "docs/recipe.schema.json is stale: run `LF_BLESS=1 cargo test -p lf-core committed_schema` (or `lf schema > docs/recipe.schema.json`)"
