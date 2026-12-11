@@ -5,6 +5,7 @@ use crate::catalog::{Catalog, Lang};
 use crate::color::Rgba;
 use crate::recipe::*;
 use crate::resolve::{components, is_video, resolve, startup_app_id, Components, Resolved};
+use crate::widgets;
 use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -384,13 +385,69 @@ pub fn validate(recipe: &Recipe, catalog: &Catalog) -> Vec<Issue> {
                 format!("Widget “{}” goes past the screen edge.", w.kind),
             );
         }
-        if w.kind == WidgetKind::Image && w.options.get("path").is_none_or(|p| p.is_empty()) {
+        if w.kind == WidgetKind::Image && w.options.get("path").is_none_or(|p| p.trim().is_empty()) {
             r.warn(
                 "widget.image",
                 &format!("widgets[{i}]"),
                 "Widget image sans fichier.",
                 "Image widget without a file.",
             );
+        }
+        for (key, value) in &w.options {
+            let path = format!("widgets[{i}].options.{key}");
+            let Some(spec) = widgets::spec(w.kind, key) else {
+                r.warn(
+                    "widget.option_unknown",
+                    &path,
+                    format!("Le widget « {} » n'a pas de réglage « {key} » ; il sera ignoré.", w.kind),
+                    format!("Widget “{}” has no “{key}” setting; it will be ignored.", w.kind),
+                );
+                continue;
+            };
+            if let Some((fr, en)) = widgets::check(spec, value) {
+                r.error(
+                    "widget.option_invalid",
+                    &path,
+                    format!("Widget « {} », réglage « {key} » : {fr}.", w.kind),
+                    format!("Widget “{}”, setting “{key}”: {en}.", w.kind),
+                );
+                continue;
+            }
+            let v = value.trim();
+            match spec.kind {
+                widgets::OptKind::Image if !v.is_empty() => {
+                    if let Some(id) = v.strip_prefix("builtin:") {
+                        if catalog.wallpaper_svg(id).is_none() {
+                            r.error(
+                                "widget.image_unknown",
+                                &path,
+                                format!("Image intégrée « {id} » inconnue."),
+                                format!("Unknown builtin image “{id}”."),
+                            );
+                        }
+                    } else if !std::path::Path::new(v).exists() {
+                        r.error(
+                            "widget.image_missing",
+                            &path,
+                            format!("Image introuvable : {v}"),
+                            format!("Image not found: {v}"),
+                        );
+                    }
+                }
+                widgets::OptKind::Apps => {
+                    for id in widgets::list(v) {
+                        if !matches!(id, "terminal" | "files" | "browser") && catalog.app(id).is_none() {
+                            r.warn(
+                                "widget.app_unknown",
+                                &path,
+                                format!("Application « {id} » inconnue du catalogue : elle sera lancée telle quelle."),
+                                format!("Application “{id}” is not in the catalog: it will be run as is."),
+                            );
+                        }
+                    }
+                }
+                _ => {}
+            }
         }
     }
 
@@ -1571,6 +1628,74 @@ mod tests {
         assert!(codes.contains(&"hyprland.unavailable"));
         assert!(codes.contains(&"user.name"));
         assert!(codes.contains(&"color.invalid"));
+    }
+
+    #[test]
+    fn widget_settings() {
+        let c = Catalog::get();
+        let mut rec = Recipe::from_theme("nord");
+        rec.users[0].password = Some("x".into());
+        let opts = |pairs: &[(&str, &str)]| pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        rec.widgets = vec![
+            Widget {
+                id: "a".into(),
+                kind: WidgetKind::Sysmon,
+                x: 0.1,
+                y: 0.1,
+                w: 0.2,
+                h: 0.2,
+                style: WidgetStyle::Glass,
+                options: opts(&[("interval", "0"), ("colour", "red"), ("metrics", "cpu,gpu"), ("radius", "")]),
+            },
+            Widget {
+                id: "b".into(),
+                kind: WidgetKind::Launcher,
+                x: 0.5,
+                y: 0.1,
+                w: 0.2,
+                h: 0.2,
+                style: WidgetStyle::Glass,
+                options: opts(&[("apps", "terminal,nope-app"), ("accent", "#123456")]),
+            },
+            Widget {
+                id: "c".into(),
+                kind: WidgetKind::Profile,
+                x: 0.1,
+                y: 0.5,
+                w: 0.2,
+                h: 0.2,
+                style: WidgetStyle::Glass,
+                options: opts(&[("avatar", "/nowhere/me.png")]),
+            },
+            Widget {
+                id: "d".into(),
+                kind: WidgetKind::Image,
+                x: 0.5,
+                y: 0.5,
+                w: 0.2,
+                h: 0.2,
+                style: WidgetStyle::Glass,
+                options: opts(&[("path", "builtin:nope")]),
+            },
+        ];
+        let issues = validate(&rec, c);
+        let got: Vec<(Level, &str, &str)> = issues
+            .iter()
+            .filter(|i| i.code.starts_with("widget."))
+            .map(|i| (i.level, i.code.as_str(), i.path.as_str()))
+            .collect();
+        let want = [
+            (Level::Error, "widget.option_invalid", "widgets[0].options.interval"),
+            (Level::Warning, "widget.option_unknown", "widgets[0].options.colour"),
+            (Level::Error, "widget.option_invalid", "widgets[0].options.metrics"),
+            (Level::Warning, "widget.app_unknown", "widgets[1].options.apps"),
+            (Level::Error, "widget.image_missing", "widgets[2].options.avatar"),
+            (Level::Error, "widget.image_unknown", "widgets[3].options.path"),
+        ];
+        for w in want {
+            assert!(got.contains(&w), "{w:?} missing in {got:?}");
+        }
+        assert_eq!(got.len(), want.len(), "{got:?}");
     }
 
     #[test]

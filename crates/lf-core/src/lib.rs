@@ -21,6 +21,7 @@ pub mod usb;
 pub mod validate;
 pub mod vm;
 pub mod wallpaper;
+pub mod widgets;
 
 pub use catalog::{Catalog, Lang};
 pub use recipe::Recipe;

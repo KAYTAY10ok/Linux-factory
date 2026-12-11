@@ -14,8 +14,9 @@
 //!   the community themes (contributed by pull request).
 
 use crate::catalog::{Catalog, I18n, Theme, ThemeMeta};
-use crate::recipe::{Recipe, WidgetKind};
+use crate::recipe::{Recipe, Widget};
 use crate::validate::{validate, Level};
+use crate::widgets::OptKind;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -203,7 +204,12 @@ pub fn export_theme(r: &Recipe, name: &str, desc: &str, tags: &[String]) -> Resu
         appearance,
         bar: r.bar.clone(),
         dock: r.dock.clone(),
-        widgets: r.widgets.clone(),
+        widgets: {
+            // Pictures of this computer stay here.
+            let mut widgets = r.widgets.clone();
+            strip_widget_files(&mut widgets);
+            widgets
+        },
         startup: r.startup.clone(),
     };
     let body = toml::to_string(&theme).map_err(|e| i18n(e.to_string(), e.to_string()))?;
@@ -216,6 +222,22 @@ pub fn export_theme(r: &Recipe, name: &str, desc: &str, tags: &[String]) -> Resu
 fn wallpaper_ext(p: &Path) -> Option<&'static str> {
     let e = p.extension()?.to_str()?.to_ascii_lowercase();
     WALLPAPER_EXTS.iter().find(|x| **x == e).map(|x| if *x == "jpeg" { "jpg" } else { x })
+}
+
+/// Remove the widget pictures that are files of this computer (built-in ones stay).
+/// Returns how many were removed.
+fn strip_widget_files(widgets: &mut [Widget]) -> usize {
+    let mut n = 0;
+    for w in widgets {
+        w.options.retain(|key, value| {
+            let file = crate::widgets::spec(w.kind, key).is_some_and(|sp| {
+                matches!(sp.kind, OptKind::Image) && !value.trim().is_empty() && !value.starts_with("builtin:")
+            });
+            n += usize::from(file);
+            !file
+        });
+    }
+    n
 }
 
 // ---------------------------------------------------------------- import
@@ -311,11 +333,33 @@ pub fn parse_shared(text: &str) -> Result<(Theme, SharedWallpaper, Vec<I18n>), I
             format!("{} startup command(s) removed: only catalog apps are accepted", before - t.startup.len()),
         ));
     }
-    // Widgets: no file of this computer.
+    // Widgets: no file of this computer, only known settings, catalog apps.
+    if strip_widget_files(&mut t.widgets) > 0 {
+        notes.push(i18n("chemin d'image de widget retiré", "widget image path removed"));
+    }
+    let mut dropped = 0;
     for w in &mut t.widgets {
-        if w.kind == WidgetKind::Image && w.options.remove("path").is_some() {
-            notes.push(i18n("chemin d'image de widget retiré", "widget image path removed"));
+        let kind = w.kind;
+        w.options.retain(|key, value| {
+            let keep = crate::widgets::spec(kind, key).is_some_and(|sp| crate::widgets::check(sp, value).is_none());
+            dropped += usize::from(!keep);
+            keep
+        });
+        for (key, value) in w.options.iter_mut() {
+            if crate::widgets::spec(kind, key).is_some_and(|sp| matches!(sp.kind, OptKind::Apps)) {
+                let apps: Vec<&str> = crate::widgets::list(value)
+                    .into_iter()
+                    .filter(|a| matches!(*a, "terminal" | "files" | "browser") || c.app(a).is_some())
+                    .collect();
+                *value = apps.join(",");
+            }
         }
+    }
+    if dropped > 0 {
+        notes.push(i18n(
+            format!("{dropped} réglage(s) de widget inconnu(s) ou invalide(s) ignoré(s)"),
+            format!("{dropped} unknown or invalid widget setting(s) ignored"),
+        ));
     }
     let before = t.theme.suggested_packs.len();
     t.theme.suggested_packs.retain(|p| c.packs.contains_key(p));
@@ -543,6 +587,7 @@ fn fetch(url: &str) -> Result<Vec<u8>, I18n> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::recipe::WidgetKind;
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("lf-gallery-{name}-{}", std::process::id()));
@@ -595,6 +640,43 @@ mod tests {
         t.theme.id = "bad-colors".into();
         t.appearance.colors.accent = "not a color".into();
         assert!(parse_shared(&toml::to_string(&t).unwrap()).is_err(), "the look is validated");
+    }
+
+    #[test]
+    fn shared_widgets_keep_only_safe_settings() {
+        let mut r = Recipe::from_theme("nord");
+        let widget = |kind: WidgetKind, options: &[(&str, &str)]| Widget {
+            id: kind.to_string(),
+            kind,
+            x: 0.1,
+            y: 0.1,
+            w: 0.2,
+            h: 0.2,
+            style: crate::recipe::WidgetStyle::Glass,
+            options: options.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+        };
+        r.widgets = vec![
+            widget(WidgetKind::Image, &[("path", "/home/me/photo.png"), ("circle", "true")]),
+            widget(WidgetKind::Profile, &[("avatar", "builtin:nord")]),
+        ];
+        // Export: a picture of this computer stays here, a built-in one is shared.
+        let ex = export_theme(&r, "Mine", "", &[]).unwrap();
+        assert!(!ex.toml.contains("/home/me"));
+        assert!(ex.toml.contains("builtin:nord") && ex.toml.contains("circle"));
+
+        // Import: unknown or invalid settings and unknown apps are dropped.
+        let mut t = Catalog::get().theme("crimson").unwrap().clone();
+        t.theme.id = "widgets".into();
+        t.widgets = vec![
+            widget(WidgetKind::Image, &[("path", "/etc/shadow"), ("fit", "contain")]),
+            widget(WidgetKind::Sysmon, &[("interval", "-5"), ("evil", "x"), ("metrics", "cpu")]),
+            widget(WidgetKind::Launcher, &[("apps", "terminal,rm -rf /,firefox")]),
+        ];
+        let (clean, _, notes) = parse_shared(&toml::to_string(&t).unwrap()).unwrap();
+        assert_eq!(clean.widgets[0].options.keys().collect::<Vec<_>>(), ["fit"]);
+        assert_eq!(clean.widgets[1].options.keys().collect::<Vec<_>>(), ["metrics"]);
+        assert_eq!(clean.widgets[2].options["apps"], "terminal,firefox");
+        assert!(notes.len() >= 2, "{notes:?}");
     }
 
     #[test]

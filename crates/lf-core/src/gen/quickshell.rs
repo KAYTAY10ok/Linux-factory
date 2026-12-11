@@ -5,18 +5,27 @@
 use super::{esc, Ctx, Files, LF_LIB};
 use crate::catalog::Lang;
 use crate::recipe::*;
+use crate::widgets;
 use std::fmt::Write;
 
 const TEMPLATES: &[(&str, &str)] = &[
     ("Card.qml", include_str!("../../templates/quickshell/Card.qml")),
+    ("Ring.qml", include_str!("../../templates/quickshell/Ring.qml")),
+    ("RoundedImage.qml", include_str!("../../templates/quickshell/RoundedImage.qml")),
     ("ClockWidget.qml", include_str!("../../templates/quickshell/ClockWidget.qml")),
     ("WeatherWidget.qml", include_str!("../../templates/quickshell/WeatherWidget.qml")),
     ("MusicWidget.qml", include_str!("../../templates/quickshell/MusicWidget.qml")),
     ("SysmonWidget.qml", include_str!("../../templates/quickshell/SysmonWidget.qml")),
     ("CalendarWidget.qml", include_str!("../../templates/quickshell/CalendarWidget.qml")),
     ("VisualizerWidget.qml", include_str!("../../templates/quickshell/VisualizerWidget.qml")),
-    ("TextWidget.qml", include_str!("../../templates/quickshell/TextWidget.qml")),
+    ("NotesWidget.qml", include_str!("../../templates/quickshell/NotesWidget.qml")),
+    ("QuoteWidget.qml", include_str!("../../templates/quickshell/QuoteWidget.qml")),
     ("ImageWidget.qml", include_str!("../../templates/quickshell/ImageWidget.qml")),
+    ("LauncherWidget.qml", include_str!("../../templates/quickshell/LauncherWidget.qml")),
+    ("BatteryWidget.qml", include_str!("../../templates/quickshell/BatteryWidget.qml")),
+    ("SysinfoWidget.qml", include_str!("../../templates/quickshell/SysinfoWidget.qml")),
+    ("WorkspacesWidget.qml", include_str!("../../templates/quickshell/WorkspacesWidget.qml")),
+    ("ProfileWidget.qml", include_str!("../../templates/quickshell/ProfileWidget.qml")),
     ("Bar.qml", include_str!("../../templates/quickshell/Bar.qml")),
     ("BarModule.qml", include_str!("../../templates/quickshell/BarModule.qml")),
     ("Dock.qml", include_str!("../../templates/quickshell/Dock.qml")),
@@ -52,6 +61,20 @@ pub fn generate(ctx: &Ctx, files: &mut Files) {
             );
         }
     }
+    // Each visualizer widget has its own cava configuration (its number of bars).
+    for (i, w) in ctx.recipe.widgets.iter().enumerate() {
+        if w.kind == WidgetKind::Visualizer {
+            let bars = widgets::spec(w.kind, "bars").map(|sp| widgets::value(w, sp)).unwrap_or("24");
+            files.home(
+                &format!(".config/cava/lf-widget-{i}.conf"),
+                format!(
+                    "{}# Raw output consumed by a Quickshell visualizer widget.\n[general]\nframerate = 30\nbars = {}\n\n[input]\nmethod = pipewire\nsource = auto\n\n[output]\nmethod = raw\nraw_target = /dev/stdout\ndata_format = ascii\nascii_max_range = 100\nbar_delimiter = 59\nframe_delimiter = 10\n\n[smoothing]\nnoise_reduction = 60\n",
+                    ctx.header("#"),
+                    bars.parse::<u32>().unwrap_or(24).clamp(8, 96)
+                ),
+            );
+        }
+    }
     files.home(".config/quickshell/Theme.qml", theme_qml(ctx));
     files.home(".config/quickshell/shell.qml", shell_qml(ctx));
 }
@@ -74,7 +97,7 @@ fn theme_qml(ctx: &Ctx) -> String {
         Distro::Fedora => "\\uf30a",
     };
     format!(
-        "{header}pragma Singleton\nimport QtQuick\nimport Quickshell\n\nSingleton {{\n    readonly property color bg: \"{bg}\"\n    readonly property color surface: \"{surface}\"\n    readonly property color fg: \"{fg}\"\n    readonly property color muted: \"{muted}\"\n    readonly property color accent: \"{accent}\"\n    readonly property color accent2: \"{accent2}\"\n    readonly property color urgent: \"{urgent}\"\n    readonly property string font: \"{font}\"\n    readonly property string monoFont: \"{mono}\"\n    readonly property int fontSize: {size}\n    readonly property int rounding: {rounding}\n    readonly property int gapsOut: {gaps}\n    readonly property real glassOpacity: {glass:.2}\n    readonly property bool clock24h: {clock24}\n    readonly property string weatherCity: \"{city}\"\n    readonly property string lang: \"{lang}\"\n    readonly property string distroGlyph: \"{glyph}\"\n    readonly property string terminal: \"{terminal}\"\n    readonly property string launcher: \"{launcher}\"\n    readonly property string powermenu: \"{LF_LIB}/powermenu\"\n}}\n",
+        "{header}pragma Singleton\nimport QtQuick\nimport Quickshell\n\nSingleton {{\n    readonly property color bg: \"{bg}\"\n    readonly property color surface: \"{surface}\"\n    readonly property color fg: \"{fg}\"\n    readonly property color muted: \"{muted}\"\n    readonly property color accent: \"{accent}\"\n    readonly property color accent2: \"{accent2}\"\n    readonly property color urgent: \"{urgent}\"\n    readonly property string font: \"{font}\"\n    readonly property string monoFont: \"{mono}\"\n    readonly property int fontSize: {size}\n    readonly property int rounding: {rounding}\n    readonly property int gapsOut: {gaps}\n    readonly property real glassOpacity: {glass:.2}\n    readonly property bool clock24h: {clock24}\n    readonly property string weatherCity: \"{city}\"\n    readonly property string lang: \"{lang}\"\n    readonly property var locale: Qt.locale(\"{locale}\")\n    readonly property string distroGlyph: \"{glyph}\"\n    readonly property string terminal: \"{terminal}\"\n    readonly property string launcher: \"{launcher}\"\n    readonly property string powermenu: \"{LF_LIB}/powermenu\"\n}}\n",
         header = ctx.header("//"),
         bg = ctx.bg().hex(),
         surface = ctx.surface().hex(),
@@ -91,6 +114,7 @@ fn theme_qml(ctx: &Ctx) -> String {
         glass = if a.windows.blur { 0.55 } else { 0.85 },
         clock24 = r.bar.clock_24h,
         city = esc(&r.bar.weather_city),
+        locale = esc(ctx.recipe.base.locale.split('.').next().unwrap_or("en_US")),
         lang = match lang(ctx) {
             Lang::Fr => "fr",
             Lang::En => "en",
@@ -100,54 +124,83 @@ fn theme_qml(ctx: &Ctx) -> String {
     )
 }
 
-fn widget_body(w: &Widget) -> String {
-    let opt = |k: &str| w.options.get(k).map(|s| esc(s)).unwrap_or_default();
-    let variant = w.style.as_str();
-    match w.kind {
-        WidgetKind::Clock => format!("ClockWidget {{ anchors.fill: parent; variant: \"{variant}\" }}"),
-        WidgetKind::Weather => {
-            let city = opt("city");
-            if city.is_empty() {
-                format!("WeatherWidget {{ anchors.fill: parent; variant: \"{variant}\" }}")
-            } else {
-                format!("WeatherWidget {{ anchors.fill: parent; variant: \"{variant}\"; city: \"{city}\" }}")
+/// The QML component of a widget, with its settings.
+fn widget_body(ctx: &Ctx, i: usize, w: &Widget) -> String {
+    let component = match w.kind {
+        WidgetKind::Clock => "ClockWidget",
+        WidgetKind::Weather => "WeatherWidget",
+        WidgetKind::Music => "MusicWidget",
+        WidgetKind::Sysmon => "SysmonWidget",
+        WidgetKind::Calendar => "CalendarWidget",
+        WidgetKind::Visualizer => "VisualizerWidget",
+        WidgetKind::Notes => "NotesWidget",
+        WidgetKind::Quote => "QuoteWidget",
+        WidgetKind::Image => "ImageWidget",
+        WidgetKind::Launcher => "LauncherWidget",
+        WidgetKind::Battery => "BatteryWidget",
+        WidgetKind::Sysinfo => "SysinfoWidget",
+        WidgetKind::Workspaces => "WorkspacesWidget",
+        WidgetKind::Profile => "ProfileWidget",
+    };
+    let mut props = vec!["anchors.fill: parent".to_string(), format!("variant: \"{}\"", w.style.as_str())];
+    for sp in widgets::all_options(w.kind) {
+        let raw = widgets::value(w, sp);
+        // Notes and quotes need something to show.
+        let v = match (w.kind, sp.key) {
+            (WidgetKind::Notes, "text") if raw.is_empty() => "Notes…",
+            (WidgetKind::Quote, "text")
+                if raw.is_empty() && widgets::value(w, widgets::spec(w.kind, "more").unwrap()).is_empty() =>
+            {
+                "Talk is cheap. Show me the code."
             }
+            (WidgetKind::Quote, "author")
+                if raw.is_empty() && w.options.get("text").is_none_or(|t| t.trim().is_empty()) =>
+            {
+                "Linus Torvalds"
+            }
+            _ => raw,
+        };
+        if v.is_empty() || widgets::check(sp, v).is_some() {
+            continue;
         }
-        WidgetKind::Music => format!("MusicWidget {{ anchors.fill: parent; variant: \"{variant}\" }}"),
-        WidgetKind::Sysmon => format!("SysmonWidget {{ anchors.fill: parent; variant: \"{variant}\" }}"),
-        WidgetKind::Calendar => format!("CalendarWidget {{ anchors.fill: parent; variant: \"{variant}\" }}"),
-        WidgetKind::Visualizer => format!("VisualizerWidget {{ anchors.fill: parent; variant: \"{variant}\" }}"),
-        WidgetKind::Notes => {
-            let text = if opt("text").is_empty() { "Notes…".to_string() } else { opt("text") };
-            format!("TextWidget {{ anchors.fill: parent; variant: \"{variant}\"; text: \"{text}\" }}")
-        }
-        WidgetKind::Quote => {
-            let text =
-                if opt("text").is_empty() { "Talk is cheap. Show me the code.".to_string() } else { opt("text") };
-            let caption = if opt("author").is_empty() && opt("text").is_empty() {
-                "Linus Torvalds".to_string()
-            } else {
-                opt("author")
-            };
-            format!("TextWidget {{ anchors.fill: parent; variant: \"{variant}\"; quote: true; text: \"{text}\"; caption: \"{caption}\" }}")
-        }
-        WidgetKind::Image => {
-            format!("ImageWidget {{ anchors.fill: parent; variant: \"{variant}\"; source: \"{}\" }}", opt("path"))
-        }
+        let literal = match sp.kind {
+            widgets::OptKind::Image => match ctx.widget_files.get(&(i, sp.key)) {
+                Some(path) => format!("\"{}\"", esc(path)),
+                None => continue,
+            },
+            widgets::OptKind::Apps => {
+                let apps: Vec<String> = widgets::list(v)
+                    .into_iter()
+                    .map(|id| {
+                        let name = ctx
+                            .catalog
+                            .app(&ctx.app_real(id))
+                            .map(|a| a.name.clone())
+                            .unwrap_or_else(|| id.to_string());
+                        format!(
+                            "{{ icon: \"{}\", cmd: \"{}\", name: \"{}\" }}",
+                            esc(&dock_icon(ctx, id)),
+                            esc(&ctx.app_cmd(id)),
+                            esc(&name)
+                        )
+                    })
+                    .collect();
+                format!("[{}]", apps.join(", "))
+            }
+            _ => widgets::qml_literal(sp, v),
+        };
+        props.push(format!("{}: {literal}", sp.qml));
     }
+    if w.kind == WidgetKind::Visualizer {
+        props.push(format!("configName: \"lf-widget-{i}\""));
+    }
+    let pad = "                    ";
+    format!("{component} {{\n{pad}{}\n                }}", props.join(&format!("\n{pad}")))
 }
 
 fn dock_icon(ctx: &Ctx, id: &str) -> String {
-    let real = match id {
-        "terminal" => ctx.recipe.desktop.terminal.as_str(),
-        "files" => ctx.recipe.desktop.file_manager.as_str(),
-        "browser" => ["firefox", "librewolf", "brave", "chromium"]
-            .into_iter()
-            .find(|b| ctx.catalog.expand_apps(&ctx.recipe.packages).iter().any(|a| a == b))
-            .unwrap_or("firefox"),
-        other => other,
-    };
-    ctx.catalog.app(real).and_then(|a| a.icon.clone()).unwrap_or_else(|| real.to_string())
+    let real = ctx.app_real(id);
+    ctx.catalog.app(&real).and_then(|a| a.icon.clone()).unwrap_or(real)
 }
 
 fn shell_qml(ctx: &Ctx) -> String {
@@ -196,7 +249,7 @@ fn shell_qml(ctx: &Ctx) -> String {
         s.push_str(&variants(&body));
     }
 
-    for w in &r.widgets {
+    for (i, w) in r.widgets.iter().enumerate() {
         let body = format!(
             "            PanelWindow {{\n                property var modelData\n                screen: modelData\n                color: \"transparent\"\n                exclusionMode: ExclusionMode.Ignore\n                WlrLayershell.layer: WlrLayer.Bottom\n                WlrLayershell.namespace: \"lf-widget\"\n                anchors {{ top: true; left: true }}\n                margins {{ top: Math.round(modelData.height * {y:.4}); left: Math.round(modelData.width * {x:.4}) }}\n                implicitWidth: Math.round(modelData.width * {w:.4})\n                implicitHeight: Math.round(modelData.height * {h:.4})\n                // widget: {id}\n                {body}\n            }}\n",
             x = w.x,
@@ -204,7 +257,7 @@ fn shell_qml(ctx: &Ctx) -> String {
             w = w.w,
             h = w.h,
             id = w.id,
-            body = widget_body(w)
+            body = widget_body(ctx, i, w)
         );
         s.push_str(&variants(&body));
     }

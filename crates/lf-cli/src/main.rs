@@ -1632,9 +1632,42 @@ fn list(what: ListWhat, distro: Option<Distro>, category: Option<&str>) -> Resul
             }
         }
         ListWhat::Widgets => {
+            use lf_core::widgets::{self, OptKind, OptSpec};
+            let fr = lang == Lang::Fr;
+            let line = |sp: &OptSpec| {
+                let kind = match sp.kind {
+                    OptKind::Bool => "true|false".to_string(),
+                    OptKind::Int { min, max } => format!("{min}..{max}"),
+                    OptKind::Float { min, max, .. } => format!("{min}..{max}"),
+                    OptKind::Choice { choices } => choices.iter().map(|c| c.value).collect::<Vec<_>>().join("|"),
+                    OptKind::Multi { choices } => {
+                        format!(
+                            "{} ({})",
+                            choices.iter().map(|c| c.value).collect::<Vec<_>>().join(","),
+                            t("liste", "list")
+                        )
+                    }
+                    OptKind::Text | OptKind::LongText => t("texte", "text").into(),
+                    OptKind::Color => "#rrggbb".into(),
+                    OptKind::Image => "builtin:<id> | <path>".into(),
+                    OptKind::Apps => {
+                        t("applis, ex. terminal,browser,files", "apps, e.g. terminal,browser,files").into()
+                    }
+                };
+                let default = if sp.default.is_empty() { String::new() } else { format!(" = {}", sp.default) };
+                println!(
+                    "    {:<14} {:<44} {}",
+                    sp.key,
+                    format!("{kind}{default}"),
+                    ui::dim(if fr { sp.fr } else { sp.en })
+                );
+            };
             for w in WidgetKind::ALL {
-                println!("{w}");
+                println!("{}", ui::bold(w.as_str()));
+                widgets::options(*w).iter().for_each(line);
             }
+            println!("{}", ui::bold(t("tous (la carte)", "all (the card)")));
+            widgets::COMMON.iter().for_each(line);
         }
     }
     Ok(())

@@ -111,7 +111,7 @@ Item {
         id: clockC
         Label {
             SystemClock { id: c1; precision: SystemClock.Minutes }
-            text: Qt.formatDateTime(c1.date, Theme.clock24h ? "HH:mm" : "hh:mm AP")
+            text: c1.date.toLocaleString(Theme.locale, Theme.clock24h ? "HH:mm" : "hh:mm AP")
             font.bold: true
         }
     }
@@ -119,7 +119,7 @@ Item {
         id: dateC
         Label {
             SystemClock { id: c2; precision: SystemClock.Hours }
-            text: Qt.formatDateTime(c2.date, "ddd d MMM")
+            text: c2.date.toLocaleString(Theme.locale, "ddd d MMM")
         }
     }
     Component {

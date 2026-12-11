@@ -18,6 +18,7 @@ use crate::resolve::{components, resolve, Components, Resolved};
 use crate::validate::{has_errors, validate, Issue, Level};
 use crate::wallpaper;
 use serde::Serialize;
+use std::collections::BTreeMap;
 
 /// Root of the image filesystem inside the build context.
 pub const ROOT: &str = "mkosi.extra";
@@ -132,6 +133,8 @@ pub struct Ctx<'a> {
     pub video: Option<String>,
     /// fastfetch logo image path inside the image, if any.
     pub fastfetch_image: Option<String>,
+    /// Image files of widget options inside the image, by (widget index, option key).
+    pub widget_files: BTreeMap<(usize, &'static str), String>,
 }
 
 impl Ctx<'_> {
@@ -172,6 +175,22 @@ impl Ctx<'_> {
             Terminal::Alacritty => format!("alacritty --class {class} -e {cmd}"),
             Terminal::Foot => format!("foot --app-id {class} {cmd}"),
             Terminal::Wezterm => format!("wezterm start --class {class} -- {cmd}"),
+        }
+    }
+    /// Catalog id behind a dock or launcher entry (`terminal`, `files` and `browser` are aliases).
+    pub fn app_real(&self, id: &str) -> String {
+        match id {
+            "terminal" => self.recipe.desktop.terminal.as_str().to_string(),
+            "files" => self.recipe.desktop.file_manager.as_str().to_string(),
+            "browser" => {
+                let apps = self.catalog.expand_apps(&self.recipe.packages);
+                ["firefox", "librewolf", "brave", "chromium"]
+                    .into_iter()
+                    .find(|b| apps.iter().any(|a| a == b))
+                    .unwrap_or("firefox")
+                    .to_string()
+            }
+            other => other.to_string(),
         }
     }
     pub fn app_cmd(&self, id: &str) -> String {
@@ -313,6 +332,26 @@ pub fn render(recipe: &Recipe, catalog: &Catalog, opts: &RenderOptions) -> Resul
         None
     };
 
+    // Images picked in widget options (pictures, avatars).
+    let mut widget_files = BTreeMap::new();
+    for (i, w) in recipe.widgets.iter().enumerate() {
+        for sp in crate::widgets::all_options(w.kind) {
+            if !matches!(sp.kind, crate::widgets::OptKind::Image) {
+                continue;
+            }
+            let src = crate::widgets::value(w, sp);
+            if src.is_empty() {
+                continue;
+            }
+            let path = format!("{LF_SHARE}/widgets/{i}-{}.{}", sp.key, image_ext(src));
+            if !opts.preview {
+                let (bytes, _) = wallpaper::wallpaper_file(src, 1024, 1024)?;
+                files.root(&path, bytes);
+            }
+            widget_files.insert((i, sp.key), path);
+        }
+    }
+
     let release = catalog.release_for(&recipe.base).to_string();
     let ctx = Ctx {
         recipe: &recipe,
@@ -327,6 +366,7 @@ pub fn render(recipe: &Recipe, catalog: &Catalog, opts: &RenderOptions) -> Resul
         slides,
         video,
         fastfetch_image,
+        widget_files,
     };
 
     if comps.hyprland {
@@ -377,7 +417,7 @@ pub fn render(recipe: &Recipe, catalog: &Catalog, opts: &RenderOptions) -> Resul
 
 /// Escape a string for inclusion inside double quotes in JSON/QML/CSS.
 pub fn esc(s: &str) -> String {
-    s.replace('\\', "\\\\").replace('"', "\\\"")
+    s.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n").replace('\r', "").replace('\t', "\\t")
 }
 
 /// Quote for POSIX shell.
@@ -872,6 +912,67 @@ mod tests {
         let ctx = render(&r, c, &opts).unwrap();
         assert!(ctx.file(&format!("{ROOT}{WALLPAPER_DIR}/live.webm")).is_none());
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn widgets_carry_their_settings() {
+        let c = Catalog::get();
+        let opts = RenderOptions { width: 320, height: 180, ..Default::default() };
+        let mut r = rec("nord", Distro::Arch);
+        let w = |kind: WidgetKind, options: &[(&str, &str)]| Widget {
+            id: kind.to_string(),
+            kind,
+            x: 0.1,
+            y: 0.1,
+            w: 0.2,
+            h: 0.2,
+            style: WidgetStyle::Glass,
+            options: options.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+        };
+        r.widgets = vec![
+            w(WidgetKind::Clock, &[("layout", "analog"), ("accent", "#ff00aa80"), ("seconds", "true")]),
+            w(WidgetKind::Sysmon, &[("metrics", "cpu, temp"), ("interval", "")]),
+            w(WidgetKind::Visualizer, &[("bars", "48")]),
+            w(WidgetKind::Notes, &[("text", "Line \"one\"\nLine two")]),
+            w(WidgetKind::Image, &[("path", "builtin:gruvbox"), ("circle", "true")]),
+            w(WidgetKind::Launcher, &[("apps", "terminal,browser,files")]),
+            w(WidgetKind::Battery, &[]),
+            w(WidgetKind::Profile, &[("avatar", "builtin:nord")]),
+        ];
+        let ctx = render(&r, c, &opts).unwrap();
+        let qml = text_of(&ctx, &format!("{SKEL}/.config/quickshell/shell.qml"));
+        for want in [
+            "layout: \"analog\"",
+            "accent: \"#80ff00aa\"",
+            "seconds: true",
+            "metrics: [\"cpu\", \"temp\"]",
+            "text: \"Line \\\"one\\\"\\nLine two\"",
+            "circle: true",
+            "source: \"/usr/share/linux-factory/widgets/4-path.png\"",
+            "avatar: \"/usr/share/linux-factory/widgets/7-avatar.png\"",
+            "configName: \"lf-widget-2\"",
+            "{ icon: \"kitty\", cmd: \"kitty\", name: \"kitty\" }",
+        ] {
+            assert!(qml.contains(want), "{want} missing in:\n{qml}");
+        }
+        // An empty value is left to the component's default.
+        assert!(!qml.contains("interval:"));
+        for path in ["4-path.png", "7-avatar.png"] {
+            let f = ctx.file(&format!("{ROOT}{LF_SHARE}/widgets/{path}")).expect(path);
+            assert!(f.content.starts_with(b"\x89PNG"));
+        }
+        let cava = text_of(&ctx, &format!("{SKEL}/.config/cava/lf-widget-2.conf"));
+        assert!(cava.contains("bars = 48"));
+        assert!(ctx.resolved.native.contains("upower") && ctx.resolved.native.contains("cava"));
+        assert!(text_of(&ctx, &format!("{SKEL}/.config/hypr/hyprland.lua")).contains("QS_ICON_THEME"));
+        for name in ["Card.qml", "Ring.qml", "RoundedImage.qml", "LauncherWidget.qml", "ProfileWidget.qml"] {
+            assert!(ctx.file(&format!("{SKEL}/.config/quickshell/{name}")).is_some(), "{name}");
+        }
+
+        // In a preview, nothing is copied but the paths stay.
+        let ctx = render(&r, c, &RenderOptions { preview: true, ..opts }).unwrap();
+        assert!(ctx.file(&format!("{ROOT}{LF_SHARE}/widgets/4-path.png")).is_none());
+        assert!(text_of(&ctx, &format!("{SKEL}/.config/quickshell/shell.qml")).contains("4-path.png"));
     }
 
     fn text_of(ctx: &BuildContext, path: &str) -> String {

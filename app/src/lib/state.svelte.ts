@@ -1,7 +1,7 @@
 // Global editor state (Svelte 5 runes) and actions.
 
 import { call, pickFile, isTauri } from './api';
-import type { BuildState, Catalog, I18n, Issue, Lang, Palette, Preview, Recipe, Selection, Theme } from './types';
+import type { BuildState, Catalog, I18n, Issue, Lang, Palette, Preview, Recipe, Selection, Theme, WidgetSchema } from './types';
 
 interface Toast { id: number; text: string; kind: 'info' | 'ok' | 'error' }
 export type SideView = 'explorer' | 'layers' | 'library' | 'files' | 'software';
@@ -23,6 +23,8 @@ export const app = $state({
   lang: (localStorage.getItem('lf.lang') as Lang) || (navigator.language.startsWith('fr') ? 'fr' : 'en'),
   catalog: null as Catalog | null,
   enums: {} as Record<string, string[]>,
+  /** Every widget kind's settings. */
+  widgets: { kinds: {}, common: [] } as WidgetSchema,
   version: '',
   recipe: null as unknown as Recipe,
   preview: null as Preview | null,
@@ -145,9 +147,10 @@ function resetHistory() {
 
 export async function init() {
   try {
-    const cat = await call<{ catalog: Catalog; enums: Record<string, string[]>; version: string }>('catalog');
+    const cat = await call<{ catalog: Catalog; enums: Record<string, string[]>; widgets: WidgetSchema; version: string }>('catalog');
     app.catalog = cat.catalog;
     app.enums = cat.enums;
+    if (cat.widgets) app.widgets = cat.widgets;
     app.version = cat.version;
     const saved = localStorage.getItem('lf.autosave');
     let recipe: Recipe | null = null;

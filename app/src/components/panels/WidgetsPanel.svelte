@@ -7,7 +7,7 @@
   import { app, tr } from '../../lib/state.svelte';
   import { startDrag } from '../../lib/drag.svelte';
   import { WIDGETS, newWidgetId } from '../../lib/modules';
-  import { pickFile } from '../../lib/api';
+  import WidgetOption from './WidgetOption.svelte';
 
   const r = $derived(app.recipe);
   const selected = $derived(app.selected?.kind === 'widget' ? r.widgets.find((w) => w.id === (app.selected as any).id) : undefined);
@@ -20,15 +20,6 @@
     const n = r.widgets.length;
     r.widgets.push({ id, kind, style: 'glass', options: {}, w: d.w, h: d.h, x: Math.min(0.02 + (n % 5) * 0.18, 1 - d.w), y: Math.min(0.08 + Math.floor(n / 5) * 0.22, 1 - d.h) });
     app.selected = { kind: 'widget', id };
-  }
-  function setOpt(key: string, value: string) {
-    if (!selected) return;
-    selected.options = { ...selected.options, [key]: value };
-    if (!value) delete selected.options[key];
-  }
-  async function chooseImage() {
-    const p = await pickFile({ title: tr('Choisir une image', 'Choose an image'), filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'svg'] }] });
-    if (p) setOpt('path', p);
   }
 </script>
 
@@ -49,26 +40,28 @@
 {#if selected}
   <Section title={`${tr('Widget', 'Widget')} · ${name(selected.kind)}`}>
     <Row label={tr('Style', 'Style')}><Choice bind:value={selected.style} enumName="WidgetStyle" /></Row>
+    {#each app.widgets.kinds[selected.kind]?.options ?? [] as spec (selected.id + spec.key)}
+      <WidgetOption widget={selected} {spec} />
+    {/each}
+  </Section>
+  <Section title={tr('Carte', 'Card')} hint={tr('Le cadre du widget : arrondi, fond, couleur, marges, taille du texte.', 'The widget’s frame: corners, background, color, padding, text size.')}>
+    {#each app.widgets.common as spec (selected.id + spec.key)}
+      <WidgetOption widget={selected} {spec} />
+    {/each}
+  </Section>
+  <Section title={tr('Position et taille', 'Position and size')}>
     <Row label="X"><Slider bind:value={selected.x} min={0} max={1 - selected.w} step={0.001} /></Row>
     <Row label="Y"><Slider bind:value={selected.y} min={0} max={1 - selected.h} step={0.001} /></Row>
     <Row label={tr('Largeur', 'Width')}><Slider bind:value={selected.w} min={0.04} max={1} step={0.001} /></Row>
     <Row label={tr('Hauteur', 'Height')}><Slider bind:value={selected.h} min={0.04} max={1} step={0.001} /></Row>
-    {#if selected.kind === 'weather'}
-      <Row label={tr('Ville', 'City')}><input value={selected.options.city ?? ''} oninput={(e) => setOpt('city', (e.target as HTMLInputElement).value)} placeholder={tr('automatique', 'automatic')} /></Row>
-    {:else if selected.kind === 'notes'}
-      <Row label={tr('Texte', 'Text')} stack><textarea rows="3" value={selected.options.text ?? ''} oninput={(e) => setOpt('text', (e.target as HTMLTextAreaElement).value)}></textarea></Row>
-    {:else if selected.kind === 'quote'}
-      <Row label={tr('Citation', 'Quote')} stack><textarea rows="2" value={selected.options.text ?? ''} oninput={(e) => setOpt('text', (e.target as HTMLTextAreaElement).value)}></textarea></Row>
-      <Row label={tr('Auteur', 'Author')}><input value={selected.options.author ?? ''} oninput={(e) => setOpt('author', (e.target as HTMLInputElement).value)} /></Row>
-    {:else if selected.kind === 'image'}
-      <Row label={tr('Image', 'Image')}>
-        <input value={selected.options.path ?? ''} oninput={(e) => setOpt('path', (e.target as HTMLInputElement).value)} placeholder="builtin:nord" spellcheck="false" />
-        <button class="icon-btn" onclick={chooseImage}><Icon name="open" size={15} /></button>
-      </Row>
-    {/if}
-    <button class="danger" onclick={() => { r.widgets = r.widgets.filter((w) => w.id !== selected!.id); app.selected = null; }}>
-      <Icon name="trash" size={14} /> {tr('Supprimer le widget', 'Delete widget')}
-    </button>
+    <div class="acts">
+      <button class="ghost" onclick={() => { selected!.options = {}; }}>
+        <Icon name="undo" size={14} /> {tr('Réglages par défaut', 'Default settings')}
+      </button>
+      <button class="danger" onclick={() => { r.widgets = r.widgets.filter((w) => w.id !== selected!.id); app.selected = null; }}>
+        <Icon name="trash" size={14} /> {tr('Supprimer', 'Delete')}
+      </button>
+    </div>
   </Section>
 {/if}
 
@@ -92,6 +85,9 @@
   .item small { color: var(--muted); }
   .item.on { border-color: var(--accent); background: var(--bg-2); }
   .muted { color: var(--muted); font-size: 12px; margin: 0; }
+  .acts { display: flex; gap: 6px; }
+  .acts > button { flex: 1; }
+  .ghost { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 7px; border-radius: var(--r); border: 1px solid var(--line-2); background: transparent; color: var(--fg-2); cursor: pointer; }
+  .ghost:hover { color: var(--fg); border-color: var(--accent); }
   .danger { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 7px; border-radius: var(--r); border: 1px solid color-mix(in srgb, var(--err) 50%, transparent); background: transparent; color: var(--err); cursor: pointer; }
-  .icon-btn { border: 0; background: transparent; color: var(--muted); cursor: pointer; display: flex; align-items: center; flex: 0 0 auto !important; }
 </style>
