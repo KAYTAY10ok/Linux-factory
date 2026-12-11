@@ -128,7 +128,7 @@ pub fn dispatch(cmd: &str, args: Value) -> ApiResult {
             if rgb.len() < 3 || rgb.len() > 3 * 512 * 512 {
                 return Err("`rgb` must hold between 1 and 262144 pixels".into());
             }
-            let px: Vec<[u8; 3]> = rgb.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
+            let px: Vec<[u8; 3]> = rgb.as_chunks::<3>().0.to_vec();
             let dark = args.get("dark").and_then(Value::as_bool).unwrap_or(true);
             let mut p = crate::color::palette_from_pixels(&px, dark);
             p.terminal = crate::color::terminal_colors(&p, dark);
