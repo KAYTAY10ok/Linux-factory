@@ -23,7 +23,10 @@ export function setBox(p: Placed, b: Box, min = 16) {
 export function barReserve(): number {
   const r = app.recipe;
   const b = r.bar;
-  return b.enabled ? b.height + b.margin + (b.style === 'floating' ? r.appearance.windows.gaps_out : 0) : 0;
+  if (!b.enabled) return 0;
+  if (b.style === 'frame') return b.height;
+  const detached = b.style === 'floating' || b.style === 'islands';
+  return b.height + b.margin + (detached ? r.appearance.windows.gaps_out : 0);
 }
 
 /** The grid's area: the screen, less the bar when the grid avoids it. */

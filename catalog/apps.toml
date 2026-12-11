@@ -76,6 +76,13 @@ hidden = true
 desc = { fr = "Niveau de la batterie (widget et barre Quickshell)", en = "Battery level (Quickshell widget and bar)" }
 all = ["upower"]
 
+[apps.playerctl]
+name = "playerctl"
+category = "desktop"
+hidden = true
+desc = { fr = "Titre en cours pour l’écran de verrouillage", en = "Now playing, for the lock screen" }
+all = ["playerctl"]
+
 [apps.fonts-cjk]
 name = "Noto CJK"
 category = "desktop"
@@ -144,6 +151,13 @@ arch = ["lolcat"]
 debian = ["lolcat"]
 ubuntu = ["lolcat"]
 fedora = ["rubygem-lolcat"]
+terminal = true
+
+[apps.sl]
+name = "sl"
+category = "ricing"
+desc = { fr = "Une locomotive à vapeur en ASCII traverse le terminal", en = "An ASCII steam locomotive crosses the terminal" }
+all = ["sl"]
 terminal = true
 
 [apps.cbonsai]

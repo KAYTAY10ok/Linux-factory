@@ -660,8 +660,7 @@ fn init(a: InitArgs) -> Result<()> {
     let cat = Catalog::get();
     let theme = lf_core::gallery::find_theme(&a.theme)
         .ok_or_else(|| anyhow!("{} `{}` (lf list themes)", t("thème inconnu", "unknown theme"), a.theme))?;
-    let mut r = Recipe::default();
-    r.apply_theme(&theme);
+    let mut r = Recipe::from_theme(&theme.theme.id);
     if a.no_suggested {
         r.packages.packs.clear();
     }

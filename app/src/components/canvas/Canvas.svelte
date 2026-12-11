@@ -21,7 +21,7 @@
   } from '../../lib/layout.svelte';
   import {
     boxOf, clearSelection, deleteSelection, duplicateSelection, gridArea, nudgeSelection, selectMany, selectOnly,
-    selectedIds, setBox, toggleInGroup,
+    selectedIds, setBox, toggleInGroup, barReserve,
   } from '../../lib/arrange';
   import { alpha } from '../../lib/color';
   import { appLabel, hashHue } from '../../lib/sim';
@@ -54,13 +54,21 @@
   // Area left for windows once the bar reserved its space.
   const work = $derived.by(() => {
     const b = r.bar;
-    const reserve = b.enabled ? b.height + b.margin + (b.style === 'floating' ? win.gaps_out : 0) : 0;
+    const reserve = barReserve();
     const area = { x: 0, y: 0, w: W, h: H };
     if (b.enabled) {
       if (b.position === 'top') { area.y += reserve; area.h -= reserve; }
       if (b.position === 'bottom') area.h -= reserve;
       if (b.position === 'left') { area.x += reserve; area.w -= reserve; }
       if (b.position === 'right') area.w -= reserve;
+      // The frame's other edges keep windows off them too.
+      if (b.style === 'frame') {
+        const f = b.frame ?? 10;
+        if (b.position !== 'top') { area.y += f; area.h -= f; }
+        if (b.position !== 'bottom') area.h -= f;
+        if (b.position !== 'left') { area.x += f; area.w -= f; }
+        if (b.position !== 'right') area.w -= f;
+      }
     }
     const g = win.gaps_out;
     return { x: area.x + g, y: area.y + g, w: area.w - 2 * g, h: area.h - 2 * g };

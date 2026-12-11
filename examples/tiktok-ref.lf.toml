@@ -1,0 +1,388 @@
+# Linux Factory recipe — https://github.com/KAYTAY10ok/Linux-factory
+# Build:  lf build tiktok-ref.lf.toml   |   Edit: lf gui
+
+widgets = []
+
+[meta]
+schema = 1
+name = "TikTok ref"
+version = "0.1.0"
+author = ""
+description = "The white torii desktop of the reference video: a thin bar on the left that frames the screen, glass terminals with an outlined fastfetch logo, a dashboard lock screen."
+
+[base]
+distro = "arch"
+release = ""
+arch = "x86_64"
+kernel = "default"
+hostname = "archpad"
+locale = "fr_FR.UTF-8"
+keymap = "fr"
+timezone = "Europe/Paris"
+microcode = true
+
+[[users]]
+name = "user"
+full_name = ""
+admin = true
+autologin = false
+
+[disk]
+filesystem = "btrfs"
+encryption = false
+bootloader = "systemd-boot"
+secure_boot = false
+snapshots = true
+swap = "zram"
+swap_size_gb = 4
+size_gb = 24
+esp_size_mb = 1024
+home_partition = false
+home_size_gb = 8
+subvolumes = [
+    "/home",
+    "/var/log",
+    "/var/cache",
+]
+mount_options = ""
+
+[system]
+privilege = "sudo"
+ntp = true
+oomd = true
+
+[system.kernel]
+initramfs = "auto"
+cmdline = []
+modules = []
+blacklist = []
+
+[system.kernel.sysctl]
+
+[system.boot]
+timeout = 3
+
+[system.network]
+manager = "networkmanager"
+wifi = "wpa_supplicant"
+ipv6 = true
+hosts = []
+
+[system.audio]
+server = "pipewire"
+low_latency = false
+bluetooth = true
+
+[system.graphics]
+drivers = [
+    "amd",
+    "intel",
+    "vm",
+]
+
+[system.services]
+enable = []
+disable = []
+mask = []
+
+[system.journal]
+persistent = true
+max_use_mb = 256
+
+[system.environment]
+
+[system.package_manager]
+parallel_downloads = 5
+nonfree = true
+multilib = false
+aur_helper = "none"
+
+[desktop]
+environment = "hyprland"
+display_manager = "auto"
+terminal = "kitty"
+shell = "zsh"
+prompt = "starship"
+launcher = "fuzzel"
+notifications = "mako"
+file_manager = "thunar"
+lock_screen = "auto"
+
+[desktop.idle]
+enabled = true
+lock_after_min = 10
+screen_off_after_min = 15
+
+[appearance]
+theme = "tiktok-ref"
+wallpaper = "builtin:torii-mist"
+palette_from_wallpaper = false
+dark = false
+
+[appearance.colors]
+background = "#f3f3f4"
+surface = "#ffffff"
+foreground = "#2a2a2d"
+muted = "#8a8a90"
+accent = "#3a3a3f"
+accent2 = "#6c6c73"
+urgent = "#b5524f"
+terminal = [
+    "#2a2a2d",
+    "#8f4a48",
+    "#566a56",
+    "#7c6c48",
+    "#4c5a70",
+    "#6c5672",
+    "#4e6a6a",
+    "#9a9aa0",
+    "#5a5a60",
+    "#a35a57",
+    "#647a64",
+    "#8c7c56",
+    "#5a6a82",
+    "#7c6684",
+    "#5c7a7a",
+    "#c4c4c8",
+]
+
+[appearance.fonts]
+ui = "Inter"
+mono = "JetBrainsMono Nerd Font"
+ui_size = 10
+mono_size = 10
+
+[appearance.windows]
+layout = "dwindle"
+gaps_in = 6
+gaps_out = 12
+border_width = 1
+rounding = 14
+border_active = ["#ffffffcc"]
+border_inactive = "#ffffff66"
+border_angle = 45
+opacity_active = 0.86
+opacity_inactive = 0.8
+blur = true
+blur_size = 14
+blur_passes = 4
+shadow = true
+shadow_range = 18
+dim_inactive = false
+snap = true
+
+[appearance.animations]
+enabled = true
+preset = "smooth"
+speed = 1.0
+window = "popin"
+workspace = "slidevert"
+layers = "fade"
+border_loop = false
+border_loop_seconds = 6.0
+curves = []
+events = []
+
+[appearance.effects]
+blur_style = "classic"
+blur_speed = 1.0
+blur_intensity = 1.0
+blur_noise = 0.0117
+blur_contrast = 0.8916
+blur_brightness = 0.8172
+blur_vibrancy = 0.17
+blur_xray = false
+blur_popups = true
+blur_layers = [
+    "bar",
+    "dock",
+    "widgets",
+    "launcher",
+    "notifications",
+]
+rounding_power = 2.0
+shadow_color = ""
+shadow_offset = [
+    0,
+    4,
+]
+shadow_power = 3
+dim_strength = 0.15
+glow = false
+glow_range = 10
+glow_color = ""
+wobble = false
+wobble_intensity = 0.2
+motion_blur = false
+
+[appearance.background]
+mode = "image"
+slides = []
+interval_min = 10
+shuffle = false
+transition = "fade"
+transition_ms = 900
+video = ""
+scene = "aurora"
+speed = 1.0
+reactive = "bars"
+sensitivity = 1.0
+fps = 30
+pause_fullscreen = true
+
+[appearance.icons]
+icon_theme = "Papirus-Light"
+cursor_theme = "breeze_cursors"
+cursor_size = 24
+gtk_theme = "Adwaita"
+
+[appearance.terminal]
+opacity = 0.55
+padding = 18
+fastfetch_logo = "text"
+fastfetch_style = "boxed"
+fastfetch_image = ""
+fastfetch_text = "archlinux"
+fetch_on_open = false
+
+[appearance.boot]
+plymouth = true
+plymouth_theme = "spinner"
+quiet = true
+
+[appearance.lock]
+layout = "dashboard"
+blur = 10
+brightness = 1.0
+avatar = ""
+
+[bar]
+enabled = true
+engine = "quickshell"
+position = "left"
+style = "frame"
+height = 40
+margin = 6
+opacity = 0.94
+frame = 10
+left = [
+    "launcher",
+    "workspaces",
+]
+center = ["window-title"]
+right = [
+    "tray",
+    "network",
+    "volume",
+    "battery",
+    "clock",
+    "power",
+]
+weather_city = ""
+clock_24h = false
+
+[dock]
+enabled = false
+position = "bottom"
+icon_size = 44
+autohide = false
+apps = [
+    "files",
+    "browser",
+    "terminal",
+]
+
+[[startup]]
+command = "fastfetch"
+terminal = true
+keep_shell = true
+workspace = 1
+placement = "tile"
+x = 0.25
+y = 0.2
+w = 0.5
+h = 0.6
+
+[[startup]]
+command = "sl -e"
+terminal = true
+keep_shell = true
+workspace = 2
+placement = "tile"
+x = 0.25
+y = 0.2
+w = 0.5
+h = 0.6
+
+[keybinds]
+modifier = "SUPER"
+keyboard_layout = ""
+custom = []
+
+[packages]
+packs = [
+    "web-essentials",
+    "ricing",
+]
+apps = []
+flatpak = []
+pipx = []
+enable_flathub = true
+
+[packages.extra]
+
+[security]
+profile = "standard"
+apparmor = true
+fail2ban = false
+mac_randomization = false
+kernel_hardening = false
+usbguard = false
+firejail = false
+auto_updates = false
+ssh_server = false
+wireguard = false
+tor = false
+
+[security.firewall]
+backend = "nftables"
+allow_incoming = []
+
+[security.dns]
+provider = "system"
+protocol = "dot"
+dnssec = "allow-downgrade"
+servers = []
+nextdns_id = ""
+
+[installer]
+enabled = true
+mode = "guided"
+ask_disk = true
+ask_network = true
+ask_user = true
+ask_locale = true
+
+[output]
+target = "vm"
+image_format = "qcow2"
+
+[output.vm]
+memory_mb = 4096
+cpus = 4
+gl = true
+
+[output.iso]
+label = ""
+ram_entry = true
+
+[output.usb]
+mode = "persistent"
+grow = true
+
+[output.install]
+boot_entry = "next"
+
+[extras]
+factory_tool = false
+firstboot_commands = []

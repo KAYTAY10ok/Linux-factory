@@ -31,6 +31,7 @@ pub const COMMANDS: &[&str] = &[
     "set",
     "palette_from_wallpaper",
     "wallpaper_image",
+    "outline_text",
     "media_list",
     "media_import",
     "media_poster",
@@ -134,6 +135,10 @@ pub fn dispatch(cmd: &str, args: Value) -> ApiResult {
             to_value(&p)
         }
         "wallpaper_image" => wallpaper_image(&args),
+        "outline_text" => {
+            let word = args.get("word").and_then(Value::as_str).unwrap_or_default();
+            Ok(json!({ "text": crate::gen::terminal::outline_text(word) }))
+        }
         "media_list" => {
             let dir = crate::media::media_dir();
             Ok(json!({ "dir": dir.to_string_lossy(), "items": crate::media::list(&dir) }))
@@ -346,6 +351,7 @@ fn catalog() -> ApiResult {
         SlideTransition,
         ReactiveStyle,
         FastfetchLogo,
+        LockLayout,
         FastfetchStyle,
         BarEngine,
         Edge,

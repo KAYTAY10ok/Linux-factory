@@ -1335,11 +1335,18 @@ pub fn scene_script(ctx: &Ctx) -> String {
 
 fn hyprlock_conf(ctx: &Ctx) -> String {
     let r = ctx.recipe;
+    let lock = &r.appearance.lock;
+    if lock.layout == LockLayout::Dashboard {
+        return hyprlock_dashboard(ctx);
+    }
     let clock_fmt = if r.bar.clock_24h { "%H:%M" } else { "%I:%M" };
     format!(
-        "{header}\ngeneral {{\n    hide_cursor = true\n}}\n\nbackground {{\n    path = {wp}\n    blur_passes = 3\n    blur_size = 8\n    brightness = 0.7\n}}\n\nlabel {{\n    text = cmd[update:1000] date +\"{clock_fmt}\"\n    color = {fg}\n    font_size = 96\n    font_family = {font}\n    position = 0, 160\n    halign = center\n    valign = center\n}}\n\nlabel {{\n    text = cmd[update:60000] date +\"%A %d %B\"\n    color = {muted}\n    font_size = 18\n    font_family = {font}\n    position = 0, 70\n    halign = center\n    valign = center\n}}\n\ninput-field {{\n    size = 280, 52\n    outline_thickness = 2\n    rounding = {round}\n    outer_color = {accent}\n    inner_color = {surface}\n    font_color = {fg}\n    check_color = {accent2}\n    fail_color = {urgent}\n    placeholder_text = <i>🔒</i>\n    fade_on_empty = false\n    position = 0, -60\n    halign = center\n    valign = center\n}}\n",
+        "{header}\ngeneral {{\n    hide_cursor = true\n}}\n\nbackground {{\n    path = {wp}\n    blur_passes = {passes}\n    blur_size = {blur}\n    brightness = {bright}\n}}\n\nlabel {{\n    text = cmd[update:1000] date +\"{clock_fmt}\"\n    color = {fg}\n    font_size = 96\n    font_family = {font}\n    position = 0, 160\n    halign = center\n    valign = center\n}}\n\nlabel {{\n    text = cmd[update:60000] date +\"%A %d %B\"\n    color = {muted}\n    font_size = 18\n    font_family = {font}\n    position = 0, 70\n    halign = center\n    valign = center\n}}\n\ninput-field {{\n    size = 280, 52\n    outline_thickness = 2\n    rounding = {round}\n    outer_color = {accent}\n    inner_color = {surface}\n    font_color = {fg}\n    check_color = {accent2}\n    fail_color = {urgent}\n    placeholder_text = <i>🔒</i>\n    fade_on_empty = false\n    position = 0, -60\n    halign = center\n    valign = center\n}}\n",
         header = ctx.header("#"),
         wp = ctx.wallpaper,
+        passes = if lock.blur == 0 { 0 } else { 3 },
+        blur = lock.blur,
+        bright = num(lock.brightness.clamp(0.0, 2.0)),
         fg = ctx.fg().hypr(),
         muted = ctx.muted().hypr(),
         accent = ctx.accent().hypr(),
@@ -1349,6 +1356,193 @@ fn hyprlock_conf(ctx: &Ctx) -> String {
         font = r.appearance.fonts.ui,
         round = r.appearance.windows.rounding.min(26),
     )
+}
+
+/// Dashboard lock screen: one glass card in three columns, laid out for a
+/// 1920×1080 screen and centered on bigger ones. Left: weather, the machine,
+/// the palette, the music. Middle: a big clock, the date, your picture and
+/// the password. Right: processor, memory and disk, then the notifications.
+fn hyprlock_dashboard(ctx: &Ctx) -> String {
+    let r = ctx.recipe;
+    let a = &r.appearance;
+    let lock = &a.lock;
+    let fr = r.base.locale.starts_with("fr");
+    let tr = |f: &'static str, e: &'static str| if fr { f } else { e };
+    let font = &a.fonts.ui;
+    let fg = ctx.fg().hypr();
+    let muted = ctx.muted().hypr();
+    let card = ctx.surface().with_alpha(if a.dark { 0.55 } else { 0.62 }).hypr();
+    let cell = ctx.fg().with_alpha(if a.dark { 0.06 } else { 0.05 }).hypr();
+    let edge = ctx.fg().with_alpha(0.08).hypr();
+    let round = a.windows.rounding.clamp(8, 32);
+    let mut s = ctx.header("#");
+    let _ = write!(
+        s,
+        "\ngeneral {{\n    hide_cursor = true\n}}\n\nbackground {{\n    path = {wp}\n    blur_passes = {passes}\n    blur_size = {blur}\n    brightness = {bright}\n}}\n",
+        wp = ctx.wallpaper,
+        passes = if lock.blur == 0 { 0 } else { 3 },
+        blur = lock.blur,
+        bright = num(lock.brightness.clamp(0.0, 2.0)),
+    );
+    let shape = |s: &mut String, w: i32, h: i32, x: i32, y: i32, color: &str, rounding: i32, border: bool| {
+        let _ = write!(
+            s,
+            "\nshape {{\n    size = {w}, {h}\n    color = {color}\n    rounding = {rounding}\n    border_size = {}\n    border_color = {edge}\n    position = {x}, {y}\n    halign = center\n    valign = center\n}}\n",
+            u8::from(border)
+        );
+    };
+    let label = |s: &mut String, text: &str, size: u32, x: i32, y: i32, color: &str, bold: bool| {
+        // hyprlock runs a command only when the text starts with `cmd[`: the
+        // markup goes around the command's output.
+        let text = match (bold, text.split_once("] ")) {
+            (true, Some((update, cmd))) if text.starts_with("cmd[") => format!("{update}] echo \"<b>$({cmd})</b>\""),
+            (true, _) => format!("<b>{text}</b>"),
+            _ => text.to_string(),
+        };
+        let _ = write!(
+            s,
+            "\nlabel {{\n    text = {text}\n    color = {color}\n    font_size = {size}\n    font_family = {font}\n    position = {x}, {y}\n    halign = center\n    valign = center\n    zindex = 1\n}}\n"
+        );
+    };
+    // The card and its cells.
+    shape(&mut s, 1180, 600, 0, 0, &card, round as i32 + 8, true);
+    shape(&mut s, 340, 170, -390, 175, &cell, round as i32, false);
+    shape(&mut s, 340, 210, -390, -25, &cell, round as i32, false);
+    shape(&mut s, 340, 110, -390, -205, &cell, round as i32, false);
+    shape(&mut s, 340, 120, 390, 200, &cell, round as i32, false);
+    shape(&mut s, 340, 370, 390, -85, &cell, round as i32, false);
+
+    // Left: weather.
+    let city = r.bar.weather_city.replace(' ', "+").replace(['\'', '"', '\\', '#', '$', '`'], "");
+    label(
+        &mut s,
+        &format!(
+            "cmd[update:1800000] t=$(curl -sf --max-time 8 'https://wttr.in/{city}?format=%t' | tr -d '+'); echo \"${{t:---°}}\""
+        ),
+        34,
+        -420,
+        185,
+        &fg,
+        true,
+    );
+    label(
+        &mut s,
+        &format!("cmd[update:1800000] curl -sf --max-time 8 'https://wttr.in/{city}?format=%c' || true"),
+        26,
+        -300,
+        188,
+        &fg,
+        false,
+    );
+    label(
+        &mut s,
+        &format!(
+            "cmd[update:1800000] curl -sf --max-time 8 'https://wttr.in/{city}?format=%C' || echo '{}'",
+            tr("Météo indisponible", "No weather")
+        ),
+        12,
+        -390,
+        130,
+        &muted,
+        false,
+    );
+    // Left: the machine.
+    let packages = match ctx.distro {
+        Distro::Arch => "pacman -Qq | wc -l",
+        Distro::Debian | Distro::Ubuntu => "dpkg-query -f '.\\n' -W | wc -l",
+        Distro::Fedora => "rpm -qa | wc -l",
+    };
+    label(&mut s, "cmd[update:600000] echo \"$(whoami)@$(cat /etc/hostname)\"", 15, -390, 50, &fg, true);
+    label(
+        &mut s,
+        &format!("cmd[update:60000] echo \"{}  $(uptime -p | sed 's/^up //')\"", tr("en marche", "up")),
+        12,
+        -390,
+        15,
+        &muted,
+        false,
+    );
+    label(
+        &mut s,
+        &format!("cmd[update:600000] echo \"$({packages}) {}  ·  $(uname -r)\"", tr("paquets", "packages")),
+        12,
+        -390,
+        -15,
+        &muted,
+        false,
+    );
+    for (i, c) in [ctx.accent(), ctx.accent2(), ctx.fg(), ctx.muted(), ctx.urgent()].iter().enumerate() {
+        shape(&mut s, 22, 22, -450 + 30 * i as i32, -75, &c.hypr(), -1, false);
+    }
+    // Left: the music.
+    label(
+        &mut s,
+        &format!(
+            "cmd[update:2000] playerctl metadata title 2>/dev/null || echo '{}'",
+            tr("Rien en lecture", "Nothing playing")
+        ),
+        14,
+        -390,
+        -190,
+        &fg,
+        true,
+    );
+    label(&mut s, "cmd[update:2000] playerctl metadata artist 2>/dev/null || true", 12, -390, -220, &muted, false);
+
+    // Middle: the clock, the date, the picture and the password.
+    let (hour, minute, extra) = if r.bar.clock_24h { ("%H", "%M", "%a") } else { ("%I", "%M", "%p") };
+    label(&mut s, &format!("cmd[update:1000] date +{hour}"), 120, -80, 175, &fg, true);
+    label(&mut s, &format!("cmd[update:1000] date +{minute}"), 52, 66, 200, &fg, true);
+    label(&mut s, &format!("cmd[update:60000] date +{extra} | tr a-z A-Z"), 18, 66, 140, &muted, true);
+    label(&mut s, "cmd[update:60000] date +'%A  ·  %-d %b' | tr a-z A-Z", 13, 0, 72, &muted, false);
+    match &ctx.lock_avatar {
+        Some(path) => {
+            let _ = write!(
+                s,
+                "\nimage {{\n    path = {path}\n    size = 130\n    rounding = -1\n    border_size = 2\n    border_color = {edge}\n    position = 0, -45\n    halign = center\n    valign = center\n    zindex = 1\n}}\n"
+            );
+        }
+        None => {
+            shape(&mut s, 130, 130, 0, -45, &cell, -1, true);
+            label(&mut s, "\u{f0004}", 56, 0, -45, &muted, false);
+        }
+    }
+    let _ = write!(
+        s,
+        "\ninput-field {{\n    size = 300, 44\n    outline_thickness = 1\n    rounding = {round}\n    outer_color = {edge}\n    inner_color = {cell}\n    font_color = {fg}\n    check_color = {accent}\n    fail_color = {urgent}\n    placeholder_text = <span foreground=\"##{ph}\">{placeholder}</span>\n    fade_on_empty = false\n    dots_size = 0.22\n    position = 0, -185\n    halign = center\n    valign = center\n    zindex = 1\n}}\n",
+        accent = ctx.accent().hypr(),
+        urgent = ctx.urgent().hypr(),
+        ph = ctx.muted().hex().trim_start_matches('#'),
+        placeholder = tr("Mot de passe", "Password"),
+    );
+
+    // Right: processor, memory, disk.
+    let stats = [
+        (tr("PROCESSEUR", "CPU"), "awk -v n=\"$(nproc)\" '{printf \"%d%%\", $1*100/n}' /proc/loadavg"),
+        (tr("MÉMOIRE", "MEMORY"), "free | awk '/^Mem/ {printf \"%d%%\", $3*100/$2}'"),
+        (tr("DISQUE", "DISK"), "df --output=pcent / | tail -1 | tr -d ' '"),
+    ];
+    for (i, (name, cmd)) in stats.iter().enumerate() {
+        let x = 280 + 110 * i as i32;
+        label(&mut s, &format!("cmd[update:5000] {cmd}"), 22, x, 215, &fg, true);
+        label(&mut s, name, 10, x, 175, &muted, false);
+    }
+    // Right: the notifications.
+    label(&mut s, &format!("\u{f009a}  {}", tr("Notifications", "Notifications")), 14, 390, 60, &fg, true);
+    label(
+        &mut s,
+        &format!(
+            "cmd[update:5000] n=$(swaync-client -c 2>/dev/null || makoctl list 2>/dev/null | grep -c '^Notification' || echo 0); [ \"$n\" -gt 0 ] 2>/dev/null && echo \"$n {}\" || echo '{}'",
+            tr("en attente", "waiting"),
+            tr("Aucune notification", "No notifications")
+        ),
+        12,
+        390,
+        20,
+        &muted,
+        false,
+    );
+    s
 }
 
 fn swaylock_conf(ctx: &Ctx) -> String {

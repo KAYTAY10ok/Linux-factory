@@ -367,19 +367,7 @@ pub fn validate(recipe: &Recipe, catalog: &Catalog) -> Vec<Issue> {
         }
         if comps.bar_engine == Some(BarEngine::Quickshell) {
             use BarModule::*;
-            for m in all.iter().filter(|m| {
-                matches!(
-                    m,
-                    Temperature
-                        | Disk
-                        | Backlight
-                        | KeyboardLayout
-                        | IdleInhibitor
-                        | Bluetooth
-                        | Notifications
-                        | Weather
-                )
-            }) {
+            for m in all.iter().filter(|m| matches!(m, Backlight | KeyboardLayout | IdleInhibitor)) {
                 r.info(
                     "bar.qs_module",
                     "bar",
@@ -388,6 +376,19 @@ pub fn validate(recipe: &Recipe, catalog: &Catalog) -> Vec<Issue> {
                 );
             }
         }
+    }
+
+    if comps.hyprland
+        && recipe.bar.enabled
+        && recipe.bar.style == BarStyle::Frame
+        && comps.bar_engine != Some(BarEngine::Quickshell)
+    {
+        r.info(
+            "bar.frame_waybar",
+            "bar.style",
+            "Le cadre autour de l’écran est dessiné par Quickshell (moteur de barre « quickshell », Arch ou Fedora) : Waybar affiche une barre pleine.",
+            "The frame around the screen is drawn by Quickshell (bar engine “quickshell”, Arch or Fedora): Waybar shows a solid bar.",
+        );
     }
 
     // ── Widgets ──

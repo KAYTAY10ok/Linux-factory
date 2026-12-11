@@ -157,7 +157,7 @@ apps = ["ollama"]
 category = "ricing"
 name = { fr = "Ricing terminal", en = "Terminal ricing" }
 desc = { fr = "fastfetch, cava, btop, cmatrix, tty-clock… comme sur les captures", en = "fastfetch, cava, btop, cmatrix, tty-clock… like the screenshots" }
-apps = ["fastfetch", "cava", "btop", "cmatrix", "tty-clock", "figlet", "lolcat", "cbonsai"]
+apps = ["fastfetch", "cava", "btop", "cmatrix", "tty-clock", "figlet", "lolcat", "cbonsai", "sl"]
 
 [packs.system-tools]
 category = "system"

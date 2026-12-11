@@ -98,7 +98,7 @@ fn theme_qml(ctx: &Ctx) -> String {
         Distro::Fedora => "\\uf30a",
     };
     format!(
-        "{header}pragma Singleton\nimport QtQuick\nimport Quickshell\n\nSingleton {{\n    readonly property color bg: \"{bg}\"\n    readonly property color surface: \"{surface}\"\n    readonly property color fg: \"{fg}\"\n    readonly property color muted: \"{muted}\"\n    readonly property color accent: \"{accent}\"\n    readonly property color accent2: \"{accent2}\"\n    readonly property color urgent: \"{urgent}\"\n    readonly property string font: \"{font}\"\n    readonly property string monoFont: \"{mono}\"\n    readonly property int fontSize: {size}\n    readonly property int rounding: {rounding}\n    readonly property int gapsOut: {gaps}\n    readonly property real glassOpacity: {glass:.2}\n    readonly property bool clock24h: {clock24}\n    readonly property string weatherCity: \"{city}\"\n    readonly property string lang: \"{lang}\"\n    readonly property var locale: Qt.locale(\"{locale}\")\n    readonly property string distroGlyph: \"{glyph}\"\n    readonly property string terminal: \"{terminal}\"\n    readonly property string launcher: \"{launcher}\"\n    readonly property string powermenu: \"{LF_LIB}/powermenu\"\n}}\n",
+        "{header}pragma Singleton\nimport QtQuick\nimport Quickshell\n\nSingleton {{\n    readonly property color bg: \"{bg}\"\n    readonly property color surface: \"{surface}\"\n    readonly property color fg: \"{fg}\"\n    readonly property color muted: \"{muted}\"\n    readonly property color accent: \"{accent}\"\n    readonly property color accent2: \"{accent2}\"\n    readonly property color urgent: \"{urgent}\"\n    readonly property string font: \"{font}\"\n    readonly property string monoFont: \"{mono}\"\n    readonly property int fontSize: {size}\n    readonly property int rounding: {rounding}\n    readonly property int gapsOut: {gaps}\n    readonly property real glassOpacity: {glass:.2}\n    readonly property real barOpacity: {bar_opacity:.2}\n    readonly property string iconFont: \"JetBrainsMono Nerd Font\"\n    readonly property bool clock24h: {clock24}\n    readonly property string weatherCity: \"{city}\"\n    readonly property string lang: \"{lang}\"\n    readonly property var locale: Qt.locale(\"{locale}\")\n    readonly property string distroGlyph: \"{glyph}\"\n    readonly property string terminal: \"{terminal}\"\n    readonly property string launcher: \"{launcher}\"\n    readonly property string powermenu: \"{LF_LIB}/powermenu\"\n}}\n",
         header = ctx.header("//"),
         bg = ctx.bg().hex(),
         surface = ctx.surface().hex(),
@@ -113,6 +113,7 @@ fn theme_qml(ctx: &Ctx) -> String {
         rounding = a.windows.rounding,
         gaps = a.windows.gaps_out,
         glass = if a.windows.blur { 0.55 } else { 0.85 },
+        bar_opacity = r.bar.opacity.clamp(0.0, 1.0),
         clock24 = r.bar.clock_24h,
         city = esc(&r.bar.weather_city),
         locale = esc(ctx.recipe.base.locale.split('.').next().unwrap_or("en_US")),
@@ -237,12 +238,13 @@ fn shell_qml(ctx: &Ctx) -> String {
 
     if ctx.comps.bar_engine == Some(BarEngine::Quickshell) {
         let list = |mods: &[BarModule]| mods.iter().map(|m| format!("\"{m}\"")).collect::<Vec<_>>().join(", ");
-        let position = if r.bar.position == Edge::Bottom { "bottom" } else { "top" };
         let body = format!(
-            "            Bar {{\n                property var modelData\n                modelScreen: modelData\n                position: \"{position}\"\n                barStyle: \"{}\"\n                barHeight: {}\n                barMargin: {}\n                leftModules: [{}]\n                centerModules: [{}]\n                rightModules: [{}]\n            }}\n",
+            "            Bar {{\n                property var modelData\n                modelScreen: modelData\n                position: \"{}\"\n                barStyle: \"{}\"\n                barHeight: {}\n                barMargin: {}\n                frameWidth: {}\n                leftModules: [{}]\n                centerModules: [{}]\n                rightModules: [{}]\n            }}\n",
+            r.bar.position,
             r.bar.style,
             r.bar.height,
             r.bar.margin,
+            r.bar.frame.clamp(2, 64),
             list(&r.bar.left),
             list(&r.bar.center),
             list(&r.bar.right)

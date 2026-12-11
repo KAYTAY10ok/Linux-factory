@@ -363,7 +363,12 @@ pub fn resolve(recipe: &Recipe, catalog: &Catalog) -> Resolved {
             add(recipe.desktop.notifications.as_str(), &mut r);
             add(recipe.desktop.file_manager.as_str(), &mut r);
             match comps.lock_screen {
-                LockScreen::Hyprlock => add("hyprlock", &mut r),
+                LockScreen::Hyprlock => {
+                    add("hyprlock", &mut r);
+                    if recipe.appearance.lock.layout == LockLayout::Dashboard {
+                        add("playerctl", &mut r);
+                    }
+                }
                 LockScreen::Swaylock => add("swaylock", &mut r),
                 _ => {}
             }

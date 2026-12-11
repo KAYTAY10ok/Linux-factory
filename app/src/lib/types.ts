@@ -72,11 +72,13 @@ export interface Recipe {
     effects: Effects;
     background: Background;
     icons: { icon_theme: string; cursor_theme: string; cursor_size: number; gtk_theme: string };
-    terminal: { opacity: number; padding: number; fastfetch_logo: string; fastfetch_style: string; fastfetch_image: string; fetch_on_open: boolean };
+    terminal: { opacity: number; padding: number; fastfetch_logo: string; fastfetch_style: string; fastfetch_image: string; fastfetch_text: string; fetch_on_open: boolean };
     boot: { plymouth: boolean; plymouth_theme: string; quiet: boolean };
+    lock: { layout: string; blur: number; brightness: number; avatar: string };
   };
   bar: {
     enabled: boolean; engine: string; position: string; style: string; height: number; margin: number;
+    opacity: number; frame: number;
     left: string[]; center: string[]; right: string[]; weather_city: string; clock_24h: boolean;
   };
   dock: { enabled: boolean; position: string; icon_size: number; autohide: boolean; apps: string[] };
@@ -154,7 +156,7 @@ export interface DotfilesApp { id: string; name: string; files: number; bytes: n
 export interface DotFile { path: string; text?: string; base64?: string; executable?: boolean }
 export interface Pack { category: string; name: I18n; desc: I18n; apps: string[] }
 export interface Theme {
-  theme: { id: string; name: I18n; desc: I18n; author?: string; inspired_by: string; tags: string[]; suggested_packs: string[]; origin?: string };
+  theme: { id: string; name: I18n; desc: I18n; author?: string; inspired_by: string; tags: string[]; suggested_packs: string[]; origin?: string; distro?: string };
   appearance: Recipe['appearance']; bar: Recipe['bar']; dock: Recipe['dock']; widgets: Widget[]; startup: StartupApp[];
 }
 export interface DistroInfo {

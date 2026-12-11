@@ -239,6 +239,16 @@
             "icon_theme": "Papirus-Dark"
           }
         },
+        "lock": {
+          "$ref": "#/$defs/LockStyle",
+          "default": {
+            "avatar": "",
+            "blur": 8,
+            "brightness": 0.699999988079071,
+            "layout": "classic"
+          },
+          "description": "The lock screen (Hyprland with hyprlock)."
+        },
         "palette_from_wallpaper": {
           "default": false,
           "description": "Recompute `colors` from the wallpaper at render time.",
@@ -250,6 +260,7 @@
             "fastfetch_image": "",
             "fastfetch_logo": "distro",
             "fastfetch_style": "icons",
+            "fastfetch_text": "",
             "fetch_on_open": false,
             "opacity": 0.8799999952316284,
             "padding": 14
@@ -428,6 +439,13 @@
           "$ref": "#/$defs/BarEngine",
           "default": "waybar"
         },
+        "frame": {
+          "default": 10,
+          "description": "Frame style: thickness of the border around the screen, in pixels.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
         "height": {
           "default": 34,
           "format": "uint32",
@@ -450,6 +468,12 @@
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
+        },
+        "opacity": {
+          "default": 0.8500000238418579,
+          "description": "Opacity of the bar's background (solid, floating, islands, frame).",
+          "format": "float",
+          "type": "number"
         },
         "position": {
           "$ref": "#/$defs/Edge",
@@ -515,11 +539,14 @@
       "type": "string"
     },
     "BarStyle": {
+      "description": "Look of the bar. `islands`: one floating pill per group of modules.\n`frame`: the bar goes on as a thin border around the screen (Quickshell).",
       "enum": [
         "pills",
         "solid",
         "floating",
-        "minimal"
+        "minimal",
+        "islands",
+        "frame"
       ],
       "type": "string"
     },
@@ -1124,10 +1151,12 @@
       "type": "object"
     },
     "FastfetchLogo": {
+      "description": "fastfetch logo. `text`: a word in big outlined letters, above the information.",
       "enum": [
         "distro",
         "small",
         "image",
+        "text",
         "none"
       ],
       "type": "string"
@@ -1506,6 +1535,14 @@
       ],
       "type": "string"
     },
+    "LockLayout": {
+      "description": "Layout of the lock screen (hyprlock). `dashboard`: a glass card with the\nweather, a big clock, your picture, the password and the machine's state.",
+      "enum": [
+        "classic",
+        "dashboard"
+      ],
+      "type": "string"
+    },
     "LockScreen": {
       "enum": [
         "auto",
@@ -1514,6 +1551,33 @@
         "none"
       ],
       "type": "string"
+    },
+    "LockStyle": {
+      "properties": {
+        "avatar": {
+          "default": "",
+          "description": "Your picture on the dashboard (path or `builtin:<wallpaper>`); empty: a silhouette.",
+          "type": "string"
+        },
+        "blur": {
+          "default": 8,
+          "description": "Blur of the wallpaper behind it (0: sharp).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "brightness": {
+          "default": 0.699999988079071,
+          "description": "Brightness of the wallpaper behind it, 1.0 = unchanged.",
+          "format": "float",
+          "type": "number"
+        },
+        "layout": {
+          "$ref": "#/$defs/LockLayout",
+          "default": "classic"
+        }
+      },
+      "type": "object"
     },
     "Meta": {
       "properties": {
@@ -2120,6 +2184,11 @@
           "$ref": "#/$defs/FastfetchStyle",
           "default": "icons"
         },
+        "fastfetch_text": {
+          "default": "",
+          "description": "Word drawn when `fastfetch_logo = \"text\"` (empty: the distribution's name).",
+          "type": "string"
+        },
         "fetch_on_open": {
           "default": false,
           "description": "Run fastfetch when opening a terminal.",
@@ -2536,11 +2605,18 @@
           "gtk_theme": "Adwaita-dark",
           "icon_theme": "Papirus-Dark"
         },
+        "lock": {
+          "avatar": "",
+          "blur": 8,
+          "brightness": 0.699999988079071,
+          "layout": "classic"
+        },
         "palette_from_wallpaper": false,
         "terminal": {
           "fastfetch_image": "",
           "fastfetch_logo": "distro",
           "fastfetch_style": "icons",
+          "fastfetch_text": "",
           "fetch_on_open": false,
           "opacity": 0.8799999952316284,
           "padding": 14
@@ -2581,6 +2657,7 @@
         "clock_24h": true,
         "enabled": true,
         "engine": "waybar",
+        "frame": 10,
         "height": 34,
         "left": [
           "launcher",
@@ -2588,6 +2665,7 @@
           "media"
         ],
         "margin": 6,
+        "opacity": 0.8500000238418579,
         "position": "top",
         "right": [
           "tray",

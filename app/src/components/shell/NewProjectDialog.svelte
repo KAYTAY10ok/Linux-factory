@@ -50,8 +50,10 @@
           <div class="caps">{tr('2 · Point de départ', '2 · Starting point')}</div>
           <div class="themes">
             {#each app.catalog?.themes ?? [] as t (t.theme.id)}
-              <button class="theme" class:on={theme === t.theme.id} onclick={() => (theme = t.theme.id)}>
-                <span class="th" style="background-image:url({thumbs[t.theme.id] ?? ''}); background-color:{t.appearance.colors.background}"></span>
+              <button class="theme" class:on={theme === t.theme.id} onclick={() => { theme = t.theme.id; if (t.theme.distro && t.theme.distro !== distro) { distro = t.theme.distro; release = ''; } }}>
+                <span class="th" style="background-image:url({thumbs[t.theme.id] ?? ''}); background-color:{t.appearance.colors.background}">
+                  {#if t.theme.distro}<span class="tdist">{app.catalog?.distros[t.theme.distro]?.name ?? t.theme.distro}</span>{/if}
+                </span>
                 <b>{i18n(t.theme.name)}</b>
                 <small>{t.theme.inspired_by}</small>
               </button>
@@ -112,4 +114,6 @@
   .ab { display: flex; gap: 16px; padding: 18px; }
   .ab p { margin: 6px 0 0; color: var(--fg-2); line-height: 1.5; }
   .ab .muted { font-size: 11px; color: var(--muted); }
+  .th { position: relative; }
+  .tdist { position: absolute; right: 4px; top: 4px; padding: 1px 5px; border-radius: 4px; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 9.5px; font-weight: 600; }
 </style>
