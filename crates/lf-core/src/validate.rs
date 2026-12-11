@@ -271,6 +271,21 @@ pub fn validate(recipe: &Recipe, catalog: &Catalog) -> Vec<Issue> {
             format!("Wallpaper file not found: {}", a.wallpaper),
         );
     }
+    if is_video(&a.wallpaper) {
+        r.error(
+            "wallpaper.video",
+            "appearance.wallpaper",
+            "Une vidéo ne peut pas être une image fixe : mets-la dans appearance.background.video, en mode « animated ».",
+            "A video cannot be a still wallpaper: put it in appearance.background.video, with the “animated” mode.",
+        );
+    } else if a.wallpaper.to_ascii_lowercase().ends_with(".gif") && a.background.mode != WallpaperMode::Animated {
+        r.info(
+            "wallpaper.gif_still",
+            "appearance.wallpaper",
+            "Un GIF en image fixe n’affiche que sa première image : le mode « animated » (appearance.background.video) le fait bouger.",
+            "A GIF as a still wallpaper shows its first frame: the “animated” mode (appearance.background.video) plays it.",
+        );
+    }
     validate_background(recipe, catalog, &comps, &info.name, &mut r);
     let colors = [
         ("background", &a.colors.background),

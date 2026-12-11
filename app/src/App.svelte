@@ -26,8 +26,10 @@
   import { echo } from './lib/console';
   import { drag } from './lib/drag.svelte';
   import { onFileDrop } from './lib/api';
+  import { kindOf, refreshMedia, useAsWallpaper } from './lib/media.svelte';
 
   init();
+  refreshMedia();
 
   // Every recipe change: preview, history, autosave, and its `lf set` echo in the terminal.
   $effect(() => {
@@ -42,10 +44,9 @@
   $effect(() => {
     let unlisten = () => {};
     onFileDrop((paths) => {
-      const img = paths.find((p) => /\.(png|jpe?g|webp|svg)$/i.test(p));
-      if (img && app.recipe) {
-        app.recipe.appearance.wallpaper = img;
-        toast(tr('Fond d’écran mis à jour', 'Wallpaper updated'), 'ok');
+      const file = paths.find((p) => kindOf(p));
+      if (file && app.recipe) {
+        useAsWallpaper(file);
       } else {
         const recipe = paths.find((p) => /\.(toml|json)$/i.test(p));
         if (recipe) openRecipe(recipe);

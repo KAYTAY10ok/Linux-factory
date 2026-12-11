@@ -31,6 +31,10 @@ pub const COMMANDS: &[&str] = &[
     "set",
     "palette_from_wallpaper",
     "wallpaper_image",
+    "media_list",
+    "media_import",
+    "media_poster",
+    "media_remove",
     "recipe_to_toml",
     "recipe_to_json",
     "recipe_from_toml",
@@ -130,6 +134,26 @@ pub fn dispatch(cmd: &str, args: Value) -> ApiResult {
             to_value(&p)
         }
         "wallpaper_image" => wallpaper_image(&args),
+        "media_list" => {
+            let dir = crate::media::media_dir();
+            Ok(json!({ "dir": dir.to_string_lossy(), "items": crate::media::list(&dir) }))
+        }
+        "media_import" => {
+            let name = str_arg(&args, "name").ok_or("missing `name`")?;
+            let data = unbase64(str_arg(&args, "data").ok_or("missing `data`")?)?;
+            to_value(&crate::media::import_bytes(&crate::media::media_dir(), name, &data).map_err(|e| e.to_string())?)
+        }
+        "media_poster" => {
+            let video = path_arg(&args, "path")?;
+            let data = unbase64(str_arg(&args, "data").ok_or("missing `data`")?)?;
+            let poster =
+                crate::media::save_poster(&crate::media::media_dir(), &video, &data).map_err(|e| e.to_string())?;
+            Ok(json!({ "poster": poster }))
+        }
+        "media_remove" => {
+            crate::media::remove(&crate::media::media_dir(), &path_arg(&args, "path")?).map_err(|e| e.to_string())?;
+            Ok(Value::Null)
+        }
         "recipe_to_toml" => {
             let mut r = recipe_arg(&args)?;
             if args.get("seal").and_then(Value::as_bool).unwrap_or(true) {
@@ -443,6 +467,31 @@ fn render_context(args: &Value) -> ApiResult {
 
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
+/// Decode standard base64 (a `data:` URL prefix is skipped).
+pub fn unbase64(text: &str) -> Result<Vec<u8>, String> {
+    let text = text.split_once("base64,").map_or(text, |(_, b)| b);
+    let mut out = Vec::with_capacity(text.len() / 4 * 3);
+    let (mut acc, mut bits) = (0u32, 0u32);
+    for c in text.bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' | b'-' => 62,
+            b'/' | b'_' => 63,
+            b'=' | b'\n' | b'\r' | b' ' => continue,
+            _ => return Err("invalid base64 data".into()),
+        };
+        acc = (acc << 6) | u32::from(v);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+        }
+    }
+    Ok(out)
+}
+
 pub fn base64(data: &[u8]) -> String {
     let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
     for chunk in data.chunks(3) {
@@ -742,6 +791,11 @@ mod tests {
         assert_eq!(base64(b"fo"), "Zm8=");
         assert_eq!(base64(b"foo"), "Zm9v");
         assert_eq!(base64(b"foobar"), "Zm9vYmFy");
+        for s in [&b""[..], b"f", b"fo", b"foo", b"foobar", b"\x00\xff\x10 binary"] {
+            assert_eq!(unbase64(&base64(s)).unwrap(), s);
+        }
+        assert_eq!(unbase64("data:image/png;base64,Zm9v").unwrap(), b"foo");
+        assert!(unbase64("Zm9v!").is_err());
     }
 
     #[test]

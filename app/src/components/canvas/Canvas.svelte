@@ -6,6 +6,7 @@
   import TermContent from './TermContent.svelte';
   import WidgetView from './WidgetView.svelte';
   import LiveWallpaper from './LiveWallpaper.svelte';
+  import { importFiles, media } from '../../lib/media.svelte';
   import GridOverlay from './GridOverlay.svelte';
   import GridPanel from './GridPanel.svelte';
   import ReferenceLayer from './ReferenceLayer.svelte';
@@ -384,6 +385,25 @@
     });
   }
 
+  // Files dragged from the file manager: the wallpaper (browser; the desktop
+  // app gets the paths through Tauri, see App.svelte).
+  let fileOver = $state(false);
+  function hasFiles(e: DragEvent) {
+    return Array.from(e.dataTransfer?.types ?? []).includes('Files');
+  }
+  function onFileOver(e: DragEvent) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    fileOver = true;
+  }
+  function onFileDrop(e: DragEvent) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    fileOver = false;
+    if (e.dataTransfer?.files.length) importFiles(e.dataTransfer.files);
+  }
+
   let prevWs = 1;
   let wsDir = $state(1);
   $effect.pre(() => {
@@ -425,7 +445,22 @@
 
   <SelectionBar />
 
-  <div class="stage" bind:clientWidth={stageW} bind:clientHeight={stageH}>
+  <div
+    class="stage"
+    bind:clientWidth={stageW}
+    bind:clientHeight={stageH}
+    ondragover={onFileOver}
+    ondragleave={(e) => { if (e.currentTarget === e.target) fileOver = false; }}
+    ondrop={onFileDrop}
+    role="presentation"
+  >
+    {#if fileOver || media.busy}
+      <div class="file-drop">
+        <Icon name="image" size={22} />
+        <b>{media.busy ? tr('Import…', 'Importing…') : tr('Déposer pour en faire le fond d’écran', 'Drop to make it the wallpaper')}</b>
+        <span>{media.busy || tr('Image, GIF ou vidéo', 'Picture, GIF or video')}</span>
+      </div>
+    {/if}
     <div class="screen-box" style="width:{W * scale}px; height:{H * scale}px">
       <div
         class="screen"
@@ -607,4 +642,6 @@
   .gui-main { flex: 1; padding: 22px; display: flex; flex-direction: column; gap: 16px; }
   .line { height: 14px; border-radius: 7px; }
   .drop-hint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 18px 34px; border-radius: 18px; background: rgba(0, 0, 0, 0.55); color: #fff; font: 600 32px Inter, system-ui, sans-serif; pointer-events: none; z-index: 50; }
+  .file-drop { position: absolute; inset: 10px; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 2px dashed var(--accent); border-radius: var(--r-xl); background: color-mix(in srgb, var(--bg-0) 72%, transparent); color: var(--fg); pointer-events: none; }
+  .file-drop span { color: var(--muted); font-size: 12px; }
 </style>
