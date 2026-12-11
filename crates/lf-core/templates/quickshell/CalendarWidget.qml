@@ -52,7 +52,7 @@ Card {
             visible: root.header
             text: root.now.toLocaleDateString(Theme.locale, "MMMM yyyy")
             color: root.accent
-            font.family: Theme.font
+            font.family: root.fontFamily
             font.bold: true
             font.pixelSize: root.px(3)
         }
@@ -80,11 +80,11 @@ Card {
                         anchors.centerIn: parent
                         text: cell.modelData.text
                         color: cell.modelData.today ? Theme.bg
-                             : cell.modelData.kind === "head" || cell.modelData.kind === "week" ? Theme.muted
+                             : cell.modelData.kind === "head" || cell.modelData.kind === "week" ? root.muted
                              : root.weekends && cell.modelData.weekend ? Theme.accent2
-                             : Theme.fg
+                             : root.fg
                         opacity: cell.modelData.kind === "week" ? 0.7 : 1
-                        font.family: Theme.font
+                        font.family: root.fontFamily
                         font.bold: !!cell.modelData.today
                         font.pixelSize: cell.modelData.kind === "day" ? root.px(1) : root.px(0)
                     }

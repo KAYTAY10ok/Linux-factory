@@ -76,6 +76,16 @@ hidden = true
 desc = { fr = "Niveau de la batterie (widget et barre Quickshell)", en = "Battery level (Quickshell widget and bar)" }
 all = ["upower"]
 
+[apps.fonts-cjk]
+name = "Noto CJK"
+category = "desktop"
+hidden = true
+desc = { fr = "Polices chinoises, japonaises et coréennes (widgets qui en affichent)", en = "Chinese, Japanese and Korean fonts (widgets that show them)" }
+arch = ["noto-fonts-cjk"]
+debian = ["fonts-noto-cjk"]
+ubuntu = ["fonts-noto-cjk"]
+fedora = ["google-noto-sans-cjk-fonts", "google-noto-serif-cjk-fonts"]
+
 [apps.cava]
 name = "Cava"
 category = "ricing"

@@ -8,6 +8,7 @@ Card {
     property string more: ""
     property int everyMin: 60
     property string align: "left"
+    property bool vertical: false
     readonly property int hAlign: align === "center" ? Text.AlignHCenter : align === "right" ? Text.AlignRight : Text.AlignLeft
 
     // Every quote: { text, author }. "text — author" lines in `more`.
@@ -38,26 +39,46 @@ Card {
 
     Column {
         id: body
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenter: root.vertical ? undefined : parent.verticalCenter
         width: parent.width
         spacing: 8
+        // Vertical: the quote's lines as columns, the author beside them.
+        Row {
+            visible: root.vertical
+            x: root.align === "center" ? (parent.width - width) / 2 : root.align === "right" ? parent.width - width : 0
+            spacing: Math.round(root.px(4) * 0.6)
+            VerticalText {
+                text: root.quote.text
+                color: root.fg
+                family: root.fontFamily
+                pixelSize: root.px(4)
+            }
+            VerticalText {
+                visible: root.quote.author !== ""
+                text: root.quote.author
+                color: root.accent
+                family: root.fontFamily
+                pixelSize: root.px(1)
+            }
+        }
         Text {
+            visible: !root.vertical
             width: parent.width
             horizontalAlignment: root.hAlign
             wrapMode: Text.WordWrap
             text: "“" + root.quote.text + "”"
-            color: Theme.fg
-            font.family: Theme.font
+            color: root.fg
+            font.family: root.fontFamily
             font.italic: true
             font.pixelSize: root.px(4)
         }
         Text {
-            visible: root.quote.author !== ""
+            visible: !root.vertical && root.quote.author !== ""
             width: parent.width
             horizontalAlignment: root.hAlign
             text: "— " + root.quote.author
             color: root.accent
-            font.family: Theme.font
+            font.family: root.fontFamily
             font.pixelSize: root.px(1)
         }
     }

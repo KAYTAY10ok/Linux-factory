@@ -47,16 +47,16 @@ Card {
         Column {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
-            Text { text: root.temp; color: Theme.fg; font.family: Theme.font; font.bold: true; font.pixelSize: Math.round(root.innerHeight * 0.36 * root.textScale) }
-            Text { text: root.condition; color: Theme.muted; font.family: Theme.font; font.pixelSize: root.px(-1) }
+            Text { text: root.temp; color: root.fg; font.family: root.fontFamily; font.bold: true; font.pixelSize: Math.round(root.innerHeight * 0.36 * root.textScale) }
+            Text { text: root.condition; color: root.muted; font.family: root.fontFamily; font.pixelSize: root.px(-1) }
             Text {
                 visible: root.details && root.humidity !== ""
                 text: "💧 " + root.humidity + "   🌬 " + root.wind
-                color: Theme.muted
-                font.family: Theme.font
+                color: root.muted
+                font.family: root.fontFamily
                 font.pixelSize: root.px(-2)
             }
-            Text { text: root.place; visible: root.showPlace && text !== ""; color: root.accent; font.family: Theme.font; font.pixelSize: root.px(-2) }
+            Text { text: root.place; visible: root.showPlace && text !== ""; color: root.accent; font.family: root.fontFamily; font.pixelSize: root.px(-2) }
         }
     }
 }

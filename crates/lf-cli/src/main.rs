@@ -1648,6 +1648,7 @@ fn list(what: ListWhat, distro: Option<Distro>, category: Option<&str>) -> Resul
                         )
                     }
                     OptKind::Text | OptKind::LongText => t("texte", "text").into(),
+                    OptKind::Font => t("police, ex. Inter", "font, e.g. Inter").into(),
                     OptKind::Color => "#rrggbb".into(),
                     OptKind::Image => "builtin:<id> | <path>".into(),
                     OptKind::Apps => {

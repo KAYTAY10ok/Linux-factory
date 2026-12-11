@@ -78,7 +78,7 @@ Card {
                         width: line.width - x
                         elide: Text.ElideRight
                         text: root.value(line.modelData)
-                        color: Theme.fg
+                        color: root.fg
                         font.family: Theme.monoFont
                         font.pixelSize: root.px(0)
                     }

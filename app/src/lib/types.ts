@@ -18,7 +18,7 @@ export interface OptChoice { value: string; fr: string; en: string }
 /** One widget setting, as the engine describes it (lf-core widgets.rs). */
 export interface WidgetOpt {
   key: string;
-  type: 'bool' | 'int' | 'float' | 'choice' | 'multi' | 'text' | 'long_text' | 'color' | 'image' | 'apps';
+  type: 'bool' | 'int' | 'float' | 'choice' | 'multi' | 'text' | 'long_text' | 'font' | 'color' | 'image' | 'apps';
   min?: number; max?: number; step?: number;
   choices?: OptChoice[];
   /** Value when unset; empty: the theme's. */
@@ -30,6 +30,8 @@ export interface WidgetSchema {
   kinds: Record<string, { options: WidgetOpt[]; size: [number, number] }>;
   /** The card's settings, shared by every widget. */
   common: WidgetOpt[];
+  /** Font families installed with the desktop. */
+  fonts?: string[];
 }
 
 export interface StartupApp {

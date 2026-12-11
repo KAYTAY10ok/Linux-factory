@@ -12,6 +12,7 @@ const TEMPLATES: &[(&str, &str)] = &[
     ("Card.qml", include_str!("../../templates/quickshell/Card.qml")),
     ("Ring.qml", include_str!("../../templates/quickshell/Ring.qml")),
     ("RoundedImage.qml", include_str!("../../templates/quickshell/RoundedImage.qml")),
+    ("VerticalText.qml", include_str!("../../templates/quickshell/VerticalText.qml")),
     ("ClockWidget.qml", include_str!("../../templates/quickshell/ClockWidget.qml")),
     ("WeatherWidget.qml", include_str!("../../templates/quickshell/WeatherWidget.qml")),
     ("MusicWidget.qml", include_str!("../../templates/quickshell/MusicWidget.qml")),

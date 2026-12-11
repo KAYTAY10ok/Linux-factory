@@ -339,6 +339,11 @@ Pictures (`image.path`, `profile.avatar`) are copied into the system, under
 built-in pictures only, and a shared theme's widget settings are checked on
 import.
 
+`font` takes any installed family: Inter, JetBrainsMono Nerd Font, Noto Sans,
+Noto Serif and Noto Sans Mono come with the desktop. Noto Sans CJK JP and Noto
+Serif CJK JP are added to the image when a widget uses them, or shows Chinese,
+Japanese or Korean text (handy with `vertical = true`).
+
 **`battery`**
 
 | Setting | Values | Default | |
@@ -359,7 +364,7 @@ import.
 
 | Setting | Values | Default | |
 |---|---|---|---|
-| `layout` | `digital`, `stacked`, `analog`, `minimal`, `greeting` | `digital` | Layout |
+| `layout` | `digital`, `stacked`, `analog`, `minimal`, `greeting`, `pixel`, `date` | `digital` | Layout |
 | `seconds` | true/false | `false` | Seconds |
 | `hours` | `bar`, `24`, `12` | `bar` | Hour format |
 | `date` | true/false | `true` | Date |
@@ -390,6 +395,7 @@ import.
 | `layout` | `row`, `card` | `row` | Layout |
 | `player` | text | — | Preferred player — spotify, firefox, mpv… Empty: whichever plays. |
 | `art` | true/false | `true` | Cover art |
+| `art_shape` | `square`, `round`, `vinyl` | `square` | Cover shape — Vinyl: a record that spins while playing. |
 | `controls` | true/false | `true` | Playback buttons |
 | `progress` | true/false | `true` | Progress |
 
@@ -401,6 +407,7 @@ import.
 | `text` | text (several lines) | — | Text |
 | `align` | `left`, `center`, `right` | `left` | Alignment |
 | `mono` | true/false | `false` | Monospace font |
+| `vertical` | true/false | `false` | Vertical writing — Letters top to bottom, a column per line. |
 
 **`profile`**
 
@@ -420,6 +427,7 @@ import.
 | `more` | text (several lines) | — | More quotes — One per line, “text — author”: they take turns. |
 | `every_min` | 1–1440 | `60` | Rotate (min) |
 | `align` | `left`, `center`, `right` | `left` | Alignment |
+| `vertical` | true/false | `false` | Vertical writing — Letters top to bottom, a column per line. |
 
 **`sysinfo`**
 
@@ -433,7 +441,7 @@ import.
 | Setting | Values | Default | |
 |---|---|---|---|
 | `metrics` | list of `cpu`, `mem`, `swap`, `disk`, `temp` | `cpu,mem` | Metrics |
-| `layout` | `bars`, `rings`, `text` | `bars` | Layout |
+| `layout` | `bars`, `rings`, `text`, `tiles`, `graph` | `bars` | Layout |
 | `interval` | 1–30 | `2` | Refresh (s) |
 | `disk` | text | `/` | Measured disk — A mount point: /, /home… |
 
@@ -441,7 +449,8 @@ import.
 
 | Setting | Values | Default | |
 |---|---|---|---|
-| `style` | `bars`, `mirror`, `wave`, `dots` | `bars` | Style |
+| `style` | `bars`, `mirror`, `wave`, `dots`, `steps` | `bars` | Style |
+| `symmetric` | true/false | `false` | Symmetric — Bass in the middle, treble at the edges. |
 | `bars` | 8–96 | `24` | Number of bars |
 | `gap` | 0–12 | `3` | Spacing |
 | `sensitivity` | 0.2–3 | `1` | Sensitivity |
@@ -473,6 +482,8 @@ import.
 | `accent` | `#rrggbb` | — | Accent color — Empty: the theme's. |
 | `padding` | 0–48 | `14` | Padding |
 | `text_scale` | 0.5–3 | `1` | Text size |
+| `font` | a font family | — | Font — Empty: the theme's. |
+| `color` | `#rrggbb` | — | Text color — Empty: the theme's. |
 | `border` | true/false | `true` | Border |
 | `shadow` | true/false | `false` | Drop shadow |
 

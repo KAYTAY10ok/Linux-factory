@@ -15,7 +15,7 @@ Card {
         return dev.percentage > 1 ? dev.percentage / 100 : dev.percentage;
     }
     readonly property bool charging: present && (dev.state === UPowerDeviceState.Charging || dev.state === UPowerDeviceState.FullyCharged)
-    readonly property color tint: !present ? Theme.muted : charging ? Theme.accent2 : level < 0.15 ? Theme.urgent : root.accent
+    readonly property color tint: !present ? root.muted : charging ? Theme.accent2 : level < 0.15 ? Theme.urgent : root.accent
     readonly property string percent: present ? Math.round(level * 100) + "%" : (Theme.lang === "fr" ? "Secteur" : "AC")
     readonly property string remaining: {
         if (!present || !showTime) return "";
@@ -27,6 +27,9 @@ Card {
     }
 
     Ring {
+        textColor: root.fg
+        mutedColor: root.muted
+        family: root.fontFamily
         visible: root.layout === "ring"
         readonly property real side: Math.min(root.innerWidth, root.innerHeight - (timeText.visible ? timeText.height + 4 : 0))
         width: side
@@ -48,8 +51,8 @@ Card {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             text: (root.charging ? "⚡ " : "") + root.percent
-            color: root.layout === "text" ? root.tint : Theme.fg
-            font.family: Theme.font
+            color: root.layout === "text" ? root.tint : root.fg
+            font.family: root.fontFamily
             font.bold: true
             font.pixelSize: Math.round(root.innerHeight * (root.layout === "text" ? 0.4 : 0.26) * root.textScale)
             fontSizeMode: Text.HorizontalFit
@@ -60,7 +63,7 @@ Card {
             width: parent.width
             height: Math.max(6, root.innerHeight * 0.16)
             radius: height / 2
-            color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.12)
+            color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.12)
             Rectangle {
                 width: parent.width * root.level
                 height: parent.height
@@ -77,8 +80,8 @@ Card {
         anchors.bottom: parent.bottom
         anchors.horizontalCenter: parent.horizontalCenter
         text: root.remaining
-        color: Theme.muted
-        font.family: Theme.font
+        color: root.muted
+        font.family: root.fontFamily
         font.pixelSize: root.px(-1)
     }
 }

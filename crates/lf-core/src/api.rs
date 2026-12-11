@@ -364,7 +364,7 @@ fn catalog() -> ApiResult {
     Ok(json!({
         "catalog": catalog,
         "enums": enums,
-        "widgets": { "kinds": widgets, "common": crate::widgets::COMMON },
+        "widgets": { "kinds": widgets, "common": crate::widgets::COMMON, "fonts": crate::widgets::FONTS },
         "version": env!("CARGO_PKG_VERSION"),
         "commands": COMMANDS,
     }))
