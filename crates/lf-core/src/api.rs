@@ -31,6 +31,11 @@ pub const COMMANDS: &[&str] = &[
     "set",
     "palette_from_wallpaper",
     "wallpaper_image",
+    "outline_text",
+    "media_list",
+    "media_import",
+    "media_poster",
+    "media_remove",
     "recipe_to_toml",
     "recipe_to_json",
     "recipe_from_toml",
@@ -111,7 +116,49 @@ pub fn dispatch(cmd: &str, args: Value) -> ApiResult {
             p.terminal = crate::color::terminal_colors(&p, dark);
             to_value(&p)
         }
+        "palette_from_pixels" => {
+            // RGB bytes of a small picture (the editor's reference layer).
+            let rgb: Vec<u8> = args
+                .get("rgb")
+                .and_then(Value::as_array)
+                .ok_or("missing `rgb`")?
+                .iter()
+                .map(|v| v.as_u64().unwrap_or(0).min(255) as u8)
+                .collect();
+            if rgb.len() < 3 || rgb.len() > 3 * 512 * 512 {
+                return Err("`rgb` must hold between 1 and 262144 pixels".into());
+            }
+            let px: Vec<[u8; 3]> = rgb.as_chunks::<3>().0.to_vec();
+            let dark = args.get("dark").and_then(Value::as_bool).unwrap_or(true);
+            let mut p = crate::color::palette_from_pixels(&px, dark);
+            p.terminal = crate::color::terminal_colors(&p, dark);
+            to_value(&p)
+        }
         "wallpaper_image" => wallpaper_image(&args),
+        "outline_text" => {
+            let word = args.get("word").and_then(Value::as_str).unwrap_or_default();
+            Ok(json!({ "text": crate::gen::terminal::outline_text(word) }))
+        }
+        "media_list" => {
+            let dir = crate::media::media_dir();
+            Ok(json!({ "dir": dir.to_string_lossy(), "items": crate::media::list(&dir) }))
+        }
+        "media_import" => {
+            let name = str_arg(&args, "name").ok_or("missing `name`")?;
+            let data = unbase64(str_arg(&args, "data").ok_or("missing `data`")?)?;
+            to_value(&crate::media::import_bytes(&crate::media::media_dir(), name, &data).map_err(|e| e.to_string())?)
+        }
+        "media_poster" => {
+            let video = path_arg(&args, "path")?;
+            let data = unbase64(str_arg(&args, "data").ok_or("missing `data`")?)?;
+            let poster =
+                crate::media::save_poster(&crate::media::media_dir(), &video, &data).map_err(|e| e.to_string())?;
+            Ok(json!({ "poster": poster }))
+        }
+        "media_remove" => {
+            crate::media::remove(&crate::media::media_dir(), &path_arg(&args, "path")?).map_err(|e| e.to_string())?;
+            Ok(Value::Null)
+        }
         "recipe_to_toml" => {
             let mut r = recipe_arg(&args)?;
             if args.get("seal").and_then(Value::as_bool).unwrap_or(true) {
@@ -304,6 +351,7 @@ fn catalog() -> ApiResult {
         SlideTransition,
         ReactiveStyle,
         FastfetchLogo,
+        LockLayout,
         FastfetchStyle,
         BarEngine,
         Edge,
@@ -346,7 +394,7 @@ fn catalog() -> ApiResult {
     Ok(json!({
         "catalog": catalog,
         "enums": enums,
-        "widgets": { "kinds": widgets, "common": crate::widgets::COMMON },
+        "widgets": { "kinds": widgets, "common": crate::widgets::COMMON, "fonts": crate::widgets::FONTS },
         "version": env!("CARGO_PKG_VERSION"),
         "commands": COMMANDS,
     }))
@@ -424,6 +472,31 @@ fn render_context(args: &Value) -> ApiResult {
 }
 
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/// Decode standard base64 (a `data:` URL prefix is skipped).
+pub fn unbase64(text: &str) -> Result<Vec<u8>, String> {
+    let text = text.split_once("base64,").map_or(text, |(_, b)| b);
+    let mut out = Vec::with_capacity(text.len() / 4 * 3);
+    let (mut acc, mut bits) = (0u32, 0u32);
+    for c in text.bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' | b'-' => 62,
+            b'/' | b'_' => 63,
+            b'=' | b'\n' | b'\r' | b' ' => continue,
+            _ => return Err("invalid base64 data".into()),
+        };
+        acc = (acc << 6) | u32::from(v);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+        }
+    }
+    Ok(out)
+}
 
 pub fn base64(data: &[u8]) -> String {
     let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
@@ -724,6 +797,11 @@ mod tests {
         assert_eq!(base64(b"fo"), "Zm8=");
         assert_eq!(base64(b"foo"), "Zm9v");
         assert_eq!(base64(b"foobar"), "Zm9vYmFy");
+        for s in [&b""[..], b"f", b"fo", b"foo", b"foobar", b"\x00\xff\x10 binary"] {
+            assert_eq!(unbase64(&base64(s)).unwrap(), s);
+        }
+        assert_eq!(unbase64("data:image/png;base64,Zm9v").unwrap(), b"foo");
+        assert!(unbase64("Zm9v!").is_err());
     }
 
     #[test]
@@ -739,6 +817,20 @@ mod tests {
 
         let themed = dispatch("apply_theme", json!({ "recipe": back, "theme": "nord" })).unwrap();
         assert_eq!(themed["appearance"]["theme"], "nord");
+    }
+
+    #[test]
+    fn palette_from_reference_pixels() {
+        // A dark picture with a bright orange spot.
+        let mut rgb = Vec::new();
+        for i in 0..400 {
+            rgb.extend_from_slice(if i % 5 == 0 { &[240u8, 140, 40] } else { &[18u8, 20, 28] });
+        }
+        let p = dispatch("palette_from_pixels", json!({ "rgb": rgb, "dark": true })).unwrap();
+        let bg = p["background"].as_str().unwrap();
+        assert!(bg.starts_with('#') && bg.len() == 7, "{p}");
+        assert_eq!(p["terminal"].as_array().unwrap().len(), 16);
+        assert!(dispatch("palette_from_pixels", json!({ "rgb": [] })).is_err());
     }
 
     #[test]

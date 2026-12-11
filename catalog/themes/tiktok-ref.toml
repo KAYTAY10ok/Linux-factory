@@ -1,0 +1,91 @@
+# Modèle d'entraînement : refait, avec le moteur de Linux Factory, le bureau
+# blanc et brumeux d'une vidéo TikTok (« 0.1KB Ram Arch Linux », @archpitafio) :
+# torii dans la brume (fond redessiné pour Linux Factory), barre fine à gauche
+# fondue dans un cadre autour de l'écran, fenêtres en verre blanc, fastfetch avec
+# un grand titre en lettres creuses, écran de verrouillage en tableau de bord.
+[theme]
+id = "tiktok-ref"
+name = { fr = "TikTok réf", en = "TikTok ref" }
+desc = { fr = "Blanc et brume sous Arch : torii dans le brouillard, barre verticale fondue dans un cadre, fenêtres en verre blanc, verrouillage en tableau de bord.", en = "White and misty on Arch: a torii in the fog, a vertical bar merged into a screen frame, white glass windows, a dashboard lock screen." }
+inspired_by = "TikTok « 0.1KB Ram Arch Linux » (@archpitafio)"
+tags = ["hyprland", "quickshell", "light", "monochrome", "frame"]
+suggested_packs = ["ricing"]
+distro = "arch"
+
+[appearance]
+wallpaper = "builtin:torii-mist"
+dark = false
+[appearance.colors]
+background = "#f3f3f4"
+surface = "#ffffff"
+foreground = "#2a2a2d"
+muted = "#8a8a90"
+accent = "#3a3a3f"
+accent2 = "#6c6c73"
+urgent = "#b5524f"
+terminal = ["#2a2a2d", "#8f4a48", "#566a56", "#7c6c48", "#4c5a70", "#6c5672", "#4e6a6a", "#9a9aa0", "#5a5a60", "#a35a57", "#647a64", "#8c7c56", "#5a6a82", "#7c6684", "#5c7a7a", "#c4c4c8"]
+[appearance.fonts]
+ui = "Inter"
+mono = "JetBrainsMono Nerd Font"
+ui_size = 10
+mono_size = 10
+[appearance.windows]
+gaps_in = 6
+gaps_out = 12
+border_width = 1
+rounding = 14
+border_active = ["#ffffffcc"]
+border_inactive = "#ffffff66"
+opacity_active = 0.86
+opacity_inactive = 0.8
+blur = true
+blur_size = 14
+blur_passes = 4
+shadow = true
+shadow_range = 18
+[appearance.animations]
+preset = "smooth"
+speed = 1.0
+window = "popin"
+workspace = "slidevert"
+[appearance.icons]
+icon_theme = "Papirus-Light"
+cursor_theme = "breeze_cursors"
+cursor_size = 24
+gtk_theme = "Adwaita"
+[appearance.terminal]
+opacity = 0.55
+padding = 18
+fastfetch_logo = "text"
+fastfetch_text = "archlinux"
+fastfetch_style = "boxed"
+[appearance.lock]
+layout = "dashboard"
+blur = 10
+brightness = 1.0
+
+[bar]
+engine = "quickshell"
+position = "left"
+style = "frame"
+height = 40
+frame = 10
+opacity = 0.94
+left = ["launcher", "workspaces"]
+center = ["window-title"]
+right = ["tray", "network", "volume", "battery", "clock", "power"]
+clock_24h = false
+
+[dock]
+enabled = false
+
+[[startup]]
+command = "fastfetch"
+terminal = true
+keep_shell = true
+workspace = 1
+[[startup]]
+command = "sl -e"
+terminal = true
+keep_shell = true
+workspace = 2

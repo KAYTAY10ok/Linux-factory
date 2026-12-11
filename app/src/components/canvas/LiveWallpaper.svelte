@@ -5,6 +5,7 @@
   // units, so the same drawing fits the desktop and the small picker cards.
   import Icon from '../Icon.svelte';
   import { tr, wallpaperUrl } from '../../lib/state.svelte';
+  import { mediaUrl, media } from '../../lib/media.svelte';
   import type { Background, Palette } from '../../lib/types';
 
   let {
@@ -31,6 +32,23 @@
   const spd = $derived(Math.min(10, Math.max(0.05, bg.speed || 1)));
   const video = $derived(bg.video.trim());
   const videoName = $derived(video.split(/[\\/]/).pop() ?? video);
+  const isGif = $derived(video.toLowerCase().endsWith('.gif'));
+  // Library files (and any file in the desktop app) play in the preview.
+  const videoSrc = $derived((media.dir, mediaUrl(video)));
+  let gifData = $state('');
+  $effect(() => {
+    gifData = '';
+    if (isGif && !videoSrc) wallpaperUrl(video).then((u) => (gifData = u));
+  });
+  let broken = $state(false);
+  $effect(() => {
+    void videoSrc;
+    broken = false;
+  });
+  let vid: HTMLVideoElement | undefined = $state();
+  $effect(() => {
+    if (vid) vid.playbackRate = Math.min(4, Math.max(0.25, bg.speed || 1));
+  });
 
   /** Stable pseudo-random number in [0, 1). */
   function rnd(i: number, k: number): number {
@@ -163,7 +181,12 @@
       {/if}
     {/key}
   {:else if m === 'animated' && video}
-    {#if !mini}
+    {#if isGif && (videoSrc || gifData) && !broken}
+      <img class="media" src={videoSrc || gifData} alt="" onerror={() => (broken = true)} />
+    {:else if !isGif && videoSrc && !broken}
+      <!-- svelte-ignore a11y_media_has_caption -->
+      <video class="media" bind:this={vid} src={videoSrc} autoplay loop muted playsinline crossorigin="anonymous" onerror={() => (broken = true)}></video>
+    {:else if !mini}
       <div class="chip"><Icon name="play" size={22} /> {videoName} · {tr('vidéo en boucle', 'looping video')}</div>
     {/if}
   {:else if m === 'animated' && sc === 'aurora'}
@@ -273,4 +296,5 @@
   .edge { position: absolute; left: 0; right: 0; }
   .edge.bottom { bottom: 0; background: linear-gradient(transparent, var(--a)); }
   .edge.topg { top: 0; background: linear-gradient(var(--a2), transparent); }
+  .media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 </style>

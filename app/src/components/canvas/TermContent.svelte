@@ -2,6 +2,7 @@
   // Simulated output of terminal programs shown in the preview windows.
   import { app, now, palette, termColors, wallpaperUrl } from '../../lib/state.svelte';
   import { BONSAI, CODE_LINES, DISTRO_LOGOS, DISTRO_NAMES, DISTRO_SMALL, bigText } from '../../lib/sim';
+  import { call } from '../../lib/api';
 
   let { command, width = 900, height = 400 }: { command: string; width?: number; height?: number } = $props();
 
@@ -23,11 +24,21 @@
   const cavaBars = $derived(Array.from({ length: 36 }, (_, i) => 0.12 + 0.88 * noise(i, tick) * (0.6 + 0.4 * Math.abs(Math.sin(tick * 0.3 + i)))));
 
   // fastfetch content
+  // The `text` logo: a word in outlined letters, drawn by the engine.
+  let outlined = $state('');
+  $effect(() => {
+    const t = r.appearance.terminal;
+    if (t.fastfetch_logo !== 'text') return;
+    const word = t.fastfetch_text.trim() || r.base.distro;
+    call<{ text: string }>('outline_text', { word }).then((o) => (outlined = o.text)).catch(() => (outlined = word));
+  });
   const logo = $derived.by(() => {
     const t = r.appearance.terminal;
     if (t.fastfetch_logo === 'none' || t.fastfetch_logo === 'image') return [] as string[];
+    if (t.fastfetch_logo === 'text') return outlined.trimEnd().split('\n');
     return (t.fastfetch_logo === 'small' ? DISTRO_SMALL : DISTRO_LOGOS)[r.base.distro] ?? [];
   });
+  const logoTop = $derived(r.appearance.terminal.fastfetch_logo === 'text');
   const info = $derived.by(() => {
     const d = r.desktop;
     const rows: [string, string][] = [
@@ -84,19 +95,23 @@
 
 <div class="term" style="color:{p.foreground}; --a:{p.accent}; --a2:{p.accent2}; --m:{p.muted}; --u:{p.urgent}">
   {#if prog === 'fastfetch' || prog === 'neofetch'}
-    <div class="ff" class:boxed={style === 'boxed'}>
+    <div class="ff" class:boxed={style === 'boxed'} class:top={logoTop}>
       {#if r.appearance.terminal.fastfetch_logo === 'image'}
         <div class="ff-img" style="background-image:{ffImage ? `url(${ffImage})` : `linear-gradient(135deg, ${p.accent}, ${p.accent2})`}"></div>
       {:else if logo.length}
-        <pre class="logo" style="color:{p.accent}">{logo.join('\n')}</pre>
+        <pre class="logo" class:outline={logoTop} style="color:{p.accent}">{logo.join('\n')}</pre>
       {/if}
       <div class="ff-info">
-        <div><b style="color:{p.accent}">{user}</b>@<b style="color:{p.accent}">{r.base.hostname}</b></div>
-        <div class="sep">{'─'.repeat(user.length + r.base.hostname.length + 1)}</div>
+        {#if style !== 'boxed'}
+          <div><b style="color:{p.accent}">{user}</b>@<b style="color:{p.accent}">{r.base.hostname}</b></div>
+          <div class="sep">{'─'.repeat(user.length + r.base.hostname.length + 1)}</div>
+        {/if}
         {#each info as [k, v], i}
           {#if style === 'tree'}
             <div><span style="color:{p.accent2}">{i === info.length - 1 ? '└─' : '├─'} {k}</span> <span>{v}</span></div>
-          {:else if style === 'icons' || style === 'boxed'}
+          {:else if style === 'boxed'}
+            <div><span style="color:{p.accent}">{k.padEnd(9)}</span> {v}</div>
+          {:else if style === 'icons'}
             <div><span style="color:{p.accent2}">{glyph[k]} </span><span style="color:{p.accent}">{k.padEnd(9)}</span> {v}</div>
           {:else}
             <div><span style="color:{p.accent}">{k}</span>: {v}</div>
@@ -166,7 +181,9 @@
   .term { font-family: 'JetBrains Mono', ui-monospace, 'Cascadia Code', Menlo, monospace; font-size: var(--fs, 15px); line-height: 1.32; height: 100%; overflow: hidden; white-space: pre; }
   pre { margin: 0; font: inherit; }
   .ff { display: flex; gap: 22px; align-items: flex-start; }
-  .ff.boxed .ff-info { border: 1px solid var(--a); border-radius: 8px; padding: 8px 12px; }
+  .ff.top { flex-direction: column; gap: 10px; }
+  .ff.boxed .ff-info { border: 1px solid var(--a); border-right: none; border-radius: 8px 0 0 8px; padding: 8px 12px; }
+  .logo.outline { font-weight: 400; font-size: 0.78em; line-height: 1.05; }
   .ff-img { width: 13em; height: 13em; flex-shrink: 0; border-radius: 6px; background-size: cover; background-position: center; }
   .logo { font-size: 0.82em; line-height: 1.15; font-weight: 700; }
   .sep { color: var(--m); }

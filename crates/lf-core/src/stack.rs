@@ -174,6 +174,7 @@ pub fn stack(recipe: &Recipe, catalog: &Catalog, bc: &BuildContext) -> Stack {
         slides: vec![],
         video: None,
         fastfetch_image: None,
+        lock_avatar: None,
         widget_files: Default::default(),
     };
     let units = system::enabled_units(&ctx);

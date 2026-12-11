@@ -363,7 +363,12 @@ pub fn resolve(recipe: &Recipe, catalog: &Catalog) -> Resolved {
             add(recipe.desktop.notifications.as_str(), &mut r);
             add(recipe.desktop.file_manager.as_str(), &mut r);
             match comps.lock_screen {
-                LockScreen::Hyprlock => add("hyprlock", &mut r),
+                LockScreen::Hyprlock => {
+                    add("hyprlock", &mut r);
+                    if recipe.appearance.lock.layout == LockLayout::Dashboard {
+                        add("playerctl", &mut r);
+                    }
+                }
                 LockScreen::Swaylock => add("swaylock", &mut r),
                 _ => {}
             }
@@ -423,6 +428,15 @@ pub fn resolve(recipe: &Recipe, catalog: &Catalog) -> Resolved {
                     .any(|s| s.contains(&BarModule::Battery))))
     {
         add("upower", &mut r);
+    }
+    // Widgets showing Chinese, Japanese or Korean text, or set in a CJK font.
+    if comps.quickshell
+        && recipe
+            .widgets
+            .iter()
+            .any(|w| w.options.iter().any(|(k, v)| (k == "font" && v.contains("CJK")) || v.chars().any(is_cjk)))
+    {
+        add("fonts-cjk", &mut r);
     }
     if comps.live_wallpaper && bg.mode == WallpaperMode::Animated && is_video(&bg.video) {
         add("qt-multimedia", &mut r);
@@ -553,6 +567,11 @@ pub fn resolve(recipe: &Recipe, catalog: &Catalog) -> Resolved {
     r
 }
 
+/// Han, kana, hangul and full-width forms.
+fn is_cjk(c: char) -> bool {
+    matches!(c as u32, 0x3000..=0x30FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xAC00..=0xD7AF | 0xF900..=0xFAFF | 0xFF00..=0xFFEF)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -582,6 +601,24 @@ mod tests {
         rec.base.distro = Distro::Arch;
         let comps = components(&rec, c);
         assert!(comps.quickshell);
+    }
+
+    #[test]
+    fn cjk_text_brings_its_fonts() {
+        let c = Catalog::get();
+        let mut rec = Recipe::from_theme("glass-mac");
+        rec.base.distro = Distro::Arch;
+        assert!(!resolve(&rec, c).native.contains("noto-fonts-cjk"));
+        let mut w = crate::recipe::Widget { kind: WidgetKind::Notes, ..Default::default() };
+        w.options.insert("title".into(), "夏の記憶".into());
+        rec.widgets.push(w);
+        assert!(resolve(&rec, c).native.contains("noto-fonts-cjk"));
+        rec.base.distro = Distro::Fedora;
+        assert!(resolve(&rec, c).native.contains("google-noto-sans-cjk-fonts"));
+        // Or a CJK family for Latin text.
+        rec.widgets[0].options.clear();
+        rec.widgets[0].options.insert("font".into(), "Noto Serif CJK JP".into());
+        assert!(resolve(&rec, c).native.contains("google-noto-serif-cjk-fonts"));
     }
 
     #[test]

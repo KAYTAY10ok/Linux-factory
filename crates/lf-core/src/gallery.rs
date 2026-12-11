@@ -200,6 +200,7 @@ pub fn export_theme(r: &Recipe, name: &str, desc: &str, tags: &[String]) -> Resu
             tags: tags.to_vec(),
             suggested_packs: vec![],
             origin: String::new(),
+            distro: r.base.distro.as_str().to_string(),
         },
         appearance,
         bar: r.bar.clone(),

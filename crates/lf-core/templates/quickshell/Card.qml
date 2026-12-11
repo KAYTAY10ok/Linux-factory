@@ -1,5 +1,6 @@
 // Linux Factory — a widget's card: glass, solid or transparent, with its own
-// corner radius, opacity, accent color, padding, text size, border and shadow.
+// corner radius, opacity, accent color, padding, text size, font, text color,
+// border and shadow.
 // The widget's content goes inside the padding.
 import QtQuick
 import QtQuick.Effects
@@ -13,6 +14,10 @@ Item {
     property color accent: Theme.accent
     property int padding: 14
     property real textScale: 1
+    property string fontFamily: Theme.font
+    property color fg: Theme.fg
+    // Secondary text: the theme's, or the chosen text color, dimmed.
+    readonly property color muted: Qt.colorEqual(fg, Theme.fg) ? Theme.muted : Qt.rgba(fg.r, fg.g, fg.b, 0.62)
     property bool showBorder: true
     property bool shadow: false
     // Room left around the card for its shadow, inside the widget's window.

@@ -41,6 +41,8 @@ pub enum OptKind {
     },
     Text,
     LongText,
+    /// A font family (see [`FONTS`] for the installed ones).
+    Font,
     /// `#rrggbb` or `#rrggbbaa`.
     Color,
     /// An image (`builtin:<id>` or a path), copied into the system.
@@ -86,6 +88,18 @@ impl OptSpec {
     }
 }
 
+/// Font families installed with the desktop. CJK families are added to the
+/// image when a widget uses them, or shows Chinese, Japanese or Korean text.
+pub const FONTS: &[&str] = &[
+    "Inter",
+    "JetBrainsMono Nerd Font",
+    "Noto Sans",
+    "Noto Serif",
+    "Noto Sans Mono",
+    "Noto Sans CJK JP",
+    "Noto Serif CJK JP",
+];
+
 const ALIGN: &[Choice] = &[c("left", "Gauche", "Left"), c("center", "Centre", "Center"), c("right", "Droite", "Right")];
 
 /// Settings every widget has: its card.
@@ -112,6 +126,9 @@ pub const COMMON: &[OptSpec] = &[
         "Taille du texte",
         "Text size",
     ),
+    o("font", "fontFamily", OptKind::Font, "", "Police", "Font").hint("Vide : celle du thème.", "Empty: the theme's."),
+    o("color", "fg", OptKind::Color, "", "Couleur du texte", "Text color")
+        .hint("Vide : celle du thème.", "Empty: the theme's."),
     o("border", "showBorder", OptKind::Bool, "true", "Bordure", "Border"),
     o("shadow", "shadow", OptKind::Bool, "false", "Ombre portée", "Drop shadow"),
 ];
@@ -127,6 +144,8 @@ const CLOCK: &[OptSpec] = &[
                 c("analog", "À aiguilles", "Analog"),
                 c("minimal", "Minimale", "Minimal"),
                 c("greeting", "Salutation", "Greeting"),
+                c("pixel", "Pixels", "Pixel"),
+                c("date", "Grande date", "Big date"),
             ],
         },
         "digital",
@@ -181,6 +200,17 @@ const MUSIC: &[OptSpec] = &[
     o("player", "player", OptKind::Text, "", "Lecteur préféré", "Preferred player")
         .hint("spotify, firefox, mpv… Vide : celui qui joue.", "spotify, firefox, mpv… Empty: whichever plays."),
     o("art", "showArt", OptKind::Bool, "true", "Pochette", "Cover art"),
+    o(
+        "art_shape",
+        "artShape",
+        OptKind::Choice {
+            choices: &[c("square", "Carrée", "Square"), c("round", "Ronde", "Round"), c("vinyl", "Vinyle", "Vinyl")],
+        },
+        "square",
+        "Forme de la pochette",
+        "Cover shape",
+    )
+    .hint("Vinyle : un disque qui tourne pendant la lecture.", "Vinyl: a record that spins while playing."),
     o("controls", "controls", OptKind::Bool, "true", "Boutons de lecture", "Playback buttons"),
     o("progress", "progress", OptKind::Bool, "true", "Progression", "Progress"),
 ];
@@ -206,7 +236,13 @@ const SYSMON: &[OptSpec] = &[
         "layout",
         "layout",
         OptKind::Choice {
-            choices: &[c("bars", "Barres", "Bars"), c("rings", "Anneaux", "Rings"), c("text", "Chiffres", "Numbers")],
+            choices: &[
+                c("bars", "Barres", "Bars"),
+                c("rings", "Anneaux", "Rings"),
+                c("text", "Chiffres", "Numbers"),
+                c("tiles", "Tuiles", "Tiles"),
+                c("graph", "Courbes", "Graphs"),
+            ],
         },
         "bars",
         "Disposition",
@@ -241,12 +277,15 @@ const VISUALIZER: &[OptSpec] = &[
                 c("mirror", "Miroir", "Mirror"),
                 c("wave", "Onde", "Wave"),
                 c("dots", "Points", "Dots"),
+                c("steps", "Marches", "Steps"),
             ],
         },
         "bars",
         "Style",
         "Style",
     ),
+    o("symmetric", "symmetric", OptKind::Bool, "false", "Symétrique", "Symmetric")
+        .hint("Les basses au milieu, les aigus sur les bords.", "Bass in the middle, treble at the edges."),
     o("bars", "barCount", OptKind::Int { min: 8, max: 96 }, "24", "Nombre de barres", "Number of bars"),
     o("gap", "gap", OptKind::Int { min: 0, max: 12 }, "3", "Espacement", "Spacing"),
     o(
@@ -264,6 +303,8 @@ const NOTES: &[OptSpec] = &[
     o("text", "text", OptKind::LongText, "", "Texte", "Text"),
     o("align", "align", OptKind::Choice { choices: ALIGN }, "left", "Alignement", "Alignment"),
     o("mono", "mono", OptKind::Bool, "false", "Police mono", "Monospace font"),
+    o("vertical", "vertical", OptKind::Bool, "false", "Écriture verticale", "Vertical writing")
+        .hint("Lettres de haut en bas, une colonne par ligne.", "Letters top to bottom, a column per line."),
 ];
 
 const QUOTE: &[OptSpec] = &[
@@ -273,6 +314,8 @@ const QUOTE: &[OptSpec] = &[
         .hint("Une par ligne, « texte — auteur » : elles tournent.", "One per line, “text — author”: they take turns."),
     o("every_min", "everyMin", OptKind::Int { min: 1, max: 1440 }, "60", "Rotation (min)", "Rotate (min)"),
     o("align", "align", OptKind::Choice { choices: ALIGN }, "left", "Alignement", "Alignment"),
+    o("vertical", "vertical", OptKind::Bool, "false", "Écriture verticale", "Vertical writing")
+        .hint("Lettres de haut en bas, une colonne par ligne.", "Letters top to bottom, a column per line."),
 ];
 
 const IMAGE: &[OptSpec] = &[

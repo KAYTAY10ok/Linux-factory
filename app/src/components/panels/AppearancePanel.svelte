@@ -111,6 +111,9 @@
       <button class="icon-btn" onclick={chooseFetchImage}><Icon name="open" size={15} /></button>
     </Row>
   {/if}
+  {#if a.terminal.fastfetch_logo === 'text'}
+    <Row label={tr('Mot', 'Word')}><input bind:value={a.terminal.fastfetch_text} placeholder={app.recipe.base.distro} maxlength="16" spellcheck="false" /></Row>
+  {/if}
   <Row label={tr('Style', 'Style')}><Choice bind:value={a.terminal.fastfetch_style} enumName="FastfetchStyle" /></Row>
   <Toggle bind:checked={a.terminal.fetch_on_open} label={tr('Afficher fastfetch à chaque terminal', 'Show fastfetch in every terminal')} />
 </Section>
@@ -120,9 +123,18 @@
   <Row label="GTK"><input bind:value={a.icons.gtk_theme} list="gtk-themes" /></Row>
   <Row label={tr('Curseur', 'Cursor')}><input bind:value={a.icons.cursor_theme} list="cursors" /></Row>
   <Row label={tr('Taille', 'Size')}><Slider bind:value={a.icons.cursor_size} min={16} max={64} unit="px" /></Row>
-  <datalist id="icon-themes">{#each ['Papirus-Dark', 'Papirus', 'Adwaita'] as f}<option value={f}></option>{/each}</datalist>
+  <datalist id="icon-themes">{#each ['Papirus-Dark', 'Papirus', 'Papirus-Light', 'Adwaita'] as f}<option value={f}></option>{/each}</datalist>
   <datalist id="gtk-themes">{#each ['Adwaita-dark', 'Adwaita'] as f}<option value={f}></option>{/each}</datalist>
   <datalist id="cursors">{#each ['breeze_cursors', 'Adwaita'] as f}<option value={f}></option>{/each}</datalist>
+</Section>
+
+<Section title={tr('Écran de verrouillage', 'Lock screen')} open={false} hint={tr('Hyprland avec hyprlock.', 'Hyprland with hyprlock.')}>
+  <Row label={tr('Disposition', 'Layout')}><Choice bind:value={a.lock.layout} enumName="LockLayout" /></Row>
+  <Row label={tr('Flou du fond', 'Background blur')}><Slider bind:value={a.lock.blur} min={0} max={20} /></Row>
+  <Row label={tr('Luminosité du fond', 'Background brightness')}><Slider bind:value={a.lock.brightness} min={0.2} max={1.4} step={0.05} /></Row>
+  {#if a.lock.layout === 'dashboard'}
+    <Row label={tr('Ma photo', 'My picture')}><input bind:value={a.lock.avatar} placeholder={tr('silhouette', 'silhouette')} spellcheck="false" /></Row>
+  {/if}
 </Section>
 
 <Section title={tr('Démarrage', 'Boot')} open={false}>

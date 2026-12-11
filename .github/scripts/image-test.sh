@@ -222,7 +222,9 @@ fi
 # /run, below the image's /etc/systemd/system/default.target (graphical): on
 # Debian and Ubuntu the command never ran. systemd.wants= adds it to the boot
 # whatever the default target and the systemd version.
-RUN="systemd.run=\"/bin/sh -c 'lf-install --disk /dev/vda --yes$EXTRA && echo LF_INSTALL_OK | tr A-Z a-z || echo LF_INSTALL_FAILED | tr A-Z a-z'\" systemd.wants=kernel-command-line.service"
+# The marker also goes to /dev/kmsg: a kernel message can cut a line that
+# journald forwards to the console in two, never another kernel message.
+RUN="systemd.run=\"/bin/sh -c 'lf-install --disk /dev/vda --yes$EXTRA && echo LF_INSTALL_OK | tr A-Z a-z | tee /dev/kmsg || echo LF_INSTALL_FAILED | tr A-Z a-z | tee /dev/kmsg'\" systemd.wants=kernel-command-line.service"
 vm "$LOGS/install.log" -kernel "$WORK/live/vmlinuz" -initrd "$WORK/live/initrd" \
   -append "root=live:CDLABEL=$LABEL rd.live.image rd.live.overlay.overlayfs=1 console=$CONSOLE,115200 systemd.journald.forward_to_console=1 $SLACK $RUN systemd.run_success_action=poweroff systemd.run_failure_action=poweroff" \
   "${DVD[@]}" \

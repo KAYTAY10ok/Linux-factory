@@ -133,6 +133,8 @@ pub struct Ctx<'a> {
     pub video: Option<String>,
     /// fastfetch logo image path inside the image, if any.
     pub fastfetch_image: Option<String>,
+    /// The lock screen dashboard's picture inside the image, if any.
+    pub lock_avatar: Option<String>,
     /// Image files of widget options inside the image, by (widget index, option key).
     pub widget_files: BTreeMap<(usize, &'static str), String>,
 }
@@ -332,6 +334,18 @@ pub fn render(recipe: &Recipe, catalog: &Catalog, opts: &RenderOptions) -> Resul
         None
     };
 
+    let lock = &a.lock;
+    let lock_avatar = if lock.layout == LockLayout::Dashboard && !lock.avatar.trim().is_empty() {
+        let path = format!("{LF_SHARE}/lock-avatar.png");
+        if !opts.preview {
+            let (bytes, _) = wallpaper::wallpaper_file(lock.avatar.trim(), 320, 320)?;
+            files.root(&path, bytes);
+        }
+        Some(path)
+    } else {
+        None
+    };
+
     // Images picked in widget options (pictures, avatars).
     let mut widget_files = BTreeMap::new();
     for (i, w) in recipe.widgets.iter().enumerate() {
@@ -366,6 +380,7 @@ pub fn render(recipe: &Recipe, catalog: &Catalog, opts: &RenderOptions) -> Resul
         slides,
         video,
         fastfetch_image,
+        lock_avatar,
         widget_files,
     };
 
@@ -441,6 +456,24 @@ mod tests {
         }
         r.users[0].password = Some("test".into());
         r
+    }
+
+    #[test]
+    fn lock_dashboard_runs_its_commands() {
+        let c = Catalog::get();
+        let ctx = render(&rec("tiktok-ref", Distro::Arch), c, &RenderOptions { preview: true, ..Default::default() })
+            .unwrap();
+        let conf = ctx.file(&format!("{SKEL}/.config/hypr/hyprlock.conf")).and_then(|f| f.text()).unwrap();
+        let mut commands = 0;
+        for line in conf.lines().map(str::trim) {
+            if let Some(text) = line.strip_prefix("text = ") {
+                // hyprlock only runs a command at the very start of the text.
+                assert!(!text.contains("cmd[") || text.starts_with("cmd["), "{line}");
+                commands += usize::from(text.starts_with("cmd["));
+            }
+        }
+        assert!(commands > 10, "{commands} commands");
+        assert!(conf.contains("echo \"<b>$(date +%I)</b>\""), "the bold hour runs as a command");
     }
 
     #[test]

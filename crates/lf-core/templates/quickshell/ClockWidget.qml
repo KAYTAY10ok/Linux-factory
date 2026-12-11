@@ -1,4 +1,5 @@
-// Linux Factory — clock widget: digital, stacked, analog, minimal or greeting.
+// Linux Factory — clock widget: digital, stacked, analog, minimal, greeting,
+// pixel (a dot-matrix display) or a big date.
 import QtQuick
 import Quickshell
 
@@ -42,7 +43,7 @@ Card {
             elide: Text.ElideRight
             text: root.greeting + (root.who !== "" ? ", " + root.who : "")
             color: root.accent
-            font.family: Theme.font
+            font.family: root.fontFamily
             font.pixelSize: root.fit(0.15)
             font.weight: Font.DemiBold
         }
@@ -50,8 +51,8 @@ Card {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             text: root.time
-            color: Theme.fg
-            font.family: Theme.font
+            color: root.fg
+            font.family: root.fontFamily
             font.pixelSize: root.fit(root.layout === "minimal" ? 0.62 : root.layout === "greeting" ? 0.36 : 0.46)
             font.weight: root.layout === "minimal" ? Font.Light : Font.Bold
             fontSizeMode: Text.HorizontalFit
@@ -63,8 +64,8 @@ Card {
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             text: root.date
-            color: Theme.muted
-            font.family: Theme.font
+            color: root.muted
+            font.family: root.fontFamily
             font.pixelSize: root.fit(0.12)
         }
     }
@@ -79,15 +80,15 @@ Card {
             spacing: -root.fit(0.08)
             Text {
                 text: clock.date.toLocaleString(Theme.locale, root.h24 ? "HH" : "hh")
-                color: Theme.fg
-                font.family: Theme.font
+                color: root.fg
+                font.family: root.fontFamily
                 font.pixelSize: root.fit(0.44)
                 font.weight: Font.Black
             }
             Text {
                 text: clock.date.toLocaleString(Theme.locale, "mm")
                 color: root.accent
-                font.family: Theme.font
+                font.family: root.fontFamily
                 font.pixelSize: root.fit(0.44)
                 font.weight: Font.Black
             }
@@ -102,8 +103,8 @@ Card {
                     required property var modelData
                     required property int index
                     text: modelData
-                    color: index === 0 ? root.accent : Theme.muted
-                    font.family: Theme.font
+                    color: index === 0 ? root.accent : root.muted
+                    font.family: root.fontFamily
                     font.pixelSize: root.fit(0.11)
                     font.weight: index === 0 ? Font.DemiBold : Font.Normal
                 }
@@ -128,7 +129,7 @@ Card {
                 const r = width / 2;
                 ctx.reset();
                 ctx.translate(r, r);
-                ctx.strokeStyle = Theme.muted;
+                ctx.strokeStyle = root.muted;
                 for (let i = 0; i < 12; i++) {
                     const a = i * Math.PI / 6;
                     const long = i % 3 === 0;
@@ -149,8 +150,8 @@ Card {
                     ctx.stroke();
                 };
                 const m = d.getMinutes() + d.getSeconds() / 60;
-                hand((d.getHours() % 12 + m / 60) * Math.PI / 6, r * 0.5, Math.max(3, r * 0.08), Theme.fg);
-                hand(m * Math.PI / 30, r * 0.74, Math.max(2, r * 0.05), Theme.fg);
+                hand((d.getHours() % 12 + m / 60) * Math.PI / 6, r * 0.5, Math.max(3, r * 0.08), root.fg);
+                hand(m * Math.PI / 30, r * 0.74, Math.max(2, r * 0.05), root.fg);
                 if (root.seconds)
                     hand(d.getSeconds() * Math.PI / 30, r * 0.82, Math.max(1, r * 0.02), root.accent);
                 ctx.fillStyle = root.accent;
@@ -165,9 +166,110 @@ Card {
             anchors.bottom: parent.bottom
             anchors.horizontalCenter: parent.horizontalCenter
             text: root.date
-            color: Theme.muted
-            font.family: Theme.font
+            color: root.muted
+            font.family: root.fontFamily
             font.pixelSize: root.px(0)
+        }
+    }
+
+    // Pixel: a 5×7 dot-matrix display, the unlit dots faintly visible.
+    readonly property var glyphs: ({
+        "0": ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
+        "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
+        "2": ["01110", "10001", "00001", "00010", "00100", "01000", "11111"],
+        "3": ["11110", "00001", "00001", "01110", "00001", "00001", "11110"],
+        "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
+        "5": ["11111", "10000", "11110", "00001", "00001", "10001", "01110"],
+        "6": ["00110", "01000", "10000", "11110", "10001", "10001", "01110"],
+        "7": ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
+        "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
+        "9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
+        ":": ["0", "0", "1", "0", "1", "0", "0"],
+        " ": ["00", "00", "00", "00", "00", "00", "00"],
+        "A": ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
+        "P": ["11110", "10001", "10001", "11110", "10000", "10000", "10000"],
+        "M": ["10001", "11011", "10101", "10101", "10001", "10001", "10001"]
+    })
+    readonly property var pixelChars: layout === "pixel" ? Array.from(time.toUpperCase()).filter(ch => glyphs[ch] !== undefined) : []
+    readonly property int pixelCols: pixelChars.reduce((n, ch) => n + glyphs[ch][0].length + 1, -1)
+    readonly property real dot: Math.max(2, Math.floor(Math.min(innerWidth / Math.max(1, pixelCols), innerHeight * (showDate ? 0.7 : 1) / 7)))
+
+    Column {
+        visible: root.layout === "pixel"
+        anchors.centerIn: parent
+        spacing: root.dot
+        Row {
+            anchors.horizontalCenter: parent.horizontalCenter
+            spacing: root.dot
+            Repeater {
+                model: root.pixelChars
+                delegate: Grid {
+                    id: glyph
+                    required property var modelData
+                    readonly property var rows: root.glyphs[modelData]
+                    columns: rows[0].length
+                    Repeater {
+                        model: glyph.rows.length * glyph.columns
+                        delegate: Item {
+                            required property int index
+                            readonly property bool lit: glyph.rows[Math.floor(index / glyph.columns)][index % glyph.columns] === "1"
+                            width: root.dot
+                            height: root.dot
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.margins: Math.max(0.5, root.dot * 0.08)
+                                radius: root.dot * 0.12
+                                color: parent.lit ? root.fg : Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.07)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Text {
+            visible: root.showDate
+            width: root.innerWidth
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
+            text: root.date
+            color: root.muted
+            font.family: root.fontFamily
+            font.pixelSize: Math.max(8, Math.round(Math.min(root.dot * 1.5, root.innerHeight * 0.13) * root.textScale))
+            font.letterSpacing: root.dot * 0.15
+        }
+    }
+
+    // Big date: the day's number, the month in capitals and the weekday beside it.
+    Row {
+        visible: root.layout === "date"
+        anchors.centerIn: parent
+        spacing: Math.round(root.innerWidth * 0.04)
+        Text {
+            id: dayNumber
+            anchors.verticalCenter: parent.verticalCenter
+            text: clock.date.toLocaleString(Theme.locale, "d")
+            color: root.fg
+            font.family: root.fontFamily
+            font.pixelSize: root.fit(0.78)
+            font.weight: Font.Light
+        }
+        Column {
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 2
+            Text {
+                text: clock.date.toLocaleString(Theme.locale, "MMMM").toUpperCase()
+                color: root.accent
+                font.family: root.fontFamily
+                font.pixelSize: root.fit(0.15)
+                font.weight: Font.DemiBold
+                font.letterSpacing: root.fit(0.15) * 0.18
+            }
+            Text {
+                text: clock.date.toLocaleString(Theme.locale, "dddd")
+                color: root.muted
+                font.family: root.fontFamily
+                font.pixelSize: root.fit(0.11)
+            }
         }
     }
 }

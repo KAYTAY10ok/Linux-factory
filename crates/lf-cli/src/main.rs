@@ -660,8 +660,7 @@ fn init(a: InitArgs) -> Result<()> {
     let cat = Catalog::get();
     let theme = lf_core::gallery::find_theme(&a.theme)
         .ok_or_else(|| anyhow!("{} `{}` (lf list themes)", t("thème inconnu", "unknown theme"), a.theme))?;
-    let mut r = Recipe::default();
-    r.apply_theme(&theme);
+    let mut r = Recipe::from_theme(&theme.theme.id);
     if a.no_suggested {
         r.packages.packs.clear();
     }
@@ -1648,6 +1647,7 @@ fn list(what: ListWhat, distro: Option<Distro>, category: Option<&str>) -> Resul
                         )
                     }
                     OptKind::Text | OptKind::LongText => t("texte", "text").into(),
+                    OptKind::Font => t("police, ex. Inter", "font, e.g. Inter").into(),
                     OptKind::Color => "#rrggbb".into(),
                     OptKind::Image => "builtin:<id> | <path>".into(),
                     OptKind::Apps => {
