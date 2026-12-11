@@ -111,6 +111,24 @@ pub fn dispatch(cmd: &str, args: Value) -> ApiResult {
             p.terminal = crate::color::terminal_colors(&p, dark);
             to_value(&p)
         }
+        "palette_from_pixels" => {
+            // RGB bytes of a small picture (the editor's reference layer).
+            let rgb: Vec<u8> = args
+                .get("rgb")
+                .and_then(Value::as_array)
+                .ok_or("missing `rgb`")?
+                .iter()
+                .map(|v| v.as_u64().unwrap_or(0).min(255) as u8)
+                .collect();
+            if rgb.len() < 3 || rgb.len() > 3 * 512 * 512 {
+                return Err("`rgb` must hold between 1 and 262144 pixels".into());
+            }
+            let px: Vec<[u8; 3]> = rgb.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
+            let dark = args.get("dark").and_then(Value::as_bool).unwrap_or(true);
+            let mut p = crate::color::palette_from_pixels(&px, dark);
+            p.terminal = crate::color::terminal_colors(&p, dark);
+            to_value(&p)
+        }
         "wallpaper_image" => wallpaper_image(&args),
         "recipe_to_toml" => {
             let mut r = recipe_arg(&args)?;
@@ -739,6 +757,20 @@ mod tests {
 
         let themed = dispatch("apply_theme", json!({ "recipe": back, "theme": "nord" })).unwrap();
         assert_eq!(themed["appearance"]["theme"], "nord");
+    }
+
+    #[test]
+    fn palette_from_reference_pixels() {
+        // A dark picture with a bright orange spot.
+        let mut rgb = Vec::new();
+        for i in 0..400 {
+            rgb.extend_from_slice(if i % 5 == 0 { &[240u8, 140, 40] } else { &[18u8, 20, 28] });
+        }
+        let p = dispatch("palette_from_pixels", json!({ "rgb": rgb, "dark": true })).unwrap();
+        let bg = p["background"].as_str().unwrap();
+        assert!(bg.starts_with('#') && bg.len() == 7, "{p}");
+        assert_eq!(p["terminal"].as_array().unwrap().len(), 16);
+        assert!(dispatch("palette_from_pixels", json!({ "rgb": [] })).is_err());
     }
 
     #[test]

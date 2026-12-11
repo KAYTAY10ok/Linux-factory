@@ -89,18 +89,18 @@ export function dropIndex(container: HTMLElement, x: number, y: number, vertical
 }
 
 /** Move/resize helper for canvas items: reports deltas in screen pixels. */
-export function track(e: PointerEvent, onMove: (dx: number, dy: number) => void, onEnd?: () => void) {
+export function track(e: PointerEvent, onMove: (dx: number, dy: number, ev: PointerEvent) => void, onEnd?: (ev: PointerEvent) => void) {
   if (e.button !== 0) return;
   e.stopPropagation();
   e.preventDefault();
   const sx = e.clientX;
   const sy = e.clientY;
-  const move = (ev: PointerEvent) => onMove(ev.clientX - sx, ev.clientY - sy);
-  const up = () => {
+  const move = (ev: PointerEvent) => onMove(ev.clientX - sx, ev.clientY - sy, ev);
+  const up = (ev: PointerEvent) => {
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', up);
     document.body.classList.remove('dragging');
-    onEnd?.();
+    onEnd?.(ev);
   };
   document.body.classList.add('dragging');
   window.addEventListener('pointermove', move);
