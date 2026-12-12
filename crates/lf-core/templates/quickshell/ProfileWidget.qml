@@ -66,7 +66,7 @@ Card {
                     anchors.centerIn: parent
                     text: root.initials
                     color: Theme.bg
-                    font.family: Theme.font
+                    font.family: root.fontFamily
                     font.bold: true
                     font.pixelSize: Math.round(parent.height * 0.38)
                 }
@@ -86,8 +86,8 @@ Card {
                 width: parent.width
                 elide: Text.ElideRight
                 text: root.shown
-                color: Theme.fg
-                font.family: Theme.font
+                color: root.fg
+                font.family: root.fontFamily
                 font.bold: true
                 font.pixelSize: root.px(5)
             }
@@ -96,8 +96,8 @@ Card {
                 width: parent.width
                 elide: Text.ElideRight
                 text: root.line
-                color: Theme.muted
-                font.family: Theme.font
+                color: root.muted
+                font.family: root.fontFamily
                 font.pixelSize: root.px(0)
             }
             Row {

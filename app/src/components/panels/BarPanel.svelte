@@ -27,10 +27,20 @@
     {#if comps && b.engine === 'quickshell' && comps.bar_engine === 'waybar'}
       <p class="warn"><Icon name="alert" size={14} /> {tr('Quickshell n’est pas disponible sur cette distribution : Waybar sera utilisé.', 'Quickshell is not available on this distribution: Waybar will be used.')}</p>
     {/if}
-    <Row label={tr('Position', 'Position')}><Choice bind:value={b.position} options={['top', 'bottom']} /></Row>
+    <Row label={tr('Position', 'Position')}><Choice bind:value={b.position} enumName="Edge" /></Row>
     <Row label={tr('Style', 'Style')}><Choice bind:value={b.style} enumName="BarStyle" /></Row>
-    <Row label={tr('Hauteur', 'Height')}><Slider bind:value={b.height} min={20} max={56} unit="px" /></Row>
-    <Row label={tr('Marge', 'Margin')}><Slider bind:value={b.margin} min={0} max={30} unit="px" /></Row>
+    {#if b.style === 'frame' && comps && comps.bar_engine !== 'quickshell'}
+      <p class="warn"><Icon name="alert" size={14} /> {tr('Le cadre est dessiné par Quickshell : avec Waybar, la barre reste pleine.', 'The frame is drawn by Quickshell: with Waybar the bar stays solid.')}</p>
+    {/if}
+    <Row label={b.position === 'left' || b.position === 'right' ? tr('Largeur', 'Width') : tr('Hauteur', 'Height')}><Slider bind:value={b.height} min={20} max={64} unit="px" /></Row>
+    {#if b.style === 'frame'}
+      <Row label={tr('Épaisseur du cadre', 'Frame thickness')}><Slider bind:value={b.frame} min={2} max={40} unit="px" /></Row>
+    {:else}
+      <Row label={tr('Marge', 'Margin')}><Slider bind:value={b.margin} min={0} max={30} unit="px" /></Row>
+    {/if}
+    {#if b.style !== 'pills' && b.style !== 'minimal'}
+      <Row label={tr('Opacité du fond', 'Background opacity')}><Slider bind:value={b.opacity} min={0} max={1} step={0.01} /></Row>
+    {/if}
     <Toggle bind:checked={b.clock_24h} label={tr('Horloge 24 h', '24-hour clock')} />
     <Row label={tr('Ville (météo)', 'City (weather)')}><input bind:value={b.weather_city} placeholder={tr('automatique', 'automatic')} /></Row>
   {/if}

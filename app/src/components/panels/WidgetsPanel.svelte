@@ -2,12 +2,12 @@
   import Section from '../ui/Section.svelte';
   import Row from '../ui/Row.svelte';
   import Choice from '../ui/Choice.svelte';
-  import Slider from '../ui/Slider.svelte';
   import Icon from '../Icon.svelte';
   import { app, tr } from '../../lib/state.svelte';
   import { startDrag } from '../../lib/drag.svelte';
   import { WIDGETS, newWidgetId } from '../../lib/modules';
   import WidgetOption from './WidgetOption.svelte';
+  import { alignSelection, boxOf, duplicateSelection, fitSelectionToGrid, mirrorSelection, selectOnly, setBox } from '../../lib/arrange';
 
   const r = $derived(app.recipe);
   const selected = $derived(app.selected?.kind === 'widget' ? r.widgets.find((w) => w.id === (app.selected as any).id) : undefined);
@@ -19,7 +19,7 @@
     const id = newWidgetId(r, kind);
     const n = r.widgets.length;
     r.widgets.push({ id, kind, style: 'glass', options: {}, w: d.w, h: d.h, x: Math.min(0.02 + (n % 5) * 0.18, 1 - d.w), y: Math.min(0.08 + Math.floor(n / 5) * 0.22, 1 - d.h) });
-    app.selected = { kind: 'widget', id };
+    selectOnly(id);
   }
 </script>
 
@@ -49,11 +49,32 @@
       <WidgetOption widget={selected} {spec} />
     {/each}
   </Section>
-  <Section title={tr('Position et taille', 'Position and size')}>
-    <Row label="X"><Slider bind:value={selected.x} min={0} max={1 - selected.w} step={0.001} /></Row>
-    <Row label="Y"><Slider bind:value={selected.y} min={0} max={1 - selected.h} step={0.001} /></Row>
-    <Row label={tr('Largeur', 'Width')}><Slider bind:value={selected.w} min={0.04} max={1} step={0.001} /></Row>
-    <Row label={tr('Hauteur', 'Height')}><Slider bind:value={selected.h} min={0.04} max={1} step={0.001} /></Row>
+  <Section title={tr('Position et taille', 'Position and size')} hint={tr('En pixels d’un écran 1920 × 1080 : le widget garde ses proportions sur les autres écrans. Glisse-le dans l’aperçu, avec la grille (G) et les guides.', 'In pixels of a 1920 × 1080 screen: the widget keeps its proportions on other screens. Drag it in the preview, with the grid (G) and guides.')}>
+    {@const b = boxOf(selected)}
+    <div class="px">
+      {#each [['x', 'X'], ['y', 'Y'], ['w', tr('Larg.', 'W')], ['h', tr('Haut.', 'H')]] as [k, label] (k)}
+        <label>
+          <span>{label}</span>
+          <input
+            type="number"
+            step="1"
+            value={Math.round(b[k as keyof typeof b])}
+            onchange={(e) => {
+              const v = parseFloat((e.target as HTMLInputElement).value);
+              if (!Number.isNaN(v)) setBox(selected!, { ...boxOf(selected!), [k]: v });
+            }}
+          />
+        </label>
+      {/each}
+    </div>
+    <div class="arrange">
+      <button onclick={() => alignSelection('hcenter')} title={tr('Centrer horizontalement sur l’écran', 'Center horizontally on the screen')}><Icon name="alignHCenter" size={15} /></button>
+      <button onclick={() => alignSelection('vcenter')} title={tr('Centrer verticalement sur l’écran', 'Center vertically on the screen')}><Icon name="alignVCenter" size={15} /></button>
+      <button onclick={fitSelectionToGrid} title={tr('Caler sur la grille', 'Fit to the grid')}><Icon name="fitGrid" size={15} /></button>
+      <button onclick={mirrorSelection} title={tr('Retourner (symétrie gauche / droite)', 'Flip (left / right symmetry)')}><Icon name="mirror" size={15} /></button>
+      <button onclick={() => duplicateSelection('mirror')} title={tr('Copie symétrique', 'Symmetric copy')}><Icon name="split" size={15} /></button>
+      <button onclick={() => duplicateSelection()} title={tr('Dupliquer (Ctrl+D)', 'Duplicate (Ctrl+D)')}><Icon name="copy" size={15} /></button>
+    </div>
     <div class="acts">
       <button class="ghost" onclick={() => { selected!.options = {}; }}>
         <Icon name="undo" size={14} /> {tr('Réglages par défaut', 'Default settings')}
@@ -67,7 +88,7 @@
 
 <Section title={tr('Sur le bureau', 'On the desktop')}>
   {#each r.widgets as w (w.id)}
-    <button class="item" class:on={selected?.id === w.id} onclick={() => (app.selected = { kind: 'widget', id: w.id })}>
+    <button class="item" class:on={selected?.id === w.id} onclick={() => selectOnly(w.id)}>
       <Icon name={WIDGETS[w.kind]?.icon ?? 'widgets'} size={15} /> <span>{name(w.kind)}</span><small>{w.id}</small>
     </button>
   {:else}
@@ -86,6 +107,12 @@
   .item.on { border-color: var(--accent); background: var(--bg-2); }
   .muted { color: var(--muted); font-size: 12px; margin: 0; }
   .acts { display: flex; gap: 6px; }
+  .px { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .px label { display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; color: var(--muted); }
+  .px input { width: 100%; min-width: 0; font-variant-numeric: tabular-nums; }
+  .arrange { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: var(--r); }
+  .arrange button { flex: 1; height: 26px; display: grid; place-items: center; border: 0; border-radius: 4px; background: transparent; color: var(--fg-2); cursor: pointer; }
+  .arrange button:hover { background: var(--bg-3); color: var(--fg); }
   .acts > button { flex: 1; }
   .ghost { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 7px; border-radius: var(--r); border: 1px solid var(--line-2); background: transparent; color: var(--fg-2); cursor: pointer; }
   .ghost:hover { color: var(--fg); border-color: var(--accent); }

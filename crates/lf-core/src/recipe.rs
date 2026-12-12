@@ -142,11 +142,23 @@ string_enum!(
     /// A desktop surface drawn above the wallpaper.
     LayerKind { Bar = "bar", Dock = "dock", Widgets = "widgets", Launcher = "launcher", Notifications = "notifications" } default Bar
 );
-string_enum!(FastfetchLogo { Distro = "distro", Small = "small", Image = "image", None = "none" } default Distro);
+string_enum!(
+    /// fastfetch logo. `text`: a word in big outlined letters, above the information.
+    FastfetchLogo { Distro = "distro", Small = "small", Image = "image", Text = "text", None = "none" } default Distro
+);
+string_enum!(
+    /// Layout of the lock screen (hyprlock). `dashboard`: a glass card with the
+    /// weather, a big clock, your picture, the password and the machine's state.
+    LockLayout { Classic = "classic", Dashboard = "dashboard" } default Classic
+);
 string_enum!(FastfetchStyle { Classic = "classic", Icons = "icons", Tree = "tree", Boxed = "boxed", Minimal = "minimal" } default Icons);
 string_enum!(BarEngine { Waybar = "waybar", Quickshell = "quickshell" } default Waybar);
 string_enum!(Edge { Top = "top", Bottom = "bottom", Left = "left", Right = "right" } default Top);
-string_enum!(BarStyle { Pills = "pills", Solid = "solid", Floating = "floating", Minimal = "minimal" } default Pills);
+string_enum!(
+    /// Look of the bar. `islands`: one floating pill per group of modules.
+    /// `frame`: the bar goes on as a thin border around the screen (Quickshell).
+    BarStyle { Pills = "pills", Solid = "solid", Floating = "floating", Minimal = "minimal", Islands = "islands", Frame = "frame" } default Pills
+);
 string_enum!(BarModule {
     Launcher = "launcher", Workspaces = "workspaces", WindowTitle = "window-title", Media = "media",
     Clock = "clock", Date = "date", Weather = "weather", Cpu = "cpu", Memory = "memory",
@@ -867,6 +879,8 @@ pub struct TerminalStyle {
     pub fastfetch_style: FastfetchStyle,
     /// Image shown by fastfetch when `fastfetch_logo = "image"` (path on the build host or `builtin:<wallpaper>`).
     pub fastfetch_image: String,
+    /// Word drawn when `fastfetch_logo = "text"` (empty: the distribution's name).
+    pub fastfetch_text: String,
     /// Run fastfetch when opening a terminal.
     pub fetch_on_open: bool,
 }
@@ -878,8 +892,26 @@ impl Default for TerminalStyle {
             fastfetch_logo: FastfetchLogo::Distro,
             fastfetch_style: FastfetchStyle::Icons,
             fastfetch_image: String::new(),
+            fastfetch_text: String::new(),
             fetch_on_open: false,
         }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(default)]
+pub struct LockStyle {
+    pub layout: LockLayout,
+    /// Blur of the wallpaper behind it (0: sharp).
+    pub blur: u32,
+    /// Brightness of the wallpaper behind it, 1.0 = unchanged.
+    pub brightness: f32,
+    /// Your picture on the dashboard (path or `builtin:<wallpaper>`); empty: a silhouette.
+    pub avatar: String,
+}
+impl Default for LockStyle {
+    fn default() -> Self {
+        LockStyle { layout: LockLayout::Classic, blur: 8, brightness: 0.7, avatar: String::new() }
     }
 }
 
@@ -916,6 +948,8 @@ pub struct Appearance {
     pub icons: Icons,
     pub terminal: TerminalStyle,
     pub boot: BootStyle,
+    /// The lock screen (Hyprland with hyprlock).
+    pub lock: LockStyle,
 }
 impl Default for Appearance {
     fn default() -> Self {
@@ -933,6 +967,7 @@ impl Default for Appearance {
             icons: Icons::default(),
             terminal: TerminalStyle::default(),
             boot: BootStyle::default(),
+            lock: LockStyle::default(),
         }
     }
 }
@@ -994,6 +1029,10 @@ pub struct Bar {
     pub style: BarStyle,
     pub height: u32,
     pub margin: u32,
+    /// Opacity of the bar's background (solid, floating, islands, frame).
+    pub opacity: f32,
+    /// Frame style: thickness of the border around the screen, in pixels.
+    pub frame: u32,
     pub left: Vec<BarModule>,
     pub center: Vec<BarModule>,
     pub right: Vec<BarModule>,
@@ -1011,6 +1050,8 @@ impl Default for Bar {
             style: BarStyle::Pills,
             height: 34,
             margin: 6,
+            opacity: 0.85,
+            frame: 10,
             left: vec![Launcher, Workspaces, Media],
             center: vec![Clock, Weather],
             right: vec![Tray, Network, Bluetooth, Volume, Battery, Power],

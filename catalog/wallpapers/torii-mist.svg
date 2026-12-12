@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <!-- Linux Factory — a torii gate standing in still water, in the morning mist.
+       Drawn for Linux Factory (CC0-1.0). -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d9d9db"/>
+      <stop offset="0.35" stop-color="#e7e7e8"/>
+      <stop offset="0.56" stop-color="#f3f3f3"/>
+      <stop offset="0.565" stop-color="#e2e2e3"/>
+      <stop offset="0.75" stop-color="#cfcfd1"/>
+      <stop offset="1" stop-color="#bdbdc0"/>
+    </linearGradient>
+    <linearGradient id="mistBand" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="reflFade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="1"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <mask id="reflMask" maskUnits="userSpaceOnUse" x="0" y="690" width="1920" height="390">
+      <rect x="0" y="690" width="1920" height="300" fill="url(#reflFade)"/>
+    </mask>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.4"/></filter>
+    <filter id="haze" x="-50%" y="-100%" width="200%" height="300%"><feGaussianBlur stdDeviation="60 28"/></filter>
+    <radialGradient id="glow" cx="0.5" cy="0.47" r="0.62">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="streak" x="-5%" y="-400%" width="110%" height="900%"><feGaussianBlur stdDeviation="40 3"/></filter>
+    <filter id="far" x="-10%" y="-200%" width="120%" height="500%"><feGaussianBlur stdDeviation="3"/></filter>
+    <filter id="ripple" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="2.5 7"/></filter>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="11" result="n"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+    <g id="torii" fill="#262628">
+      <!-- kasagi: the top beam, its ends lifted -->
+      <path d="M772 452 C 840 462, 1080 462, 1148 452 L 1152 440 C 1084 452, 836 452, 768 440 Z"/>
+      <path d="M786 458 C 850 468, 1070 468, 1134 458 L 1132 472 C 1070 480, 850 480, 788 472 Z"/>
+      <!-- shimaki under it -->
+      <rect x="806" y="472" width="308" height="13" rx="1"/>
+      <!-- gakuzuka and its plaque -->
+      <rect x="953" y="485" width="14" height="44"/>
+      <rect x="940" y="492" width="40" height="28" rx="2" fill="#1f1f21"/>
+      <rect x="946" y="497" width="28" height="18" rx="1" fill="#4a4a4e"/>
+      <!-- nuki: the tie beam, through the pillars -->
+      <rect x="822" y="529" width="276" height="12" rx="1"/>
+      <!-- hashira: the two pillars, a little wider at the foot -->
+      <path d="M866 485 L 884 485 L 887 692 L 863 692 Z"/>
+      <path d="M1036 485 L 1054 485 L 1057 692 L 1033 692 Z"/>
+      <!-- daiwa rings at the top of the pillars -->
+      <rect x="862" y="485" width="26" height="7"/>
+      <rect x="1032" y="485" width="26" height="7"/>
+      <!-- nemaki at the foot, in the water -->
+      <rect x="859" y="680" width="32" height="12" rx="2" fill="#2c2c2f"/>
+      <rect x="1029" y="680" width="32" height="12" rx="2" fill="#2c2c2f"/>
+    </g>
+  </defs>
+
+  <rect width="1920" height="1080" fill="url(#sky)"/>
+  <!-- the far shore, faint behind the mist -->
+  <g filter="url(#far)" opacity="0.55">
+    <path d="M0 606 C 160 598, 300 596, 420 600 C 520 603, 560 596, 640 597 C 700 598, 720 604, 760 606 L 760 612 L 0 612 Z" fill="#a9a9ad"/>
+    <path d="M1180 607 C 1260 600, 1330 594, 1420 597 C 1520 600, 1600 592, 1700 596 C 1800 600, 1880 603, 1920 604 L 1920 612 L 1180 612 Z" fill="#a4a4a8"/>
+  </g>
+  <rect x="0" y="560" width="1920" height="110" fill="url(#mistBand)"/>
+  <!-- the gate -->
+  <rect width="1920" height="1080" fill="url(#glow)"/>
+  <use href="#torii" filter="url(#soft)" opacity="0.9"/>
+  <!-- its reflection, stretched by the still water -->
+  <g mask="url(#reflMask)" opacity="0.38" filter="url(#ripple)">
+    <use href="#torii" transform="translate(0 1384) scale(1 -1)"/>
+  </g>
+  <!-- slow streaks on the water -->
+  <g fill="#ffffff" opacity="0.3" filter="url(#streak)">
+    <rect x="160" y="746" width="1600" height="4"/>
+    <rect x="-100" y="812" width="1200" height="6"/>
+    <rect x="900" y="890" width="1200" height="5"/>
+    <rect x="200" y="980" width="1500" height="8"/>
+  </g>
+  <!-- the mist itself -->
+  <ellipse cx="420" cy="650" rx="560" ry="60" fill="#ffffff" opacity="0.5" filter="url(#haze)"/>
+  <ellipse cx="1500" cy="640" rx="600" ry="70" fill="#ffffff" opacity="0.45" filter="url(#haze)"/>
+  <ellipse cx="960" cy="700" rx="380" ry="26" fill="#ffffff" opacity="0.35" filter="url(#haze)"/>
+  <rect width="1920" height="1080" filter="url(#grain)" opacity="0.05"/>
+</svg>

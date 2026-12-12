@@ -31,6 +31,8 @@ export const app = $state({
   previewing: false,
   section: 'distro',
   selected: null as Selection,
+  /** Widgets selected together on the canvas (shift-click or lasso); includes the selected one. */
+  group: [] as string[],
   /** Side bar view (activity bar). */
   view: 'explorer' as SideView,
   sideOpen: true,

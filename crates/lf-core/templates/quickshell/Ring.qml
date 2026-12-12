@@ -5,7 +5,10 @@ Item {
     id: ring
     property real value: 0
     property color color: Theme.accent
-    property color track: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.12)
+    property color textColor: Theme.fg
+    property color mutedColor: Theme.muted
+    property string family: Theme.font
+    property color track: Qt.rgba(textColor.r, textColor.g, textColor.b, 0.12)
     property real thickness: Math.max(3, width * 0.09)
     property string label: ""
     property string caption: ""
@@ -42,8 +45,8 @@ Item {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             text: ring.label
-            color: Theme.fg
-            font.family: Theme.font
+            color: ring.textColor
+            font.family: ring.family
             font.bold: true
             font.pixelSize: ring.fontSize
         }
@@ -51,8 +54,8 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             visible: ring.caption !== ""
             text: ring.caption
-            color: Theme.muted
-            font.family: Theme.font
+            color: ring.mutedColor
+            font.family: ring.family
             font.pixelSize: Math.max(6, Math.round(ring.fontSize * 0.7))
         }
     }

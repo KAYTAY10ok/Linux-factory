@@ -128,6 +128,99 @@ fn fastfetch_logo_name(d: Distro, small: bool) -> String {
     }
 }
 
+/// Pixel letters, 5 rows high, drawn without corner-only contacts so their
+/// outline stays clean.
+fn glyph(c: char) -> Option<&'static str> {
+    Some(match c.to_ascii_uppercase() {
+        'A' => "####|#..#|####|#..#|#..#",
+        'B' => "###.|#.#.|####|#..#|####",
+        'C' => "####|#...|#...|#...|####",
+        'D' => "###.|#.##|#..#|#.##|###.",
+        'E' => "####|#...|###.|#...|####",
+        'F' => "####|#...|###.|#...|#...",
+        'G' => "####|#...|#.##|#..#|####",
+        'H' => "#..#|#..#|####|#..#|#..#",
+        'I' => "###|.#.|.#.|.#.|###",
+        'J' => "..##|...#|...#|#..#|####",
+        'K' => "#.##|#.#.|###.|#.#.|#.##",
+        'L' => "#...|#...|#...|#...|####",
+        'M' => "#####|#.#.#|#.#.#|#...#|#...#",
+        'N' => "####|#..#|#..#|#..#|#..#",
+        'O' | '0' => "####|#..#|#..#|#..#|####",
+        'P' => "####|#..#|####|#...|#...",
+        'Q' => "####|#..#|#..#|#.##|####",
+        'R' => "####|#..#|####|#.##|#..#",
+        'S' | '5' => "####|#...|####|...#|####",
+        'T' => "#####|..#..|..#..|..#..|..#..",
+        'U' => "#..#|#..#|#..#|#..#|####",
+        'V' => "#..#|#..#|#..#|####|.##.",
+        'W' => "#...#|#...#|#.#.#|#.#.#|#####",
+        'X' => "#..#|####|.##.|####|#..#",
+        'Y' => "#..#|#..#|####|.##.|.##.",
+        'Z' | '2' => "####|...#|####|#...|####",
+        '1' => "##.|.#.|.#.|.#.|###",
+        '3' => "####|...#|.###|...#|####",
+        '4' => "#..#|#..#|####|...#|...#",
+        '6' => "####|#...|####|#..#|####",
+        '7' => "####|...#|...#|...#|...#",
+        '8' => "####|#..#|####|#..#|####",
+        '9' => "####|#..#|####|...#|####",
+        '-' => "...|...|###|...|...",
+        '_' => "...|...|...|...|###",
+        '.' => ".|.|.|.|#",
+        ' ' => "..|..|..|..|..",
+        _ => return None,
+    })
+}
+
+/// A word in big outlined letters (box-drawing characters), for the fastfetch
+/// `text` logo. Unknown characters are skipped; at most 16 letters.
+pub fn outline_text(word: &str) -> String {
+    const H: usize = 5;
+    let mut rows: Vec<Vec<bool>> = vec![Vec::new(); H];
+    for (i, g) in word.chars().filter_map(glyph).take(16).enumerate() {
+        for (r, line) in g.split('|').enumerate() {
+            if i > 0 {
+                rows[r].push(false);
+            }
+            rows[r].extend(line.chars().map(|c| c == '#'));
+        }
+    }
+    let w = rows[0].len();
+    let lit =
+        |x: isize, y: isize| x >= 0 && y >= 0 && (x as usize) < w && (y as usize) < H && rows[y as usize][x as usize];
+    let mut out = String::new();
+    for ry in 0..=H as isize {
+        let mut line = String::new();
+        for cx in 0..=w as isize {
+            let up = lit(cx - 1, ry - 1) != lit(cx, ry - 1);
+            let down = lit(cx - 1, ry) != lit(cx, ry);
+            let left = lit(cx - 1, ry - 1) != lit(cx - 1, ry);
+            let right = lit(cx, ry - 1) != lit(cx, ry);
+            line.push(match (up, down, left, right) {
+                (false, false, false, false) => ' ',
+                (true, true, false, false) | (true, false, false, false) | (false, true, false, false) => '│',
+                (false, false, _, _) => '─',
+                (false, true, false, true) => '╭',
+                (false, true, true, false) => '╮',
+                (true, false, false, true) => '╰',
+                (true, false, true, false) => '╯',
+                (true, true, false, true) => '├',
+                (true, true, true, false) => '┤',
+                (false, true, true, true) => '┬',
+                (true, false, true, true) => '┴',
+                (true, true, true, true) => '┼',
+            });
+            if cx < w as isize {
+                line.push(if lit(cx, ry - 1) != lit(cx, ry) { '─' } else { ' ' });
+            }
+        }
+        out.push_str(line.trim_end());
+        out.push('\n');
+    }
+    out
+}
+
 pub fn fastfetch_config(ctx: &Ctx) -> Value {
     let a = &ctx.recipe.appearance;
     let accent = ansi(ctx.accent());
@@ -146,6 +239,18 @@ pub fn fastfetch_config(ctx: &Ctx) -> Value {
             "height": 12,
             "padding": { "top": 1, "right": 3, "left": 1 }
         }),
+        FastfetchLogo::Text => {
+            let word = a.terminal.fastfetch_text.trim();
+            let word = if word.is_empty() { ctx.distro.as_str() } else { word };
+            let art: Vec<String> = outline_text(word).lines().map(|l| format!("$1{l}")).collect();
+            json!({
+                "type": "data",
+                "source": art.join("\n"),
+                "position": "top",
+                "color": { "1": accent },
+                "padding": { "top": 1, "left": 1 }
+            })
+        }
         FastfetchLogo::None => json!({ "type": "none" }),
     };
     let m = |t: &str, key: &str| json!({ "type": t, "key": key, "keyColor": accent });
@@ -212,22 +317,28 @@ pub fn fastfetch_config(ctx: &Ctx) -> Value {
             m("disk", "│ ├ "),
             m("display", "│ └ "),
         ],
-        FastfetchStyle::Boxed => vec![
-            json!({ "type": "custom", "format": "┌──────────────────────────────────────────┐", "outputColor": accent }),
-            m("os", " OS"),
-            m("kernel", " Kernel"),
-            m("uptime", " Uptime"),
-            m("packages", " Packages"),
-            m("shell", " Shell"),
-            m("terminal", " Terminal"),
-            m("wm", " WM"),
-            m("cpu", " CPU"),
-            m("gpu", " GPU"),
-            m("memory", " Memory"),
-            m("disk", " Disk"),
-            json!({ "type": "custom", "format": "└──────────────────────────────────────────┘", "outputColor": accent }),
-            json!({ "type": "colors", "symbol": "square", "paddingLeft": 2 }),
-        ],
+        FastfetchStyle::Boxed => {
+            // A box open on the right: the values are as long as they need.
+            let keys = [
+                ("os", "OS"),
+                ("kernel", "Kernel"),
+                ("uptime", "Uptime"),
+                ("packages", "Packages"),
+                ("shell", "Shell"),
+                ("terminal", "Terminal"),
+                ("wm", "WM"),
+                ("cpu", "CPU"),
+                ("gpu", "GPU"),
+                ("memory", "Memory"),
+                ("disk", "Disk"),
+            ];
+            let line = |corner: &str| json!({ "type": "custom", "format": format!("{corner}{}", "─".repeat(44)), "outputColor": accent });
+            let mut v = vec![line("╭")];
+            v.extend(keys.iter().map(|(t, k)| m(t, &format!("│ {k:<9}"))));
+            v.push(line("╰"));
+            v.push(json!({ "type": "colors", "symbol": "square", "paddingLeft": 2 }));
+            v
+        }
         FastfetchStyle::Minimal => vec![
             json!({ "type": "title", "format": "{user-name}@{host-name}" }),
             m("os", "os"),
@@ -327,4 +438,18 @@ fn btop_theme(ctx: &Ctx) -> String {
         let _ = writeln!(s, "theme[{k}]=\"{v}\"");
     }
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn outlined_words() {
+        let art = outline_text("Arch");
+        assert_eq!(art.lines().count(), 6);
+        assert_eq!(art.lines().next().unwrap(), "╭───────╮ ╭───────╮ ╭───────╮ ╭─╮   ╭─╮");
+        assert_eq!(art.lines().last().unwrap(), "╰─╯   ╰─╯ ╰─╯   ╰─╯ ╰───────╯ ╰─╯   ╰─╯");
+        assert_eq!(outline_text("§§"), "\n\n\n\n\n\n");
+    }
 }

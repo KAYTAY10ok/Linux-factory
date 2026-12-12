@@ -45,8 +45,8 @@ Card {
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
                     text: app.modelData.name
-                    color: Theme.fg
-                    font.family: Theme.font
+                    color: root.fg
+                    font.family: root.fontFamily
                     font.pixelSize: root.px(-1)
                 }
                 MouseArea {

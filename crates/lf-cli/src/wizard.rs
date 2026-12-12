@@ -470,6 +470,8 @@ pub fn run(output: Option<PathBuf>) -> Result<()> {
                 BarStyle::Solid => t("bande pleine", "solid strip"),
                 BarStyle::Floating => t("flottante, détachée des bords", "floating, detached"),
                 BarStyle::Minimal => t("texte seul", "text only"),
+                BarStyle::Islands => t("îlots flottants par groupe", "a floating island per group"),
+                BarStyle::Frame => t("cadre autour de l’écran (Quickshell)", "frame around the screen (Quickshell)"),
             })?;
         }
         let w = &mut r.appearance.windows;

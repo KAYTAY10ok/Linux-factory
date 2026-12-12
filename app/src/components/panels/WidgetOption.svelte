@@ -112,6 +112,18 @@
   <Row label={L(spec)} {hint}>
     <input value={raw ?? ''} placeholder={spec.default || hint || ''} oninput={(e) => set((e.target as HTMLInputElement).value)} spellcheck="false" />
   </Row>
+{:else if spec.type === 'font'}
+  <Row label={L(spec)} {hint}>
+    <input
+      list="lf-fonts"
+      value={raw ?? ''}
+      placeholder={app.recipe.appearance.fonts.ui}
+      oninput={(e) => set((e.target as HTMLInputElement).value)}
+      spellcheck="false"
+      style={raw ? `font-family:'${raw}', inherit` : ''}
+    />
+    <datalist id="lf-fonts">{#each app.widgets.fonts ?? [] as f}<option value={f}></option>{/each}</datalist>
+  </Row>
 {:else if spec.type === 'long_text'}
   <Row label={L(spec)} {hint} stack>
     <textarea rows="3" value={raw ?? ''} placeholder={hint} oninput={(e) => set((e.target as HTMLTextAreaElement).value)}></textarea>
@@ -119,8 +131,9 @@
 {:else if spec.type === 'color'}
   <Row label={L(spec)} {hint}>
     {#if value === ''}
-      <button class="auto" onclick={() => set(palette().accent)}>
-        <span class="dot" style="background:{palette().accent}"></span><span>{tr('Thème', 'Theme')}</span><small>{tr('personnaliser', 'customize')}</small>
+      {@const themed = spec.key === 'color' ? palette().foreground : palette().accent}
+      <button class="auto" onclick={() => set(themed)}>
+        <span class="dot" style="background:{themed}"></span><span>{tr('Thème', 'Theme')}</span><small>{tr('personnaliser', 'customize')}</small>
       </button>
     {:else}
       <ColorField bind:value={() => value, (v) => set(v)} />

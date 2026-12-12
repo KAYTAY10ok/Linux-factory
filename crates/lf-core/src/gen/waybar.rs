@@ -132,11 +132,11 @@ pub fn config(ctx: &Ctx) -> String {
     }
     let gap = ctx.recipe.appearance.windows.gaps_out;
     let margin = match b.style {
-        BarStyle::Floating | BarStyle::Pills => b.margin.max(4),
+        BarStyle::Floating | BarStyle::Pills | BarStyle::Islands => b.margin.max(4),
         _ => b.margin,
     };
     if margin > 0 {
-        let side = if b.style == BarStyle::Floating { gap.max(margin) } else { margin };
+        let side = if matches!(b.style, BarStyle::Floating | BarStyle::Islands) { gap.max(margin) } else { margin };
         let m = match b.position {
             Edge::Top => format!("{margin} {side} 0 {side}"),
             Edge::Bottom => format!("0 {side} {margin} {side}"),
@@ -167,11 +167,14 @@ pub fn style(ctx: &Ctx) -> String {
     let bg = ctx.bg();
     let surface = ctx.surface();
     let pill_radius = if rounding == 0 { 0 } else { rounding.max(8).min(b.height / 2 + 2) };
+    let alpha = b.opacity.clamp(0.0, 1.0);
     let (bar_bg, module_bg, bar_radius, bar_border) = match b.style {
         BarStyle::Pills => ("transparent".to_string(), surface.with_alpha(0.85).css(), 0, "none".to_string()),
-        BarStyle::Solid => (bg.with_alpha(0.92).css(), "transparent".into(), 0, "none".to_string()),
+        // Waybar cannot draw the frame around the screen: a solid bar instead.
+        BarStyle::Solid | BarStyle::Frame => (bg.with_alpha(alpha).css(), "transparent".into(), 0, "none".to_string()),
+        BarStyle::Islands => ("transparent".to_string(), "transparent".into(), 0, "none".to_string()),
         BarStyle::Floating => (
-            bg.with_alpha(0.8).css(),
+            bg.with_alpha(alpha * 0.9).css(),
             "transparent".into(),
             rounding,
             format!("{}px solid {}", r.appearance.windows.border_width.min(2), ctx.accent().with_alpha(0.35).css()),
@@ -182,6 +185,17 @@ pub fn style(ctx: &Ctx) -> String {
         format!("1px solid {}", ctx.fg().with_alpha(0.35).css())
     } else {
         "none".into()
+    };
+    // Islands: each group of modules is its own pill.
+    let islands = if b.style == BarStyle::Islands {
+        format!(
+            ".modules-left, .modules-center, .modules-right {{\n    background: {};\n    border: 1px solid {};\n    border-radius: {}px;\n    padding: 0 6px;\n}}\n",
+            bg.with_alpha(alpha).css(),
+            ctx.fg().with_alpha(0.1).css(),
+            rounding.min(b.height / 2)
+        )
+    } else {
+        String::new()
     };
     format!(
         r#"/* {header} */
@@ -241,7 +255,7 @@ tooltip {{
 #battery.critical:not(.charging) {{ color: {urgent}; }}
 #network.disconnected, #pulseaudio.muted {{ color: {muted}; }}
 #tray > .needs-attention {{ background: {urgent}; }}
-"#,
+{islands}"#,
         header = ctx.header("").trim(),
         font = r.appearance.fonts.ui,
         size = r.appearance.fonts.ui_size + 2,

@@ -10,6 +10,7 @@
   import LiveWallpaper from '../canvas/LiveWallpaper.svelte';
   import { app, palette, tr, wallpaperUrl } from '../../lib/state.svelte';
   import { isTauri, pickFile } from '../../lib/api';
+  import { media, mediaUrl, refreshMedia, pickMedia, importFiles, importMedia, chooseFiles, useAsWallpaper, removeMedia, formatSize, type MediaItem } from '../../lib/media.svelte';
   import type { Background } from '../../lib/types';
 
   const r = $derived(app.recipe);
@@ -34,22 +35,49 @@
   });
 
   const IMAGES = ['png', 'jpg', 'jpeg', 'webp', 'svg'];
-  async function chooseImage() {
-    const path = await pickFile({ title: tr('Choisir une image', 'Choose an image'), filters: [{ name: 'Images', extensions: IMAGES }] });
-    if (path) a.wallpaper = path;
-  }
   async function addSlide() {
+    if (!isTauri) {
+      const files = await chooseFiles('image/png,image/jpeg,image/webp,image/svg+xml,.svg');
+      const m = files ? await importMedia(files, ['image']) : null;
+      if (m) bg.slides.push(m.path);
+      return;
+    }
     const path = await pickFile({ title: tr('Ajouter une image', 'Add an image'), filters: [{ name: 'Images', extensions: IMAGES }] });
     if (path) bg.slides.push(path);
   }
   async function chooseVideo(): Promise<boolean> {
+    if (!isTauri) {
+      const files = await chooseFiles('image/gif,video/*,.mkv,.gif');
+      const m = files ? await importMedia(files, ['gif', 'video']) : null;
+      if (m) await useAsWallpaper(m.path, m.poster);
+      return !!m;
+    }
     const path = await pickFile({
       title: tr('Choisir une vidéo ou un GIF', 'Choose a video or a GIF'),
       filters: [{ name: tr('Vidéos et GIF', 'Videos and GIFs'), extensions: ['mp4', 'webm', 'mkv', 'mov', 'm4v', 'avi', 'gif'] }],
     });
-    if (path) bg.video = path;
+    if (path) await useAsWallpaper(path);
     return !!path;
   }
+
+  // ── The media library: everything imported so far ──
+  $effect(() => {
+    refreshMedia();
+  });
+  const isCurrent = (m: MediaItem) => a.wallpaper === m.path || (bg.mode === 'animated' && bg.video === m.path);
+  let dropOver = $state(false);
+  function onDragOver(e: DragEvent) {
+    if (!Array.from(e.dataTransfer?.types ?? []).includes('Files')) return;
+    e.preventDefault();
+    dropOver = true;
+  }
+  function onDropFiles(e: DragEvent) {
+    if (!e.dataTransfer?.files.length) return;
+    e.preventDefault();
+    dropOver = false;
+    importFiles(e.dataTransfer.files);
+  }
+  const KIND_LABEL: Record<string, [string, string]> = { image: ['Image', 'Picture'], gif: ['GIF', 'GIF'], video: ['Vidéo', 'Video'] };
   function moveSlide(i: number, by: number) {
     const j = i + by;
     if (j < 0 || j >= bg.slides.length) return;
@@ -97,7 +125,7 @@
   );
 </script>
 
-<Section title={tr('Fond d’écran', 'Wallpaper')} hint={isTauri ? tr('Astuce : glisse une image depuis ton explorateur de fichiers sur la fenêtre.', 'Tip: drag an image from your file manager onto the window.') : ''}>
+<Section title={tr('Fond d’écran', 'Wallpaper')} hint={tr('Glisse une image, un GIF ou une vidéo sur l’aperçu ou ici.', 'Drag a picture, a GIF or a video onto the preview or here.')}>
   <div class="modes" role="radiogroup" aria-label={tr('Type de fond d’écran', 'Wallpaper type')}>
     {#each MODES as md (md.value)}
       <button class="mode" class:on={bg.mode === md.value} role="radio" aria-checked={bg.mode === md.value} onclick={() => (bg.mode = md.value)}>
@@ -110,12 +138,48 @@
     <p class="notice" class:warn={notice.warn}><Icon name={notice.warn ? 'alert' : 'sparkles'} size={14} /> {notice.text}</p>
   {/if}
 
+  <button
+    class="import"
+    class:over={dropOver}
+    onclick={pickMedia}
+    ondragover={onDragOver}
+    ondragleave={() => (dropOver = false)}
+    ondrop={onDropFiles}
+    disabled={!!media.busy}
+  >
+    <Icon name="open" size={18} />
+    <span>
+      <b>{media.busy ? tr('Import en cours…', 'Importing…') : tr('Importer mon fond d’écran', 'Import my wallpaper')}</b>
+      {media.busy || tr('Image (PNG, JPEG, WebP, SVG), GIF animé ou vidéo (MP4, WebM, MKV, MOV)', 'Picture (PNG, JPEG, WebP, SVG), animated GIF or video (MP4, WebM, MKV, MOV)')}
+    </span>
+  </button>
+
+  {#if media.items.length}
+    <span class="sub">{tr('Mes médias', 'My media')} · {media.items.length}</span>
+    <div class="walls">
+      {#each media.items as m (m.path)}
+        {@const thumb = m.kind === 'video' ? (m.poster ? mediaUrl(m.poster) : '') : mediaUrl(m.path)}
+        <div class="wall lib" class:on={isCurrent(m)} title="{m.name} · {formatSize(m.size)}">
+          <button class="pick" onclick={() => useAsWallpaper(m.path, m.poster)} aria-label={m.name}>
+            {#if m.kind === 'video' && !thumb && mediaUrl(m.path)}
+              <!-- svelte-ignore a11y_media_has_caption -->
+              <video src={mediaUrl(m.path)} muted preload="metadata"></video>
+            {:else if thumb}
+              <img src={thumb} alt="" loading="lazy" />
+            {/if}
+          </button>
+          {#if m.kind !== 'image'}<span class="badge"><Icon name={m.kind === 'video' ? 'play' : 'sparkles'} size={9} /> {tr(KIND_LABEL[m.kind][0], KIND_LABEL[m.kind][1])}</span>{/if}
+          <button class="del" onclick={() => removeMedia(m)} title={tr('Retirer de la bibliothèque', 'Remove from the library')}><Icon name="x" size={10} /></button>
+        </div>
+      {/each}
+    </div>
+  {/if}
+
   <span class="sub">{stillTitle}</span>
   <div class="walls">
     {#each app.catalog?.wallpapers ?? [] as wp (wp.id)}
       <button class="wall" class:on={a.wallpaper === `builtin:${wp.id}`} style="background-image:url({thumbs[wp.id] ?? ''})" title={wp.name} onclick={() => (a.wallpaper = `builtin:${wp.id}`)}></button>
     {/each}
-    <button class="wall add" class:on={!a.wallpaper.startsWith('builtin:')} onclick={chooseImage} title={tr('Mon image…', 'My image…')}><Icon name="image" size={20} /></button>
   </div>
   {#if !a.wallpaper.startsWith('builtin:')}<Row label={tr('Fichier', 'File')}><input bind:value={a.wallpaper} spellcheck="false" /></Row>{/if}
 </Section>
@@ -215,7 +279,18 @@
   .walls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
   .wall { aspect-ratio: 16 / 10; border-radius: var(--r); border: 2px solid transparent; background-size: cover; background-position: center; cursor: pointer; background-color: var(--bg-2); color: var(--fg-2); display: grid; place-items: center; }
   .wall.on { border-color: var(--accent); }
-  .wall.add { border: 1px dashed var(--line-2); }
+  .wall.lib { position: relative; padding: 0; overflow: hidden; }
+  .wall.lib .pick { position: absolute; inset: 0; border: 0; padding: 0; background: var(--bg-2); cursor: pointer; }
+  .wall.lib img, .wall.lib video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .wall.lib .badge { position: absolute; left: 3px; bottom: 3px; display: flex; align-items: center; gap: 2px; padding: 1px 4px; border-radius: 4px; background: rgba(0, 0, 0, 0.62); color: #fff; font-size: 9px; pointer-events: none; }
+  .wall.lib .del { position: absolute; right: 2px; top: 2px; width: 16px; height: 16px; border: 0; border-radius: 4px; background: rgba(0, 0, 0, 0.6); color: #fff; display: grid; place-items: center; cursor: pointer; opacity: 0; transition: opacity 0.12s; }
+  .wall.lib:hover .del, .wall.lib:focus-within .del { opacity: 1; }
+  .import { display: flex; gap: 10px; align-items: center; text-align: left; padding: 10px; border-radius: var(--r); border: 1px dashed var(--line-2); background: var(--bg-2); color: var(--fg-2); cursor: pointer; font-size: 11px; line-height: 1.35; }
+  .import span { display: flex; flex-direction: column; gap: 2px; }
+  .import b { color: var(--fg); font-size: 12.5px; font-weight: 600; }
+  .import :global(svg) { flex-shrink: 0; color: var(--accent); }
+  .import:hover, .import.over { border-color: var(--accent); background: var(--accent-bg); }
+  .import:disabled { opacity: 0.7; cursor: progress; }
   .slides { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
   .slide { position: relative; aspect-ratio: 16 / 10; border-radius: var(--r); background-size: cover; background-position: center; background-color: var(--bg-2); border: 1px solid var(--line-2); overflow: hidden; }
   .slide .num { position: absolute; left: 4px; top: 4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 10px; display: grid; place-items: center; }

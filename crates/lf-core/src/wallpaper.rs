@@ -76,6 +76,15 @@ pub fn wallpaper_file(source: &str, width: u32, height: u32) -> Result<(Vec<u8>,
     let ext = match p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref() {
         Some("jpg") | Some("jpeg") => "jpg",
         Some("webp") => "webp",
+        // A still wallpaper cannot move: a GIF shows its first frame.
+        Some("gif") => {
+            let img = image::load_from_memory_with_format(&bytes, image::ImageFormat::Gif)
+                .map_err(|e| WallpaperError::Image(e.to_string()))?;
+            let mut png = Vec::new();
+            img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+                .map_err(|e| WallpaperError::Image(e.to_string()))?;
+            return Ok((png, "png"));
+        }
         _ => "png",
     };
     Ok((bytes, ext))

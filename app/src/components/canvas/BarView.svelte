@@ -14,7 +14,19 @@
   const fs = $derived(Math.round(r.appearance.fonts.ui_size * 1.3));
   const vertical = $derived(bar.position === 'left' || bar.position === 'right');
   const selected = $derived(app.selected?.kind === 'bar');
-  const gap = $derived(bar.style === 'floating' ? r.appearance.windows.gaps_out : 0);
+  const detached = $derived(bar.style === 'floating' || bar.style === 'islands');
+  const gap = $derived(detached ? r.appearance.windows.gaps_out : 0);
+  const alpha = (o: number) => Math.round(Math.min(1, Math.max(0, o)) * 255).toString(16).padStart(2, '0');
+  const bgc = $derived(p.background + alpha(bar.opacity ?? 0.85));
+  const fill = $derived(
+    bar.style === 'solid' || bar.style === 'frame' ? bgc : bar.style === 'floating' ? p.background + alpha((bar.opacity ?? 0.85) * 0.9) : 'transparent',
+  );
+  // Frame style: the border around the rest of the screen, its inner corners rounded.
+  const frameBox = $derived.by(() => {
+    const f = bar.frame ?? 10;
+    const e = (side: string) => (bar.position === side ? bar.height : f);
+    return { t: e('top'), b: e('bottom'), l: e('left'), r: e('right'), rad: r.appearance.windows.rounding + Math.round(r.appearance.windows.gaps_out / 2) };
+  });
 
   let zoneEls: Record<string, HTMLElement> = $state({});
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -42,6 +54,20 @@
       case 'media': return `${SONGS[0].artist} — ${SONGS[0].title}`;
       case 'window-title': return `${r.desktop.terminal} — ~`;
       default: return '';
+    }
+  }
+
+  // In a side bar the modules stack like in Quickshell: the clock on two
+  // lines, the icon over a bare number, the window title on its side.
+  function vtext(m: string): string {
+    const h = now.date.getHours();
+    switch (m) {
+      case 'clock': return `${bar.clock_24h ? pad(h) : pad(((h + 11) % 12) + 1)}\n${pad(now.date.getMinutes())}`;
+      case 'date': return `${now.date.getDate()}\n${now.date.toLocaleDateString(app.lang, { month: 'short' }).replace('.', '')}`;
+      case 'network': case 'media': case 'bluetooth': return '';
+      case 'memory': return '41';
+      case 'temperature': return '48°';
+      default: return text(m).replace('%', '');
     }
   }
 
@@ -79,17 +105,21 @@
       {#if m === 'launcher' || !['clock', 'date', 'window-title'].includes(m)}
         <span class="ic" style="color:{m === 'launcher' ? p.accent : p.accent2}"><Icon name={MODULES[m]?.icon ?? 'info'} size={fs + 2} /></span>
       {/if}
-      {#if text(m)}<span class="tx" class:title={m === 'window-title'} class:strong={m === 'clock'}>{text(m)}</span>{/if}
+      {@const t = vertical ? vtext(m) : text(m)}
+      {#if t}<span class="tx" class:title={m === 'window-title'} class:strong={m === 'clock'}>{t}</span>{/if}
     {/if}
   </div>
 {/snippet}
 
+{#if bar.style === 'frame'}
+  <div class="frame" style="top:{frameBox.t}px; bottom:{frameBox.b}px; left:{frameBox.l}px; right:{frameBox.r}px; border-radius:{frameBox.rad}px; --fc:{bgc}"></div>
+{/if}
 <div
   class="bar {bar.position} {bar.style}"
   class:vertical
   class:selected
-  style="--h:{bar.height}px; --gap:{gap}px; --mg:{bar.margin}px; --r:{radius}px; color:{p.foreground}; font-size:{fs}px;
-         --bg:{bar.style === 'solid' || bar.style === 'floating' ? p.background + 'e6' : 'transparent'}; --line:{p.accent}"
+  style="--h:{bar.height}px; --gap:{gap}px; --mg:{bar.style === 'frame' ? 0 : bar.margin}px; --r:{radius}px; color:{p.foreground}; font-size:{fs}px;
+         --bg:{fill}; --island:{bgc}; --line:{p.accent}"
   onpointerdown={() => {
     app.selected = { kind: 'bar' };
     goTo('bar');
@@ -116,6 +146,16 @@
   .bar.bottom { bottom: calc(var(--gap) + var(--mg)); }
   .bar.floating { border-radius: var(--r); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); }
   .bar.pills { padding: 0 calc(var(--gap) + 6px); }
+  .bar.islands { padding: 0; }
+  .bar.vertical.islands { padding: 0; }
+  .bar.islands .zone:has(.mod) { background: var(--island); border: 1px solid rgba(127, 127, 127, 0.18); border-radius: min(var(--r), calc(var(--h) / 2)); padding: 0 10px; }
+  .bar.vertical.islands .zone:has(.mod) { padding: 10px 0; }
+  .bar.islands .zone { flex: 0 0 auto; }
+  .bar.islands .zone.right { justify-self: end; }
+  .bar.vertical.islands .zone.right { align-self: end; }
+  .bar.frame { padding: 0 10px; }
+  .bar.vertical.frame { padding: 10px 0; }
+  .frame { position: absolute; pointer-events: none; z-index: 29; box-shadow: 0 0 0 400px var(--fc); }
   .bar.vertical { top: calc(var(--gap) + var(--mg)); bottom: calc(var(--gap) + var(--mg)); width: var(--h); height: auto;
     grid-template-columns: none; grid-template-rows: 1fr auto 1fr; padding: 8px 0; }
   .bar.left { left: calc(var(--gap) + var(--mg)); right: auto; }
@@ -130,7 +170,10 @@
   .zone.over { background: rgba(255, 255, 255, 0.12); }
   .mod { display: flex; align-items: center; gap: 6px; height: calc(var(--h) - 8px); padding: 0 6px; white-space: nowrap; cursor: grab; }
   .mod.pill { border-radius: var(--r); padding: 0 12px; }
-  .vertical .mod { height: auto; padding: 6px 0; flex-direction: column; }
+  .vertical .mod { height: auto; padding: 6px 0; flex-direction: column; gap: 2px; }
+  .vertical .tx { white-space: pre; text-align: center; font-size: 0.82em; line-height: 1.1; }
+  .vertical .tx.strong { font-size: 1em; }
+  .vertical .tx.title { writing-mode: vertical-rl; max-width: none; max-height: 220px; font-size: 0.9em; opacity: 0.7; }
   .ic { display: flex; }
   .tx.title { opacity: 0.85; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
   .tx.strong { font-weight: 700; }
@@ -138,5 +181,6 @@
   .ws.busy { color: inherit; }
   .ws.active { background: var(--a); color: #111; }
   .tray { display: flex; gap: 5px; }
+  .vertical .tray { flex-direction: column; }
   .tray i { width: 10px; height: 10px; border-radius: 3px; display: block; }
 </style>

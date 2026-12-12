@@ -36,8 +36,8 @@ Card {
                     height: root.style === "dots" ? width : parent.height
                     radius: root.style === "numbers" ? Math.max(4, root.cardRadius / 2) : height / 2
                     color: ws.on ? root.accent
-                         : root.used(ws.wid) ? Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.28)
-                         : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, root.style === "numbers" ? 0.08 : 0.14)
+                         : root.used(ws.wid) ? Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.28)
+                         : Qt.rgba(root.fg.r, root.fg.g, root.fg.b, root.style === "numbers" ? 0.08 : 0.14)
                     Behavior on color { ColorAnimation { duration: 180 } }
                     Behavior on width { NumberAnimation { duration: 220 } }
                 }
@@ -45,8 +45,8 @@ Card {
                     visible: root.style === "numbers"
                     anchors.centerIn: parent
                     text: ws.wid
-                    color: ws.on ? Theme.bg : Theme.fg
-                    font.family: Theme.font
+                    color: ws.on ? Theme.bg : root.fg
+                    font.family: root.fontFamily
                     font.bold: true
                     font.pixelSize: Math.round(root.cell * 0.42 * root.textScale)
                 }

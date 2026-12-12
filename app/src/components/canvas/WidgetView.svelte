@@ -30,6 +30,10 @@
   const radius = $derived(n('radius', r.appearance.windows.rounding) * k);
   const opacity = $derived(n('opacity', r.appearance.windows.blur ? 0.55 : 0.85));
   const accent = $derived(o('accent') || p.accent);
+  // Text color and font: the widget's, else the theme's.
+  const fg = $derived(o('color') || p.foreground);
+  const muted = $derived(o('color') ? `color-mix(in srgb, ${fg} 62%, transparent)` : p.muted);
+  const font = $derived(o('font') || r.appearance.fonts.ui);
   const bg = $derived(
     widget.style === 'transparent'
       ? 'transparent'
@@ -61,6 +65,24 @@
     });
   }
   const pad2 = (x: number) => String(x).padStart(2, '0');
+  // The pixel clock's 5×7 dot-matrix font (as in ClockWidget.qml).
+  const GLYPHS: Record<string, string[]> = {
+    '0': ['01110', '10001', '10011', '10101', '11001', '10001', '01110'],
+    '1': ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
+    '2': ['01110', '10001', '00001', '00010', '00100', '01000', '11111'],
+    '3': ['11110', '00001', '00001', '01110', '00001', '00001', '11110'],
+    '4': ['00010', '00110', '01010', '10010', '11111', '00010', '00010'],
+    '5': ['11111', '10000', '11110', '00001', '00001', '10001', '01110'],
+    '6': ['00110', '01000', '10000', '11110', '10001', '10001', '01110'],
+    '7': ['11111', '00001', '00010', '00100', '01000', '01000', '01000'],
+    '8': ['01110', '10001', '10001', '01110', '10001', '10001', '01110'],
+    '9': ['01110', '10001', '10001', '01111', '00001', '00010', '01100'],
+    ':': ['0', '0', '1', '0', '1', '0', '0'],
+    ' ': ['00', '00', '00', '00', '00', '00', '00'],
+    A: ['01110', '10001', '10001', '11111', '10001', '10001', '10001'],
+    P: ['11110', '10001', '10001', '11110', '10000', '10000', '10000'],
+    M: ['10001', '11011', '10101', '10101', '10001', '10001', '10001'],
+  };
   const h24 = $derived(o('hours') === 'bar' ? r.bar.clock_24h : o('hours') === '24');
   const hh = $derived(h24 ? pad2(now.date.getHours()) : String(((now.date.getHours() + 11) % 12) + 1));
   const time = $derived(
@@ -83,7 +105,12 @@
   });
   const wave = (i: number) => 0.12 + 0.88 * ((Math.sin(i * 0.9 + tick * 0.7) + Math.sin(i * 0.37 + tick * 1.1) + 2) / 4);
   const sens = $derived(n('sensitivity', 1));
-  const bars = $derived(Array.from({ length: Math.round(n('bars', 24)) }, (_, i) => Math.min(1, wave(i) * sens)));
+  const bars = $derived.by(() => {
+    const v = Array.from({ length: Math.round(n('bars', 24)) }, (_, i) => Math.min(1, wave(i) * sens));
+    if (!on('symmetric')) return v;
+    const half = v.slice(0, Math.ceil(v.length / 2));
+    return [...half.slice().reverse(), ...half];
+  });
   const wavePath = $derived.by(() => {
     const pts = bars.map((v, i) => [(i / Math.max(1, bars.length - 1)) * 100, 100 - v * 90]);
     return 'M' + pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' L');
@@ -183,7 +210,7 @@
   class="widget {widget.style} {widget.kind}"
   class:shadow
   class:border
-  style="--bg:{bg}; --r:{radius}px; --pad:{pad}px; --inset:{inset}px; color:{p.foreground}; --a:{accent}; --a2:{p.accent2}; --m:{p.muted}; --s:{p.surface}; --fg:{p.foreground}; font-size:{px(1)}px"
+  style="--bg:{bg}; --r:{radius}px; --pad:{pad}px; --inset:{inset}px; color:{fg}; --a:{accent}; --a2:{p.accent2}; --m:{muted}; --s:{p.surface}; --fg:{fg}; font-size:{px(1)}px; font-family:'{font}', Inter, system-ui, sans-serif"
 >
   <div class="inner">
     {#if widget.kind === 'clock'}
@@ -197,14 +224,39 @@
           <svg width={side} height={side} viewBox="-50 -50 100 100">
             {#each Array.from({ length: 12 }) as _, i}
               {@const a = (i / 12) * Math.PI * 2}
-              <line x1={Math.sin(a) * 40} y1={-Math.cos(a) * 40} x2={Math.sin(a) * (i % 3 ? 44 : 46)} y2={-Math.cos(a) * (i % 3 ? 44 : 46)} stroke={p.muted} stroke-width={i % 3 ? 1.5 : 2.5} stroke-linecap="round" />
+              <line x1={Math.sin(a) * 40} y1={-Math.cos(a) * 40} x2={Math.sin(a) * (i % 3 ? 44 : 46)} y2={-Math.cos(a) * (i % 3 ? 44 : 46)} stroke={muted} stroke-width={i % 3 ? 1.5 : 2.5} stroke-linecap="round" />
             {/each}
-            <line x1="0" y1="0" x2={Math.sin(((h + m / 60) / 12) * Math.PI * 2) * 24} y2={-Math.cos(((h + m / 60) / 12) * Math.PI * 2) * 24} stroke={p.foreground} stroke-width="4" stroke-linecap="round" />
-            <line x1="0" y1="0" x2={Math.sin((m / 60) * Math.PI * 2) * 36} y2={-Math.cos((m / 60) * Math.PI * 2) * 36} stroke={p.foreground} stroke-width="2.5" stroke-linecap="round" />
+            <line x1="0" y1="0" x2={Math.sin(((h + m / 60) / 12) * Math.PI * 2) * 24} y2={-Math.cos(((h + m / 60) / 12) * Math.PI * 2) * 24} stroke={fg} stroke-width="4" stroke-linecap="round" />
+            <line x1="0" y1="0" x2={Math.sin((m / 60) * Math.PI * 2) * 36} y2={-Math.cos((m / 60) * Math.PI * 2) * 36} stroke={fg} stroke-width="2.5" stroke-linecap="round" />
             {#if on('seconds')}<line x1="0" y1="0" x2={Math.sin((s / 60) * Math.PI * 2) * 40} y2={-Math.cos((s / 60) * Math.PI * 2) * 40} stroke={accent} stroke-width="1.2" />{/if}
             <circle r="3" fill={accent} />
           </svg>
           {#if on('date')}<div class="muted cap" style="font-size:{px(0)}px">{dateText}</div>{/if}
+        </div>
+      {:else if layout === 'pixel'}
+        {@const chars = Array.from(time.toUpperCase()).filter((c) => GLYPHS[c])}
+        {@const cols = chars.reduce((a, c) => a + GLYPHS[c][0].length + 1, -1)}
+        {@const dot = Math.max(2 * k, Math.min(innerW / Math.max(1, cols), (innerH * (on('date') ? 0.7 : 1)) / 7))}
+        <div class="col center fill" style="gap:{dot}px">
+          <svg width={cols * dot} height={7 * dot} viewBox="0 0 {cols} 7">
+            {#each chars as c, ci}
+              {@const x0 = chars.slice(0, ci).reduce((a, ch) => a + GLYPHS[ch][0].length + 1, 0)}
+              {#each GLYPHS[c] as row, y}
+                {#each Array.from(row) as bit, x}
+                  <rect x={x0 + x + 0.08} y={y + 0.08} width="0.84" height="0.84" rx="0.12" fill={fg} opacity={bit === '1' ? 1 : 0.07} />
+                {/each}
+              {/each}
+            {/each}
+          </svg>
+          {#if on('date')}<div class="muted cap ell" style="max-width:100%; font-size:{Math.max(8 * k, Math.min(dot * 1.5, innerH * 0.13) * textScale)}px; letter-spacing:{dot * 0.15}px">{dateText}</div>{/if}
+        </div>
+      {:else if layout === 'date'}
+        <div class="row center" style="gap:{innerW * 0.04}px">
+          <span style="font-size:{fit(0.78)}px; font-weight:300; line-height:1">{now.date.getDate()}</span>
+          <div class="col" style="gap:{2 * k}px">
+            <span style="color:{accent}; font-weight:600; font-size:{fit(0.15)}px; letter-spacing:{fit(0.15) * 0.18}px; text-transform:uppercase">{qtDate(now.date, 'MMMM')}</span>
+            <span class="muted cap" style="font-size:{fit(0.11)}px">{qtDate(now.date, 'dddd')}</span>
+          </div>
         </div>
       {:else if layout === 'stacked'}
         <div class="row center" style="gap:{innerW * 0.06}px">
@@ -242,7 +294,15 @@
       {@const card = o('layout') === 'card'}
       <div class="music fill" class:card>
         {#if on('art')}
-          <div class="art" style="background:linear-gradient(135deg, {accent}, {p.accent2}); border-radius:{Math.max(4, radius * 0.6)}px"><Icon name="music" size={Math.min(innerW, innerH) * 0.25} /></div>
+          {@const shape = o('art_shape')}
+          {#if shape === 'vinyl'}
+            <div class="art vinyl" style="border-color:color-mix(in srgb, {fg} 20%, transparent)">
+              <div class="label" style="background:linear-gradient(135deg, {accent}, {p.accent2})"><Icon name="music" size={Math.min(innerW, innerH) * 0.14} /></div>
+              <span class="hole" style="background:{p.background}"></span>
+            </div>
+          {:else}
+            <div class="art" style="background:linear-gradient(135deg, {accent}, {p.accent2}); border-radius:{shape === 'round' ? '50%' : `${Math.max(4, radius * 0.6)}px`}"><Icon name="music" size={Math.min(innerW, innerH) * 0.25} /></div>
+          {/if}
         {/if}
         <div class="col meta" style="gap:{3 * k}px">
           <div class="b ell" style="font-size:{px(2)}px">{SONGS[0].title}</div>
@@ -263,11 +323,37 @@
             {@const v = METRIC[m][2]()}
             {@const size = Math.min(innerH * 0.8, (innerW / metrics.length) * 0.85)}
             <svg width={size} height={size} viewBox="0 0 40 40">
-              <circle cx="20" cy="20" r="16" fill="none" stroke="color-mix(in srgb, {p.foreground} 14%, transparent)" stroke-width="3.5" />
+              <circle cx="20" cy="20" r="16" fill="none" stroke="color-mix(in srgb, {fg} 14%, transparent)" stroke-width="3.5" />
               <circle cx="20" cy="20" r="16" fill="none" stroke={accent} stroke-width="3.5" stroke-linecap="round" stroke-dasharray={`${v * 100.5} 100.5`} transform="rotate(-90 20 20)" />
-              <text x="20" y="20" text-anchor="middle" fill={p.foreground} font-size="8" font-weight="700">{metricText(m, v)}</text>
-              <text x="20" y="27.5" text-anchor="middle" fill={p.muted} font-size="4.5">{app.lang === 'fr' ? METRIC[m][0] : METRIC[m][1]}</text>
+              <text x="20" y="20" text-anchor="middle" fill={fg} font-size="8" font-weight="700">{metricText(m, v)}</text>
+              <text x="20" y="27.5" text-anchor="middle" fill={muted} font-size="4.5">{app.lang === 'fr' ? METRIC[m][0] : METRIC[m][1]}</text>
             </svg>
+          {/each}
+        </div>
+      {:else if layout === 'tiles'}
+        <div class="row fill" style="gap:{Math.max(4 * k, innerW * 0.03)}px; align-items:stretch">
+          {#each metrics as m}
+            {@const v = METRIC[m][2]()}
+            {@const tw = innerW / Math.max(1, metrics.length)}
+            <div class="tile" style="border-radius:{Math.max(4 * k, radius * 0.6)}px; background:color-mix(in srgb, {fg} 7%, transparent)">
+              <span class="tfill" style="height:{v * 100}%; background:linear-gradient(180deg, {accent}, color-mix(in srgb, {accent} 55%, transparent))"></span>
+              <span class="muted tl" style="font-size:{px(0)}px; left:{tw * 0.1}px; top:{tw * 0.08}px">{app.lang === 'fr' ? METRIC[m][0] : METRIC[m][1]}</span>
+              <span class="b tv" style="font-size:{Math.min(tw * 0.28, innerH * 0.3) * textScale}px; left:{tw * 0.1}px; bottom:{tw * 0.08}px">{metricText(m, v)}</span>
+            </div>
+          {/each}
+        </div>
+      {:else if layout === 'graph'}
+        <div class="col fill" style="gap:{Math.max(4 * k, innerH * 0.05)}px">
+          {#each metrics as m, mi}
+            {@const v = METRIC[m][2]()}
+            {@const pts = Array.from({ length: 48 }, (_, i) => Math.min(1, METRIC[m][2]() * (0.75 + 0.5 * wave(i * 0.6 + mi * 7) - 0.25)))}
+            <div class="col" style="flex:1; min-height:0">
+              <div class="row" style="justify-content:space-between; font-size:{px(0)}px"><span class="muted">{app.lang === 'fr' ? METRIC[m][0] : METRIC[m][1]}</span><span class="b">{metricText(m, v)}</span></div>
+              <svg class="graph" viewBox="0 0 47 100" preserveAspectRatio="none">
+                <path d={'M' + pts.map((y, i) => `${i},${100 - y * 98}`).join(' L') + ' L47,100 L0,100 Z'} fill={accent} fill-opacity="0.22" />
+                <path d={'M' + pts.map((y, i) => `${i},${100 - y * 98}`).join(' L')} fill="none" stroke={accent} stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" />
+              </svg>
+            </div>
           {/each}
         </div>
       {:else if layout === 'text'}
@@ -310,7 +396,12 @@
       </div>
     {:else if widget.kind === 'visualizer'}
       {@const style = o('style')}
-      {#if style === 'wave'}
+      {#if style === 'steps'}
+        <svg class="fill" viewBox="0 0 {bars.length} 100" preserveAspectRatio="none">
+          <defs><linearGradient id="st-{widget.id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color={accent} /><stop offset="1" stop-color={p.accent2} /></linearGradient></defs>
+          <path d={'M0,100 ' + bars.map((v, i) => `L${i},${100 - Math.max(2, v * 100)} L${i + 1},${100 - Math.max(2, v * 100)}`).join(' ') + ` L${bars.length},100 Z`} fill="url(#st-{widget.id})" fill-opacity="0.85" />
+        </svg>
+      {:else if style === 'wave'}
         <svg class="fill" viewBox="0 0 100 100" preserveAspectRatio="none">
           <path d={wavePath} fill="none" stroke={accent} stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round" />
         </svg>
@@ -325,6 +416,18 @@
           {/each}
         </div>
       {/if}
+    {:else if widget.kind === 'notes' && on('vertical')}
+      <div class="row fill" style="align-items:flex-start; justify-content:{align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start'}; gap:{px(2) * 0.8}px">
+        {#if o('title')}
+          <div class="vt b" style="color:{accent}; font-size:{Math.max(8 * k, Math.min(innerH / Math.max(1, Array.from(o('title')).length) / 1.15, innerW * 0.5) * Math.min(1, textScale))}px">{o('title')}</div>
+        {/if}
+        <div class="vt" class:mono={on('mono')} style="font-size:{px(1)}px">{o('text') || tr('Notes…', 'Notes…')}</div>
+      </div>
+    {:else if widget.kind === 'quote' && on('vertical')}
+      <div class="row fill" style="align-items:flex-start; justify-content:{align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start'}; gap:{px(4) * 0.6}px">
+        <div class="vt" style="font-size:{px(4)}px">{quote.text}</div>
+        {#if quote.author}<div class="vt" style="color:{accent}; font-size:{px(1)}px">{quote.author}</div>{/if}
+      </div>
     {:else if widget.kind === 'notes'}
       <div class="col fill" style="text-align:{align}; gap:{8 * k}px">
         {#if o('title')}<div class="b ell" style="color:{accent}; font-size:{px(3)}px">{o('title')}</div>{/if}
@@ -378,10 +481,10 @@
         {@const size = Math.min(innerW, innerH)}
         <div class="row center fill">
           <svg width={size} height={size} viewBox="0 0 40 40">
-            <circle cx="20" cy="20" r="16" fill="none" stroke="color-mix(in srgb, {p.foreground} 14%, transparent)" stroke-width="3" />
+            <circle cx="20" cy="20" r="16" fill="none" stroke="color-mix(in srgb, {fg} 14%, transparent)" stroke-width="3" />
             <circle cx="20" cy="20" r="16" fill="none" stroke={accent} stroke-width="3" stroke-linecap="round" stroke-dasharray={`${level * 100.5} 100.5`} transform="rotate(-90 20 20)" />
-            <text x="20" y={on('time') ? 20 : 22.5} text-anchor="middle" fill={p.foreground} font-size="8" font-weight="700">{Math.round(level * 100)}%</text>
-            {#if on('time')}<text x="20" y="27" text-anchor="middle" fill={p.muted} font-size="4">2 h 40</text>{/if}
+            <text x="20" y={on('time') ? 20 : 22.5} text-anchor="middle" fill={fg} font-size="8" font-weight="700">{Math.round(level * 100)}%</text>
+            {#if on('time')}<text x="20" y="27" text-anchor="middle" fill={muted} font-size="4">2 h 40</text>{/if}
           </svg>
         </div>
       {/if}
@@ -404,11 +507,11 @@
         {#each Array.from({ length: wsCount }, (_, i) => i) as i}
           {@const active = i === wsActive}
           {#if style === 'dots'}
-            <span class="wsd" style="width:{cell * (active ? 0.55 : 0.35)}px; height:{cell * (active ? 0.55 : 0.35)}px; background:{active ? accent : `color-mix(in srgb, ${p.foreground} 25%, transparent)`}"></span>
+            <span class="wsd" style="width:{cell * (active ? 0.55 : 0.35)}px; height:{cell * (active ? 0.55 : 0.35)}px; background:{active ? accent : `color-mix(in srgb, ${fg} 25%, transparent)`}"></span>
           {:else if style === 'pills'}
-            <span class="wsp" style="{vertical ? 'height' : 'width'}:{cell * (active ? 1.8 : 0.7)}px; {vertical ? 'width' : 'height'}:{cell * 0.7}px; background:{active ? accent : `color-mix(in srgb, ${p.foreground} 18%, transparent)`}"></span>
+            <span class="wsp" style="{vertical ? 'height' : 'width'}:{cell * (active ? 1.8 : 0.7)}px; {vertical ? 'width' : 'height'}:{cell * 0.7}px; background:{active ? accent : `color-mix(in srgb, ${fg} 18%, transparent)`}"></span>
           {:else}
-            <span class="wsn" style="width:{cell}px; height:{cell}px; border-radius:{cell * 0.25}px; font-size:{cell * 0.42}px; background:{active ? accent : `color-mix(in srgb, ${p.foreground} 10%, transparent)`}; color:{active ? p.background : p.foreground}">{i + 1}</span>
+            <span class="wsn" style="width:{cell}px; height:{cell}px; border-radius:{cell * 0.25}px; font-size:{cell * 0.42}px; background:{active ? accent : `color-mix(in srgb, ${fg} 10%, transparent)`}; color:{active ? p.background : fg}">{i + 1}</span>
           {/if}
         {/each}
       </div>
@@ -456,6 +559,14 @@
   .music .art { height: 100%; aspect-ratio: 1; display: grid; place-items: center; color: #fff; flex-shrink: 0; }
   .music .meta { flex: 1; min-width: 0; }
   .music.card { flex-direction: column; gap: 6%; }
+  .music .art.vinyl { position: relative; border-radius: 50%; background: radial-gradient(circle, transparent 52%, rgba(255, 255, 255, 0.06) 53%, transparent 55%, transparent 62%, rgba(255, 255, 255, 0.06) 63%, transparent 65%), #141418; border: 1px solid; animation: lf-spin 9s linear infinite; }
+  .music .art.vinyl .label { width: 62%; height: 62%; border-radius: 50%; display: grid; place-items: center; }
+  .music .art.vinyl .hole { position: absolute; left: 50%; top: 50%; width: 7%; height: 7%; border-radius: 50%; transform: translate(-50%, -50%); }
+  .tile { position: relative; flex: 1; overflow: hidden; }
+  .tile .tfill { position: absolute; left: 0; right: 0; bottom: 0; transition: height 0.4s ease-out; }
+  .tile .tl, .tile .tv { position: absolute; }
+  .graph { flex: 1; width: 100%; min-height: 0; }
+  .vt { writing-mode: vertical-lr; text-orientation: upright; white-space: pre; line-height: 1.4; letter-spacing: 0.15em; }
   .music.card .art { height: auto; width: 58%; }
   .music.card .meta { align-items: center; text-align: center; width: 100%; }
   .prog { height: 4px; border-radius: 4px; background: rgba(127, 127, 127, 0.3); overflow: hidden; width: 100%; }

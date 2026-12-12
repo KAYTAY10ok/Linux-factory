@@ -12,6 +12,7 @@ pub mod gallery;
 pub mod gen;
 pub mod host;
 pub mod knobs;
+pub mod media;
 pub mod path;
 pub mod recipe;
 pub mod resolve;

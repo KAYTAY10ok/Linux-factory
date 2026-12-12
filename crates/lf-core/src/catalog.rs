@@ -289,6 +289,9 @@ pub struct ThemeMeta {
     pub inspired_by: String,
     pub tags: Vec<String>,
     pub suggested_packs: Vec<String>,
+    /// Distribution the theme was made on (picked with it for a new system).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub distro: String,
     /// Where it comes from, filled when listed: `builtin` or `user` (library).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub origin: String,
@@ -356,6 +359,7 @@ const THEMES: &[(&str, &str)] = embedded_themes!(
     "nord",
     "gruvbox",
     "kali-dark",
+    "tiktok-ref",
 );
 
 pub(crate) const WALLPAPERS: &[(&str, &str, &str)] = embedded_wallpapers!(
@@ -368,6 +372,7 @@ pub(crate) const WALLPAPERS: &[(&str, &str, &str)] = embedded_wallpapers!(
     "nord": "Nord Aurora",
     "gruvbox": "Gruvbox Dunes",
     "kali-dark": "Dark Signal",
+    "torii-mist": "Torii in the Mist",
 );
 
 static CATALOG: OnceLock<Catalog> = OnceLock::new();
@@ -463,6 +468,10 @@ impl Recipe {
     pub fn from_theme(theme_id: &str) -> Recipe {
         let mut r = Recipe::default();
         if let Some(t) = crate::gallery::find_theme(theme_id) {
+            // A theme made on a distribution starts there.
+            if let Ok(d) = t.theme.distro.parse::<Distro>() {
+                r.base.distro = d;
+            }
             r.apply_theme(&t);
         }
         r.normalize();

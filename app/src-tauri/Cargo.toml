@@ -17,5 +17,5 @@ tauri-build = { version = "2.8.0", features = [] }
 [dependencies]
 lf-core = { path = "../../crates/lf-core" }
 serde_json = "1.0.154"
-tauri = { version = "2.13.0", features = [] }
+tauri = { version = "2.13.0", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2.9.0"
