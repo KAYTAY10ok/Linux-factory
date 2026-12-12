@@ -255,7 +255,7 @@ tooltip {{
 #battery.critical:not(.charging) {{ color: {urgent}; }}
 #network.disconnected, #pulseaudio.muted {{ color: {muted}; }}
 #tray > .needs-attention {{ background: {urgent}; }}
-{islands}"#,
+{islands}{texture}"#,
         header = ctx.header("").trim(),
         font = r.appearance.fonts.ui,
         size = r.appearance.fonts.ui_size + 2,
@@ -268,10 +268,36 @@ tooltip {{
         bg_hex = bg.hex(),
         tooltip_bg = bg.with_alpha(0.95).css(),
         hover = ctx.accent().with_alpha(0.25).css(),
+        texture = texture_css(ctx),
     )
+}
+
+/// The texture's tile, already faded and tinted: GTK draws it as it is.
+fn texture_file(ctx: &Ctx) -> Option<(String, Vec<u8>)> {
+    let b = &ctx.recipe.bar;
+    if b.style == BarStyle::Minimal || b.texture_strength <= 0.0 {
+        return None;
+    }
+    let png = crate::texture::baked(b.texture, b.texture_strength.clamp(0.0, 1.0), ctx.fg())?;
+    Some((format!("textures/bar-{}", b.texture.file()), png))
+}
+
+/// The texture over what draws the bar's background: the bar, its islands or
+/// its pills.
+fn texture_css(ctx: &Ctx) -> String {
+    let Some((file, _)) = texture_file(ctx) else { return String::new() };
+    let target = match ctx.recipe.bar.style {
+        BarStyle::Islands => ".modules-left, .modules-center, .modules-right",
+        BarStyle::Pills => ".modules-left > widget > *,\n.modules-center > widget > *,\n.modules-right > widget > *",
+        _ => "window#waybar",
+    };
+    format!("\n/* Texture: {} */\n{target} {{\n    background-image: url(\"{file}\");\n    background-repeat: repeat;\n}}\n", ctx.recipe.bar.texture)
 }
 
 pub fn generate(ctx: &Ctx, files: &mut Files) {
     files.home(".config/waybar/config.jsonc", config(ctx));
     files.home(".config/waybar/style.css", style(ctx));
+    if let Some((file, png)) = texture_file(ctx) {
+        files.home(&format!(".config/waybar/{file}"), png);
+    }
 }

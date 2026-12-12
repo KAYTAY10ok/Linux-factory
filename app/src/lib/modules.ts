@@ -41,6 +41,7 @@ export const WIDGETS: Record<string, { icon: string; fr: string; en: string; w: 
   sysinfo: { icon: 'chip', fr: 'Infos système', en: 'System info', w: 0.2, h: 0.18 },
   workspaces: { icon: 'layout', fr: 'Bureaux virtuels', en: 'Workspaces', w: 0.18, h: 0.07 },
   profile: { icon: 'user', fr: 'Profil', en: 'Profile', w: 0.2, h: 0.12 },
+  activity: { icon: 'grid', fr: 'Activité', en: 'Activity', w: 0.24, h: 0.16 },
 };
 
 /** A widget's setting: its value in the recipe, else its default. */

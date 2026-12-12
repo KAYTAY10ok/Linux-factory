@@ -4,6 +4,7 @@
   import { app, now, palette, tr, wallpaperUrl } from '../../lib/state.svelte';
   import { appLabel, hashHue, SONGS, DISTRO_NAMES } from '../../lib/sim';
   import { widgetOpt } from '../../lib/modules';
+  import { textureCss } from '../../lib/textures.svelte';
   import type { Widget } from '../../lib/types';
 
   let { widget, width, height }: { widget: Widget; width: number; height: number } = $props();
@@ -204,6 +205,65 @@
     ({ greeting: `${greeting} !`, uptime: tr('Allumé depuis 2 h 14', 'Up for 2 h 14'), host: r.base.hostname, none: '' } as Record<string, string>)[o('subtitle')] ?? '',
   );
   const align = $derived(o('align') || 'left');
+
+  // Texture over the card (none on a transparent one).
+  const texture = $derived(widget.style === 'transparent' ? 'none' : o('texture') || 'none');
+
+  // Segments clock: seven segments a to g per digit (as in ClockWidget.qml).
+  const SEGMENTS = ['1111110', '0110000', '1101101', '1111001', '0110011', '1011011', '1011111', '1110000', '1111111', '1111011'];
+  const segGroups = $derived([h24 ? pad2(now.date.getHours()) : pad2(((now.date.getHours() + 11) % 12) + 1), pad2(now.date.getMinutes())].concat(on('seconds') ? [pad2(now.date.getSeconds())] : []));
+  // x, y, width, height of each segment in a 10 × 18 digit, 1.7 thick.
+  const SEG_BOXES: [number, number, number, number][] = (() => {
+    const t = 1.7, g = 0.3, half = (18 - 3 * t) / 2;
+    return [
+      [t + g, 0, 10 - 2 * (t + g), t],
+      [10 - t, t + g, t, half - 2 * g],
+      [10 - t, (18 + t) / 2 + g, t, half - 2 * g],
+      [t + g, 18 - t, 10 - 2 * (t + g), t],
+      [0, (18 + t) / 2 + g, t, half - 2 * g],
+      [0, t + g, t, half - 2 * g],
+      [t + g, (18 - t) / 2, 10 - 2 * (t + g), t],
+    ];
+  })();
+
+  // Calendar week: this week's days in a strip.
+  const weekDays = $derived.by(() => {
+    const d0 = now.date;
+    const start = o('first_day') === 'sunday' ? 0 : 1;
+    const d = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate());
+    d.setDate(d.getDate() - ((d.getDay() - start + 7) % 7));
+    return Array.from({ length: 7 }, () => {
+      const day = { name: d.toLocaleDateString(locale, { weekday: 'short' }).replace(/\.$/, ''), day: d.getDate(), weekend: d.getDay() === 0 || d.getDay() === 6, today: d.getDate() === d0.getDate() && d.getMonth() === d0.getMonth() };
+      d.setDate(d.getDate() + 1);
+      return day;
+    });
+  });
+
+  // Activity: a made-up but steady year of contributions (weekdays busier).
+  const activity = $derived.by(() => {
+    const cols = Math.max(4, Math.min(53, Math.round(n('weeks', 18))));
+    const d0 = now.date;
+    const today = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate());
+    const fr = app.lang === 'fr';
+    // A GitHub source without an account shows nothing, as on the desktop.
+    const missing = o('source') === 'github' && !o('user');
+    const d = new Date(today);
+    d.setDate(d.getDate() - (fr ? (d.getDay() + 6) % 7 : d.getDay()) - (cols - 1) * 7);
+    let total = 0;
+    const cells = Array.from({ length: cols * 7 }, () => {
+      const future = d > today;
+      const seed = Math.sin(d.getFullYear() * 400 + d.getMonth() * 31 + d.getDate()) * 10000;
+      const r = seed - Math.floor(seed);
+      const weekend = d.getDay() === 0 || d.getDay() === 6;
+      const count = future || missing ? 0 : Math.max(0, Math.round((r - (weekend ? 0.55 : 0.25)) * 12));
+      total += count;
+      d.setDate(d.getDate() + 1);
+      return { count, future };
+    });
+    const max = Math.max(1, ...cells.map((c) => c.count));
+    return { cols, total, cells: cells.map((c) => ({ ...c, level: c.count ? Math.max(1, Math.min(4, Math.ceil((4 * c.count) / max))) : 0 })) };
+  });
+  const shade = (level: number) => (level <= 0 ? `color-mix(in srgb, ${fg} 9%, transparent)` : `color-mix(in srgb, ${accent} ${[30, 50, 75, 100][Math.min(4, level) - 1]}%, transparent)`);
 </script>
 
 <div
@@ -212,10 +272,34 @@
   class:border
   style="--bg:{bg}; --r:{radius}px; --pad:{pad}px; --inset:{inset}px; color:{fg}; --a:{accent}; --a2:{p.accent2}; --m:{muted}; --s:{p.surface}; --fg:{fg}; font-size:{px(1)}px; font-family:'{font}', Inter, system-ui, sans-serif"
 >
+  {#if texture !== 'none'}
+    <div class="tex" style="inset:{inset}px; border-radius:{radius}px; {textureCss(texture, n('texture_strength', 0.35), fg, k)}"></div>
+  {/if}
   <div class="inner">
     {#if widget.kind === 'clock'}
       {@const layout = o('layout')}
-      {#if layout === 'analog'}
+      {#if layout === 'segments'}
+        {@const groups = segGroups.length}
+        {@const w = Math.max(6 * k, Math.min(innerW / (groups * 2.25 + (groups - 1) * 0.7 + (h24 ? 0 : 1.4)), (innerH * (on('date') ? 0.68 : 0.95)) / 1.8))}
+        <div class="col center fill" style="gap:{w * 0.3}px">
+          <div class="row" style="gap:{w * 0.7}px; align-items:flex-end">
+            {#each segGroups as grp}
+              <div class="row" style="gap:{w * 0.25}px">
+                {#each Array.from(grp) as ch}
+                  {@const lit = SEGMENTS[parseInt(ch)] ?? '0000000'}
+                  <svg width={w} height={w * 1.8} viewBox="0 0 10 18">
+                    {#each SEG_BOXES as [x, y, bw, bh], si}
+                      <rect {x} {y} width={bw} height={bh} rx="0.5" fill={fg} opacity={lit[si] === '1' ? 1 : 0.07} />
+                    {/each}
+                  </svg>
+                {/each}
+              </div>
+            {/each}
+            {#if !h24}<span class="b" style="color:{accent}; font-size:{Math.max(8 * k, w * 0.5)}px; line-height:1">{now.date.getHours() < 12 ? 'AM' : 'PM'}</span>{/if}
+          </div>
+          {#if on('date')}<div class="muted cap ell" style="max-width:100%; font-size:{Math.max(8 * k, Math.min(w * 0.55, innerH * 0.13) * textScale)}px; letter-spacing:{w * 0.04}px">{dateText}</div>{/if}
+        </div>
+      {:else if layout === 'analog'}
         {@const side = Math.min(innerW, innerH - (on('date') ? px(0) + 6 * k : 0))}
         {@const h = now.date.getHours() % 12}
         {@const m = now.date.getMinutes()}
@@ -377,6 +461,47 @@
           {/each}
         </div>
       {/if}
+    {:else if widget.kind === 'calendar' && o('layout') === 'week'}
+      <div class="col fill" style="gap:{6 * k}px">
+        {#if on('header')}<div class="b cap ell" style="color:{accent}; font-size:{px(1)}px">{cal.month}{on('week_numbers') ? `  ·  ${app.lang === 'fr' ? 'S' : 'W'}${cal.week(Math.floor((now.date.getDate() - 1 + ((new Date(now.date.getFullYear(), now.date.getMonth(), 1).getDay() - (o('first_day') === 'sunday' ? 0 : 1) + 7) % 7)) / 7))}` : ''}</div>{/if}
+        <div class="row" style="flex:1; min-height:0; align-items:stretch">
+          {#each weekDays as d}
+            <div class="wday col center" style="flex:1; gap:{Math.max(2 * k, innerH * 0.05)}px; margin:{Math.max(1, (innerW / 7) * 0.06)}px; border-radius:{Math.min(radius, innerW / 14)}px; {d.today ? `background:${accent}` : ''}">
+              <span style="font-size:{px(-3)}px; letter-spacing:0.05em; text-transform:uppercase; color:{d.today ? p.background : muted}">{d.name}</span>
+              <span class="b" style="font-size:{Math.max(px(1), Math.min(px(8), innerH * 0.3))}px; color:{d.today ? p.background : d.weekend && on('weekends') ? p.accent2 : fg}">{d.day}</span>
+            </div>
+          {/each}
+        </div>
+      </div>
+    {:else if widget.kind === 'activity'}
+      {@const a = activity}
+      {@const missing = o('source') === 'github' && !o('user')}
+      {@const headH = o('title') || on('summary') ? px(1) + 6 * k : 0}
+      {@const room = innerH - headH - (on('legend') ? px(-2) + 8 * k : 0)}
+      {@const unit = Math.max(3 * k, Math.min(innerW / (a.cols - 0.2), room / 6.8))}
+      {@const gap = Math.max(1, unit * 0.2)}
+      {@const cell = Math.max(2, unit - gap)}
+      {@const cr = o('shape') === 'round' ? cell / 2 : Math.min(3 * k, cell / 4)}
+      <div class="col fill">
+        {#if headH}
+          <div class="row" style="height:{headH}px; justify-content:space-between; gap:{8 * k}px">
+            <span class="b ell" style="font-size:{px(1)}px">{o('title')}</span>
+            {#if on('summary')}<span class="muted" style="font-size:{px(-1)}px; white-space:nowrap">{missing ? tr('Compte GitHub ?', 'GitHub account?') : `${a.total} contribution${a.total > 1 ? 's' : ''}`}</span>{/if}
+          </div>
+        {/if}
+        <div class="row" style="flex:1; min-height:0; justify-content:center">
+          <div class="act" style="grid-template-rows:repeat(7, {cell}px); grid-auto-columns:{cell}px; gap:{gap}px">
+            {#each a.cells as c}<span style="border-radius:{cr}px; background:{shade(c.level)}; opacity:{c.future ? 0 : 1}"></span>{/each}
+          </div>
+        </div>
+        {#if on('legend')}
+          <div class="row" style="justify-content:flex-end; gap:{Math.max(2 * k, gap)}px; font-size:{px(-2)}px">
+            <span class="muted">{tr('Moins', 'Less')}</span>
+            {#each [0, 1, 2, 3, 4] as l}<span style="width:{Math.min(cell, px(-2))}px; height:{Math.min(cell, px(-2))}px; border-radius:{o('shape') === 'round' ? '50%' : `${Math.min(3 * k, cell / 4)}px`}; background:{shade(l)}"></span>{/each}
+            <span class="muted">{tr('Plus', 'More')}</span>
+          </div>
+        {/if}
+      </div>
     {:else if widget.kind === 'calendar'}
       {@const weeks = on('week_numbers')}
       <div class="col fill">
@@ -542,6 +667,9 @@
   .widget.border::before { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 14%, transparent); }
   .widget.shadow::before { box-shadow: 0 5px 18px rgba(0, 0, 0, 0.55); }
   .widget.shadow.border::before { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 14%, transparent), 0 5px 18px rgba(0, 0, 0, 0.55); }
+  .tex { position: absolute; pointer-events: none; }
+  .wday { justify-content: center; }
+  .act { display: grid; grid-auto-flow: column; align-content: center; }
   .inner { position: absolute; inset: calc(var(--inset) + var(--pad)); overflow: hidden; }
   .fill { width: 100%; height: 100%; }
   .row { display: flex; align-items: center; }

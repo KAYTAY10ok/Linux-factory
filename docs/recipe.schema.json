@@ -497,6 +497,17 @@
           "$ref": "#/$defs/BarStyle",
           "default": "pills"
         },
+        "texture": {
+          "$ref": "#/$defs/Texture",
+          "default": "none",
+          "description": "Pattern over the bar's background."
+        },
+        "texture_strength": {
+          "default": 0.30000001192092896,
+          "description": "How much the texture shows, 0 to 1.",
+          "format": "float",
+          "type": "number"
+        },
         "weather_city": {
           "default": "",
           "description": "City for the weather module/widget (empty = geolocated by wttr.in).",
@@ -2208,6 +2219,19 @@
       },
       "type": "object"
     },
+    "Texture": {
+      "description": "A pattern repeated over a surface: widget cards, the bar.",
+      "enum": [
+        "none",
+        "grain",
+        "paper",
+        "scanlines",
+        "dots",
+        "lines",
+        "grid"
+      ],
+      "type": "string"
+    },
     "UsbMode": {
       "enum": [
         "persistent",
@@ -2368,7 +2392,8 @@
         "battery",
         "sysinfo",
         "workspaces",
-        "profile"
+        "profile",
+        "activity"
       ],
       "type": "string"
     },
@@ -2676,6 +2701,8 @@
           "power"
         ],
         "style": "pills",
+        "texture": "none",
+        "texture_strength": 0.30000001192092896,
         "weather_city": ""
       }
     },

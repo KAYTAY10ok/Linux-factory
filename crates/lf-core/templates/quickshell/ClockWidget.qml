@@ -1,5 +1,5 @@
 // Linux Factory — clock widget: digital, stacked, analog, minimal, greeting,
-// pixel (a dot-matrix display) or a big date.
+// pixel (a dot-matrix display), a big date or seven-segment digits.
 import QtQuick
 import Quickshell
 
@@ -19,6 +19,11 @@ Card {
     readonly property bool h24: hours === "24" || (hours === "bar" && Theme.clock24h)
     readonly property string time: clock.date.toLocaleString(Theme.locale, (h24 ? "HH:mm" : "h:mm") + (seconds ? ":ss" : "") + (h24 ? "" : " AP"))
     readonly property string date: clock.date.toLocaleString(Theme.locale, dateFormat)
+    // The hour on two digits; "hh" alone would count to 23.
+    readonly property string hour2: {
+        const h = clock.date.getHours();
+        return String(h24 ? h : (h + 11) % 12 + 1).padStart(2, "0");
+    }
     readonly property string who: name !== "" ? name : (Quickshell.env("USER") || "")
     readonly property string greeting: {
         const h = clock.date.getHours();
@@ -79,7 +84,7 @@ Card {
             anchors.verticalCenter: parent.verticalCenter
             spacing: -root.fit(0.08)
             Text {
-                text: clock.date.toLocaleString(Theme.locale, root.h24 ? "HH" : "hh")
+                text: root.hour2
                 color: root.fg
                 font.family: root.fontFamily
                 font.pixelSize: root.fit(0.44)
@@ -270,6 +275,83 @@ Card {
                 font.family: root.fontFamily
                 font.pixelSize: root.fit(0.11)
             }
+        }
+    }
+
+    // Segments: seven-segment digits (segments a to g), the unlit ones faintly
+    // visible; hours, minutes and seconds apart.
+    readonly property var segmentMap: ["1111110", "0110000", "1101101", "1111001", "0110011", "1011011", "1011111", "1110000", "1111111", "1111011"]
+    readonly property var segGroups: layout !== "segments" ? []
+        : [hour2, clock.date.toLocaleString(Theme.locale, "mm")].concat(seconds ? [clock.date.toLocaleString(Theme.locale, "ss")] : [])
+    readonly property real segW: Math.max(6, Math.min(
+        innerWidth / (segGroups.length * 2.25 + (segGroups.length - 1) * 0.7 + (h24 ? 0 : 1.4)),
+        innerHeight * (showDate ? 0.68 : 0.95) / 1.8))
+
+    Column {
+        visible: root.layout === "segments"
+        anchors.centerIn: parent
+        spacing: root.segW * 0.3
+        Row {
+            anchors.horizontalCenter: parent.horizontalCenter
+            spacing: root.segW * 0.7
+            Repeater {
+                model: root.segGroups
+                delegate: Row {
+                    id: group
+                    required property string modelData
+                    spacing: root.segW * 0.25
+                    Repeater {
+                        model: group.modelData.split("")
+                        delegate: Item {
+                            id: digit
+                            required property string modelData
+                            readonly property string lit: root.segmentMap[parseInt(modelData)] || "0000000"
+                            readonly property real t: Math.max(2, root.segW * 0.17)
+                            readonly property real g: Math.max(1, t * 0.18)
+                            readonly property real half: (height - 3 * t) / 2
+                            width: root.segW
+                            height: root.segW * 1.8
+                            Repeater {
+                                model: 7
+                                delegate: Rectangle {
+                                    required property int index
+                                    readonly property bool horizontal: index === 0 || index === 3 || index === 6
+                                    x: horizontal ? digit.t + digit.g : index === 1 || index === 2 ? digit.width - digit.t : 0
+                                    y: index === 0 ? 0
+                                     : index === 6 ? (digit.height - digit.t) / 2
+                                     : index === 3 ? digit.height - digit.t
+                                     : index === 1 || index === 5 ? digit.t + digit.g
+                                     : (digit.height + digit.t) / 2 + digit.g
+                                    width: horizontal ? digit.width - 2 * (digit.t + digit.g) : digit.t
+                                    height: horizontal ? digit.t : digit.half - 2 * digit.g
+                                    radius: digit.t * 0.3
+                                    color: digit.lit[index] === "1" ? root.fg : Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.07)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Text {
+                visible: !root.h24
+                y: root.segW * 1.8 - height
+                text: clock.date.toLocaleString(Theme.locale, "AP")
+                color: root.accent
+                font.family: root.fontFamily
+                font.pixelSize: Math.max(8, Math.round(root.segW * 0.5))
+                font.weight: Font.Bold
+            }
+        }
+        Text {
+            visible: root.showDate
+            width: root.innerWidth
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
+            text: root.date
+            color: root.muted
+            font.family: root.fontFamily
+            font.pixelSize: Math.max(8, Math.round(Math.min(root.segW * 0.55, root.innerHeight * 0.13) * root.textScale))
+            font.letterSpacing: root.segW * 0.04
         }
     }
 }

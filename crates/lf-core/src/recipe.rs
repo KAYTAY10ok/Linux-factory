@@ -171,8 +171,13 @@ string_enum!(WidgetKind {
     Clock = "clock", Weather = "weather", Music = "music", Sysmon = "sysmon", Calendar = "calendar",
     Visualizer = "visualizer", Notes = "notes", Quote = "quote", Image = "image",
     Launcher = "launcher", Battery = "battery", Sysinfo = "sysinfo", Workspaces = "workspaces", Profile = "profile",
+    Activity = "activity",
 } default Clock);
 string_enum!(WidgetStyle { Glass = "glass", Solid = "solid", Transparent = "transparent" } default Glass);
+string_enum!(
+    /// A pattern repeated over a surface: widget cards, the bar.
+    Texture { None = "none", Grain = "grain", Paper = "paper", Scanlines = "scanlines", Dots = "dots", Lines = "lines", Grid = "grid" } default None
+);
 string_enum!(
     /// How the wallpaper is shown.
     WallpaperMode { Image = "image", Slideshow = "slideshow", Animated = "animated", Reactive = "reactive" } default Image
@@ -1033,6 +1038,10 @@ pub struct Bar {
     pub opacity: f32,
     /// Frame style: thickness of the border around the screen, in pixels.
     pub frame: u32,
+    /// Pattern over the bar's background.
+    pub texture: Texture,
+    /// How much the texture shows, 0 to 1.
+    pub texture_strength: f32,
     pub left: Vec<BarModule>,
     pub center: Vec<BarModule>,
     pub right: Vec<BarModule>,
@@ -1052,6 +1061,8 @@ impl Default for Bar {
             margin: 6,
             opacity: 0.85,
             frame: 10,
+            texture: Texture::None,
+            texture_strength: 0.3,
             left: vec![Launcher, Workspaces, Media],
             center: vec![Clock, Weather],
             right: vec![Tray, Network, Bluetooth, Volume, Battery, Power],

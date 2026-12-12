@@ -302,7 +302,10 @@ need 0.57, glow and springs 0.55.
 per group, `frame`: the bar goes on as a thin border around the screen with
 rounded inner corners, Quickshell only), `height` (the width of a side bar),
 `margin`, `frame` (the border thickness of the `frame` style), `opacity`,
-`left` / `center` / `right` (module lists), `weather_city`, `clock_24h`.
+`texture` (a pattern over the bar's background: `none`, `grain`, `paper`,
+`scanlines`, `dots`, `lines`, `grid`; on the islands or the pills, on the
+frame), `texture_strength` (0–1, `0.3`), `left` / `center` / `right` (module
+lists), `weather_city`, `clock_24h`.
 
 Modules: `launcher`, `workspaces`, `window-title`, `media`, `clock`, `date`,
 `weather`, `cpu`, `memory`, `temperature`, `disk`, `network`, `bluetooth`,
@@ -319,7 +322,7 @@ Modules: `launcher`, `workspaces`, `window-title`, `media`, `clock`, `date`,
 ```toml
 [[widgets]]
 kind = "clock"        # clock, weather, music, sysmon, calendar, visualizer, notes, quote,
-                      # image, launcher, battery, sysinfo, workspaces, profile
+                      # image, launcher, battery, sysinfo, workspaces, profile, activity
 x = 0.02              # position and size as fractions of the screen
 y = 0.07
 w = 0.13
@@ -349,6 +352,33 @@ Noto Serif and Noto Sans Mono come with the desktop. Noto Sans CJK JP and Noto
 Serif CJK JP are added to the image when a widget uses them, or shows Chinese,
 Japanese or Korean text (handy with `vertical = true`).
 
+Textures (`texture` on every card, and on the bar) are small tiles drawn by
+Linux Factory itself: `grain` (film grain), `paper` (blotches and fibers),
+`scanlines` (a screen's lines), `dots` (halftone), `lines` (diagonal hatching)
+and `grid` (graph paper). The last four take the card's text color. Waybar
+gets the tile already faded and tinted, as `~/.config/waybar/textures/`.
+
+**`activity`**
+
+A grid of contributions a day, one column a week, like a forge profile. The
+`git` source counts the commits of the git repositories found under `folder`
+(4 levels deep, hidden folders and `node_modules` skipped), by `author` (empty:
+`git config user.email`); the `github` source reads a public profile's
+calendar. Darker cells mean more contributions, in the accent color.
+
+| Setting | Values | Default | |
+|---|---|---|---|
+| `source` | `git`, `github` | `git` | Source |
+| `user` | text | — | GitHub account — GitHub source: the account name, public. |
+| `folder` | text | `~` | Repositories folder — Git source: searched 4 levels deep. |
+| `author` | text | — | Commit author — Git source. Empty: the git config email. |
+| `weeks` | 4–53 | `18` | Weeks |
+| `shape` | `square`, `round` | `square` | Cell shape |
+| `title` | text | — | Title |
+| `summary` | true/false | `true` | Total |
+| `legend` | true/false | `false` | Legend |
+| `refresh_min` | 5–720 | `30` | Refresh (min) |
+
 **`battery`**
 
 | Setting | Values | Default | |
@@ -360,6 +390,7 @@ Japanese or Korean text (handy with `vertical = true`).
 
 | Setting | Values | Default | |
 |---|---|---|---|
+| `layout` | `month`, `week` | `month` | Layout — Week: the 7 days in a strip, today highlighted. |
 | `first_day` | `monday`, `sunday` | `monday` | First day |
 | `header` | true/false | `true` | Month and year |
 | `weekends` | true/false | `true` | Colored weekends |
@@ -369,7 +400,7 @@ Japanese or Korean text (handy with `vertical = true`).
 
 | Setting | Values | Default | |
 |---|---|---|---|
-| `layout` | `digital`, `stacked`, `analog`, `minimal`, `greeting`, `pixel`, `date` | `digital` | Layout |
+| `layout` | `digital`, `stacked`, `analog`, `minimal`, `greeting`, `pixel`, `date`, `segments` | `digital` | Layout — `segments`: seven-segment digits, hours, minutes and seconds apart. |
 | `seconds` | true/false | `false` | Seconds |
 | `hours` | `bar`, `24`, `12` | `bar` | Hour format |
 | `date` | true/false | `true` | Date |
@@ -491,6 +522,8 @@ Japanese or Korean text (handy with `vertical = true`).
 | `color` | `#rrggbb` | — | Text color — Empty: the theme's. |
 | `border` | true/false | `true` | Border |
 | `shadow` | true/false | `false` | Drop shadow |
+| `texture` | `none`, `grain`, `paper`, `scanlines`, `dots`, `lines`, `grid` | `none` | Texture — A pattern over the card's background (not with the transparent style). |
+| `texture_strength` | 0–1 | `0.35` | Texture strength |
 
 ## `[[startup]]`
 

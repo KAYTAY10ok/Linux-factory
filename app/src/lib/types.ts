@@ -78,7 +78,7 @@ export interface Recipe {
   };
   bar: {
     enabled: boolean; engine: string; position: string; style: string; height: number; margin: number;
-    opacity: number; frame: number;
+    opacity: number; frame: number; texture: string; texture_strength: number;
     left: string[]; center: string[]; right: string[]; weather_city: string; clock_24h: boolean;
   };
   dock: { enabled: boolean; position: string; icon_size: number; autohide: boolean; apps: string[] };

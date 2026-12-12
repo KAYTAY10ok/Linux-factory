@@ -1,6 +1,6 @@
 // Linux Factory — a widget's card: glass, solid or transparent, with its own
 // corner radius, opacity, accent color, padding, text size, font, text color,
-// border and shadow.
+// border, shadow and texture.
 // The widget's content goes inside the padding.
 import QtQuick
 import QtQuick.Effects
@@ -20,6 +20,8 @@ Item {
     readonly property color muted: Qt.colorEqual(fg, Theme.fg) ? Theme.muted : Qt.rgba(fg.r, fg.g, fg.b, 0.62)
     property bool showBorder: true
     property bool shadow: false
+    property string texture: "none"
+    property real textureStrength: 0.35
     // Room left around the card for its shadow, inside the widget's window.
     readonly property int inset: shadow && variant !== "transparent" ? 16 : 0
     readonly property real innerWidth: inner.width
@@ -47,6 +49,13 @@ Item {
             shadowVerticalOffset: 5
             shadowHorizontalOffset: 0
         }
+    }
+    Texture {
+        anchors.fill: bg
+        name: card.variant === "transparent" ? "none" : card.texture
+        strength: card.textureStrength
+        tint: card.fg
+        radius: card.cardRadius
     }
     Item {
         id: inner
