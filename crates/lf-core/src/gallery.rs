@@ -206,9 +206,15 @@ pub fn export_theme(r: &Recipe, name: &str, desc: &str, tags: &[String]) -> Resu
         bar: r.bar.clone(),
         dock: r.dock.clone(),
         widgets: {
-            // Pictures of this computer stay here.
+            // Keep this computer's images and local Git settings in the recipe.
             let mut widgets = r.widgets.clone();
             strip_widget_files(&mut widgets);
+            for widget in &mut widgets {
+                if matches!(widget.kind, crate::recipe::WidgetKind::Activity) {
+                    widget.options.remove("folder");
+                    widget.options.remove("author");
+                }
+            }
             widgets
         },
         startup: r.startup.clone(),
@@ -659,11 +665,31 @@ mod tests {
         r.widgets = vec![
             widget(WidgetKind::Image, &[("path", "/home/me/photo.png"), ("circle", "true")]),
             widget(WidgetKind::Profile, &[("avatar", "builtin:nord")]),
+            widget(
+                WidgetKind::Activity,
+                &[
+                    ("source", "git"),
+                    ("folder", "/home/demo/dev"),
+                    ("author", "demo@example.invalid"),
+                    ("weeks", "12"),
+                    ("shape", "round"),
+                ],
+            ),
         ];
-        // Export: a picture of this computer stays here, a built-in one is shared.
+        // Export: local images and Git settings stay here; portable options are shared.
         let ex = export_theme(&r, "Mine", "", &[]).unwrap();
         assert!(!ex.toml.contains("/home/me"));
         assert!(ex.toml.contains("builtin:nord") && ex.toml.contains("circle"));
+        assert!(!ex.toml.contains("/home/demo/dev"));
+        assert!(!ex.toml.contains("demo@example.invalid"));
+        let (shared, _, _) = parse_shared(&ex.toml).unwrap();
+        let options = &shared.widgets[2].options;
+        assert!(!options.contains_key("folder") && !options.contains_key("author"));
+        assert_eq!(options["source"], "git");
+        assert_eq!(options["weeks"], "12");
+        assert_eq!(options["shape"], "round");
+        assert_eq!(r.widgets[2].options["folder"], "/home/demo/dev");
+        assert_eq!(r.widgets[2].options["author"], "demo@example.invalid");
 
         // Import: unknown or invalid settings and unknown apps are dropped.
         let mut t = Catalog::get().theme("crimson").unwrap().clone();
