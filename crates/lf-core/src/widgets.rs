@@ -100,6 +100,17 @@ pub const FONTS: &[&str] = &[
     "Noto Serif CJK JP",
 ];
 
+/// The textures (as `recipe::Texture`).
+pub const TEXTURES: &[Choice] = &[
+    c("none", "Aucune", "None"),
+    c("grain", "Grain", "Grain"),
+    c("paper", "Papier", "Paper"),
+    c("scanlines", "Lignes d'écran", "Scanlines"),
+    c("dots", "Trame de points", "Halftone dots"),
+    c("lines", "Hachures", "Hatching"),
+    c("grid", "Quadrillage", "Grid"),
+];
+
 const ALIGN: &[Choice] = &[c("left", "Gauche", "Left"), c("center", "Centre", "Center"), c("right", "Droite", "Right")];
 
 /// Settings every widget has: its card.
@@ -131,6 +142,18 @@ pub const COMMON: &[OptSpec] = &[
         .hint("Vide : celle du thème.", "Empty: the theme's."),
     o("border", "showBorder", OptKind::Bool, "true", "Bordure", "Border"),
     o("shadow", "shadow", OptKind::Bool, "false", "Ombre portée", "Drop shadow"),
+    o("texture", "texture", OptKind::Choice { choices: TEXTURES }, "none", "Texture", "Texture").hint(
+        "Un motif sur le fond de la carte (pas en style transparent).",
+        "A pattern over the card's background (not in the transparent style).",
+    ),
+    o(
+        "texture_strength",
+        "textureStrength",
+        OptKind::Float { min: 0.0, max: 1.0, step: 0.05 },
+        "0.35",
+        "Intensité de la texture",
+        "Texture strength",
+    ),
 ];
 
 const CLOCK: &[OptSpec] = &[
@@ -146,6 +169,7 @@ const CLOCK: &[OptSpec] = &[
                 c("greeting", "Salutation", "Greeting"),
                 c("pixel", "Pixels", "Pixel"),
                 c("date", "Grande date", "Big date"),
+                c("segments", "Segments", "Segments"),
             ],
         },
         "digital",
@@ -254,6 +278,15 @@ const SYSMON: &[OptSpec] = &[
 ];
 
 const CALENDAR: &[OptSpec] = &[
+    o(
+        "layout",
+        "layout",
+        OptKind::Choice { choices: &[c("month", "Mois", "Month"), c("week", "Semaine", "Week")] },
+        "month",
+        "Disposition",
+        "Layout",
+    )
+    .hint("Semaine : les 7 jours en bande, aujourd'hui en avant.", "Week: the 7 days in a strip, today stands out."),
     o(
         "first_day",
         "firstDay",
@@ -423,6 +456,41 @@ const PROFILE: &[OptSpec] = &[
         .hint("Verrouiller la session et éteindre.", "Lock the session and power off."),
 ];
 
+const ACTIVITY: &[OptSpec] = &[
+    o(
+        "source",
+        "source",
+        OptKind::Choice {
+            choices: &[
+                c("git", "Dépôts git de ce PC", "Git repositories on this PC"),
+                c("github", "Profil GitHub", "GitHub profile"),
+            ],
+        },
+        "git",
+        "Source",
+        "Source",
+    ),
+    o("user", "user", OptKind::Text, "", "Compte GitHub", "GitHub account")
+        .hint("Source GitHub : le nom du compte, public.", "GitHub source: the account name, public."),
+    o("folder", "folder", OptKind::Text, "~", "Dossier des dépôts", "Repositories folder")
+        .hint("Source git : cherché sur 4 niveaux.", "Git source: searched 4 levels deep."),
+    o("author", "author", OptKind::Text, "", "Auteur des commits", "Commit author")
+        .hint("Source git. Vide : l'e-mail de git config.", "Git source. Empty: the git config email."),
+    o("weeks", "weeks", OptKind::Int { min: 4, max: 53 }, "18", "Semaines", "Weeks"),
+    o(
+        "shape",
+        "shape",
+        OptKind::Choice { choices: &[c("square", "Carrés", "Squares"), c("round", "Ronds", "Dots")] },
+        "square",
+        "Forme des cases",
+        "Cell shape",
+    ),
+    o("title", "title", OptKind::Text, "", "Titre", "Title"),
+    o("summary", "summary", OptKind::Bool, "true", "Total", "Total"),
+    o("legend", "legend", OptKind::Bool, "false", "Légende", "Legend"),
+    o("refresh_min", "refreshMin", OptKind::Int { min: 5, max: 720 }, "30", "Actualisation (min)", "Refresh (min)"),
+];
+
 /// The settings of a kind of widget, without the common ones.
 pub fn options(kind: WidgetKind) -> &'static [OptSpec] {
     match kind {
@@ -440,6 +508,7 @@ pub fn options(kind: WidgetKind) -> &'static [OptSpec] {
         WidgetKind::Sysinfo => SYSINFO,
         WidgetKind::Workspaces => WORKSPACES,
         WidgetKind::Profile => PROFILE,
+        WidgetKind::Activity => ACTIVITY,
     }
 }
 
@@ -474,6 +543,7 @@ pub fn default_size(kind: WidgetKind) -> (f32, f32) {
         WidgetKind::Sysinfo => (0.2, 0.18),
         WidgetKind::Workspaces => (0.18, 0.07),
         WidgetKind::Profile => (0.2, 0.12),
+        WidgetKind::Activity => (0.24, 0.16),
     }
 }
 
@@ -591,6 +661,13 @@ mod tests {
         for sp in COMMON {
             assert!(t.contains(&format!("| `{}` |", sp.key)), "docs/recipe.md: {} missing", sp.key);
         }
+    }
+
+    #[test]
+    fn texture_choices_follow_the_recipe() {
+        let names: Vec<&str> = TEXTURES.iter().map(|ch| ch.value).collect();
+        let all: Vec<&str> = crate::recipe::Texture::ALL.iter().map(|t| t.as_str()).collect();
+        assert_eq!(names, all);
     }
 
     #[test]

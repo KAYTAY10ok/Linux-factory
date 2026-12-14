@@ -1,9 +1,10 @@
-// Linux Factory — month calendar widget.
+// Linux Factory — calendar widget: the month, or this week in a strip.
 import QtQuick
 import Quickshell
 
 Card {
     id: root
+    property string layout: "month"
     property string firstDay: "monday"
     property bool header: true
     property bool weekends: true
@@ -45,7 +46,86 @@ Card {
         return out;
     }
 
+    // This week's days: { name, day, weekend, today }.
+    readonly property var weekDays: {
+        const out = [];
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        d.setDate(d.getDate() - (d.getDay() - start + 7) % 7);
+        for (let i = 0; i < 7; i++) {
+            out.push({
+                name: d.toLocaleDateString(Theme.locale, "ddd").replace(/\.$/, ""),
+                day: d.getDate(),
+                weekend: d.getDay() === 0 || d.getDay() === 6,
+                today: d.getDate() === now.getDate() && d.getMonth() === now.getMonth()
+            });
+            d.setDate(d.getDate() + 1);
+        }
+        return out;
+    }
+
     Column {
+        visible: root.layout === "week"
+        anchors.fill: parent
+        spacing: 6
+        Text {
+            id: weekHead
+            visible: root.header
+            width: parent.width
+            elide: Text.ElideRight
+            text: root.now.toLocaleDateString(Theme.locale, "MMMM yyyy")
+                + (root.weekNumbers ? "  ·  " + (Theme.lang === "fr" ? "S" : "W") + root.week(root.now) : "")
+            color: root.accent
+            font.family: root.fontFamily
+            font.bold: true
+            font.pixelSize: root.px(1)
+        }
+        Row {
+            width: parent.width
+            height: parent.height - (weekHead.visible ? weekHead.height + parent.spacing : 0)
+            Repeater {
+                model: root.layout === "week" ? root.weekDays : []
+                delegate: Item {
+                    id: day
+                    required property var modelData
+                    width: parent.width / 7
+                    height: parent.height
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: Math.max(1, Math.round(parent.width * 0.06))
+                        radius: Math.min(width / 2, Theme.rounding)
+                        color: root.accent
+                        visible: day.modelData.today
+                    }
+                    Column {
+                        anchors.centerIn: parent
+                        spacing: Math.max(2, Math.round(day.height * 0.06))
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: day.modelData.name
+                            color: day.modelData.today ? Theme.bg : root.muted
+                            font.family: root.fontFamily
+                            font.capitalization: Font.AllUppercase
+                            font.letterSpacing: 0.5
+                            font.pixelSize: root.px(-3)
+                        }
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: day.modelData.day
+                            color: day.modelData.today ? Theme.bg
+                                 : root.weekends && day.modelData.weekend ? Theme.accent2
+                                 : root.fg
+                            font.family: root.fontFamily
+                            font.bold: true
+                            font.pixelSize: Math.max(root.px(1), Math.min(root.px(8), Math.round(day.height * 0.34)))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Column {
+        visible: root.layout !== "week"
         anchors.fill: parent
         spacing: 6
         Text {

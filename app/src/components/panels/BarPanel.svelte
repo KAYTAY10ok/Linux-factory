@@ -41,6 +41,12 @@
     {#if b.style !== 'pills' && b.style !== 'minimal'}
       <Row label={tr('Opacité du fond', 'Background opacity')}><Slider bind:value={b.opacity} min={0} max={1} step={0.01} /></Row>
     {/if}
+    {#if b.style !== 'minimal'}
+      <Row label={tr('Texture', 'Texture')}><Choice bind:value={b.texture} enumName="Texture" /></Row>
+      {#if b.texture !== 'none'}
+        <Row label={tr('Force de la texture', 'Texture strength')}><Slider bind:value={b.texture_strength} min={0} max={1} step={0.05} /></Row>
+      {/if}
+    {/if}
     <Toggle bind:checked={b.clock_24h} label={tr('Horloge 24 h', '24-hour clock')} />
     <Row label={tr('Ville (météo)', 'City (weather)')}><input bind:value={b.weather_city} placeholder={tr('automatique', 'automatic')} /></Row>
   {/if}

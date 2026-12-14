@@ -104,6 +104,13 @@ const L: Record<string, [string, string]> = {
   dashboard: ['Tableau de bord', 'Dashboard'],
   text: ['Texte en contour', 'Outlined text'],
   frame: ['Cadre', 'Frame'],
+  // textures
+  grain: ['Grain', 'Grain'],
+  paper: ['Papier', 'Paper'],
+  scanlines: ['Lignes d’écran', 'Scanlines'],
+  dots: ['Trame de points', 'Halftone dots'],
+  lines: ['Hachures', 'Hatching'],
+  grid: ['Quadrillage', 'Grid'],
   top: ['Haut', 'Top'],
   bottom: ['Bas', 'Bottom'],
   left: ['Gauche', 'Left'],

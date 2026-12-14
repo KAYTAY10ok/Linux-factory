@@ -18,6 +18,7 @@ pub mod recipe;
 pub mod resolve;
 pub mod secureboot;
 pub mod stack;
+pub mod texture;
 pub mod usb;
 pub mod validate;
 pub mod vm;

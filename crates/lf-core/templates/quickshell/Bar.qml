@@ -15,6 +15,8 @@ Scope {
     property int barHeight: 28
     property int barMargin: 0
     property int frameWidth: 10
+    property string texture: "none"
+    property real textureStrength: 0.3
     property var leftModules: []
     property var centerModules: []
     property var rightModules: []
@@ -52,6 +54,12 @@ Scope {
             color: root.framed ? root.frameColor : Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.barOpacity * 0.8)
             border.width: root.barStyle === "floating" ? 1 : 0
             border.color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.12)
+        }
+        Texture {
+            anchors.fill: parent
+            name: root.barStyle === "solid" || root.barStyle === "floating" || root.framed ? root.texture : "none"
+            strength: root.textureStrength
+            radius: root.barStyle === "floating" ? Theme.rounding : 0
         }
 
         Group {
@@ -97,6 +105,12 @@ Scope {
             color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.barOpacity)
             border.width: 1
             border.color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.1)
+        }
+        Texture {
+            anchors.fill: parent
+            name: group.island ? root.texture : "none"
+            strength: root.textureStrength
+            radius: Math.min(Theme.rounding, root.barHeight / 2)
         }
         Grid {
             id: grid
@@ -154,6 +168,17 @@ Scope {
                     radius: root.frameRadius
                 }
             }
+        }
+        Texture {
+            anchors.fill: parent
+            name: root.texture
+            strength: root.textureStrength
+            radius: root.frameRadius
+            inverted: true
+            holeLeft: root.position === "left" ? 0 : root.frameWidth
+            holeTop: root.position === "top" ? 0 : root.frameWidth
+            holeRight: root.position === "right" ? 0 : root.frameWidth
+            holeBottom: root.position === "bottom" ? 0 : root.frameWidth
         }
     }
 

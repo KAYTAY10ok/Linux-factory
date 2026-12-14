@@ -477,6 +477,49 @@ mod tests {
     }
 
     #[test]
+    fn textures_and_activity_files() {
+        let c = Catalog::get();
+        let opts = RenderOptions { preview: true, ..Default::default() };
+        let mut r = rec("nord", Distro::Arch);
+        r.bar.engine = BarEngine::Quickshell;
+        r.bar.texture = Texture::Scanlines;
+        r.widgets = vec![
+            Widget {
+                id: "a".into(),
+                kind: WidgetKind::Activity,
+                options: [("texture".to_string(), "paper".to_string())].into(),
+                ..Default::default()
+            },
+            Widget { id: "b".into(), kind: WidgetKind::Clock, ..Default::default() },
+        ];
+        let ctx = render(&r, c, &opts).unwrap();
+        let qs = format!("{SKEL}/.config/quickshell");
+        let script = ctx.file(&format!("{qs}/activity.sh")).expect("activity script");
+        assert_eq!(script.mode, 0o755);
+        for t in ["paper", "scanlines"] {
+            let png = ctx.file(&format!("{qs}/textures/{t}.png")).unwrap_or_else(|| panic!("{t} tile"));
+            assert!(png.content.starts_with(b"\x89PNG"));
+        }
+        assert!(ctx.file(&format!("{qs}/textures/grain.png")).is_none(), "only the textures in use");
+        let shell = ctx.file(&format!("{qs}/shell.qml")).and_then(|f| f.text()).unwrap();
+        assert!(shell.contains("texture: \"scanlines\""), "the bar's texture");
+        assert!(shell.contains("texture: \"paper\""), "the widget's texture");
+
+        // Waybar: the tile baked into its own file, under the style sheet.
+        r.bar.engine = BarEngine::Waybar;
+        r.bar.style = BarStyle::Islands;
+        r.widgets.clear();
+        let ctx = render(&r, c, &opts).unwrap();
+        let css = ctx.file(&format!("{SKEL}/.config/waybar/style.css")).and_then(|f| f.text()).unwrap();
+        assert!(css.contains(".modules-left, .modules-center, .modules-right {\n    background-image: url(\"textures/bar-scanlines.png\")"), "{css}");
+        assert!(ctx.file(&format!("{SKEL}/.config/waybar/textures/bar-scanlines.png")).is_some());
+        assert!(ctx.file(&format!("{SKEL}/.config/quickshell/activity.sh")).is_none());
+        r.bar.style = BarStyle::Minimal;
+        let ctx = render(&r, c, &opts).unwrap();
+        assert!(ctx.file(&format!("{SKEL}/.config/waybar/textures/bar-scanlines.png")).is_none());
+    }
+
+    #[test]
     fn renders_all_themes_on_all_distros() {
         let c = Catalog::get();
         let opts = RenderOptions { preview: true, ..Default::default() };

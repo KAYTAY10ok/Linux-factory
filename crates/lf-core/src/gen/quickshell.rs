@@ -27,10 +27,15 @@ const TEMPLATES: &[(&str, &str)] = &[
     ("SysinfoWidget.qml", include_str!("../../templates/quickshell/SysinfoWidget.qml")),
     ("WorkspacesWidget.qml", include_str!("../../templates/quickshell/WorkspacesWidget.qml")),
     ("ProfileWidget.qml", include_str!("../../templates/quickshell/ProfileWidget.qml")),
+    ("ActivityWidget.qml", include_str!("../../templates/quickshell/ActivityWidget.qml")),
+    ("Texture.qml", include_str!("../../templates/quickshell/Texture.qml")),
     ("Bar.qml", include_str!("../../templates/quickshell/Bar.qml")),
     ("BarModule.qml", include_str!("../../templates/quickshell/BarModule.qml")),
     ("Dock.qml", include_str!("../../templates/quickshell/Dock.qml")),
 ];
+
+/// Contributions a day, for the activity widget.
+const ACTIVITY_SCRIPT: &str = include_str!("../../templates/quickshell/activity.sh");
 
 /// The live wallpaper's files, written when Quickshell draws the wallpaper.
 const WALLPAPER_TEMPLATES: &[(&str, &str)] = &[
@@ -60,6 +65,27 @@ pub fn generate(ctx: &Ctx, files: &mut Files) {
                     bg.fps.clamp(5, 60)
                 ),
             );
+        }
+    }
+    if ctx.recipe.widgets.iter().any(|w| w.kind == WidgetKind::Activity) {
+        files.home_exec(".config/quickshell/activity.sh", ACTIVITY_SCRIPT);
+    }
+    // The textures the widgets and the bar use.
+    let mut textures: Vec<Texture> = ctx
+        .recipe
+        .widgets
+        .iter()
+        .filter_map(|w| widgets::spec(w.kind, "texture").map(|sp| widgets::value(w, sp)))
+        .filter_map(|v| v.parse::<Texture>().ok())
+        .collect();
+    if ctx.comps.bar_engine == Some(BarEngine::Quickshell) {
+        textures.push(ctx.recipe.bar.texture);
+    }
+    textures.sort();
+    textures.dedup();
+    for t in textures {
+        if let Some(png) = crate::texture::png(t) {
+            files.home(&format!(".config/quickshell/textures/{}", t.file()), png);
         }
     }
     // Each visualizer widget has its own cava configuration (its number of bars).
@@ -143,6 +169,7 @@ fn widget_body(ctx: &Ctx, i: usize, w: &Widget) -> String {
         WidgetKind::Sysinfo => "SysinfoWidget",
         WidgetKind::Workspaces => "WorkspacesWidget",
         WidgetKind::Profile => "ProfileWidget",
+        WidgetKind::Activity => "ActivityWidget",
     };
     let mut props = vec!["anchors.fill: parent".to_string(), format!("variant: \"{}\"", w.style.as_str())];
     for sp in widgets::all_options(w.kind) {
@@ -239,12 +266,14 @@ fn shell_qml(ctx: &Ctx) -> String {
     if ctx.comps.bar_engine == Some(BarEngine::Quickshell) {
         let list = |mods: &[BarModule]| mods.iter().map(|m| format!("\"{m}\"")).collect::<Vec<_>>().join(", ");
         let body = format!(
-            "            Bar {{\n                property var modelData\n                modelScreen: modelData\n                position: \"{}\"\n                barStyle: \"{}\"\n                barHeight: {}\n                barMargin: {}\n                frameWidth: {}\n                leftModules: [{}]\n                centerModules: [{}]\n                rightModules: [{}]\n            }}\n",
+            "            Bar {{\n                property var modelData\n                modelScreen: modelData\n                position: \"{}\"\n                barStyle: \"{}\"\n                barHeight: {}\n                barMargin: {}\n                frameWidth: {}\n                texture: \"{}\"\n                textureStrength: {}\n                leftModules: [{}]\n                centerModules: [{}]\n                rightModules: [{}]\n            }}\n",
             r.bar.position,
             r.bar.style,
             r.bar.height,
             r.bar.margin,
             r.bar.frame.clamp(2, 64),
+            r.bar.texture,
+            r.bar.texture_strength.clamp(0.0, 1.0),
             list(&r.bar.left),
             list(&r.bar.center),
             list(&r.bar.right)

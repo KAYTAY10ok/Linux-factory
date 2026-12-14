@@ -32,6 +32,7 @@ pub const COMMANDS: &[&str] = &[
     "palette_from_wallpaper",
     "wallpaper_image",
     "outline_text",
+    "textures",
     "media_list",
     "media_import",
     "media_poster",
@@ -138,6 +139,25 @@ pub fn dispatch(cmd: &str, args: Value) -> ApiResult {
         "outline_text" => {
             let word = args.get("word").and_then(Value::as_str).unwrap_or_default();
             Ok(json!({ "text": crate::gen::terminal::outline_text(word) }))
+        }
+        "textures" => {
+            // Each texture's tile as a data URL, its size and whether the
+            // text color tints it.
+            let mut out = serde_json::Map::new();
+            for t in crate::recipe::Texture::ALL {
+                if let Some(img) = crate::texture::tile(*t) {
+                    let png = crate::texture::png(*t).unwrap_or_default();
+                    out.insert(
+                        t.as_str().into(),
+                        json!({
+                            "url": format!("data:image/png;base64,{}", base64(&png)),
+                            "size": img.width(),
+                            "tinted": t.tinted(),
+                        }),
+                    );
+                }
+            }
+            Ok(Value::Object(out))
         }
         "media_list" => {
             let dir = crate::media::media_dir();
@@ -359,6 +379,7 @@ fn catalog() -> ApiResult {
         BarModule,
         WidgetKind,
         WidgetStyle,
+        Texture,
         Placement,
         Filesystem,
         Bootloader,

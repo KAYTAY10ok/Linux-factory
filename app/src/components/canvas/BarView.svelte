@@ -4,6 +4,7 @@
   import { dropzone, dropIndex, startDrag, drag } from '../../lib/drag.svelte';
   import { MODULES, placeModule, type Zone } from '../../lib/modules';
   import { SONGS } from '../../lib/sim';
+  import { frameTextureCss, textureCss } from '../../lib/textures.svelte';
 
   let { occupied = [] as number[] }: { occupied?: number[] } = $props();
 
@@ -27,6 +28,10 @@
     const e = (side: string) => (bar.position === side ? bar.height : f);
     return { t: e('top'), b: e('bottom'), l: e('left'), r: e('right'), rad: r.appearance.windows.rounding + Math.round(r.appearance.windows.gaps_out / 2) };
   });
+
+  // Texture over what draws the bar: the bar, its islands, its pills or the frame.
+  const tex = $derived(bar.style === 'minimal' ? '' : textureCss(bar.texture ?? 'none', bar.texture_strength ?? 0.3, p.foreground, 1));
+  const texShown = $derived(tex !== '' && tex !== 'display:none');
 
   let zoneEls: Record<string, HTMLElement> = $state({});
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -93,6 +98,7 @@
     tabindex="-1"
     title={app.lang === 'fr' ? MODULES[m]?.fr : MODULES[m]?.en}
   >
+    {#if texShown && bar.style === 'pills'}<span class="tex" style="border-radius:var(--r); {tex}"></span>{/if}
     {#if m === 'workspaces'}
       {#each [1, 2, 3, 4, 5] as n}
         <span class="ws" class:active={n === app.workspace} class:busy={occupied.includes(n)} style="--a:{p.accent}; --m:{p.muted}"
@@ -113,6 +119,9 @@
 
 {#if bar.style === 'frame'}
   <div class="frame" style="top:{frameBox.t}px; bottom:{frameBox.b}px; left:{frameBox.l}px; right:{frameBox.r}px; border-radius:{frameBox.rad}px; --fc:{bgc}"></div>
+  {#if texShown}
+    <div class="frame-tex" style={frameTextureCss(bar.texture ?? 'none', bar.texture_strength ?? 0.3, p.foreground, frameBox)}></div>
+  {/if}
 {/if}
 <div
   class="bar {bar.position} {bar.style}"
@@ -127,8 +136,10 @@
   role="toolbar"
   tabindex="-1"
 >
+  {#if texShown && (bar.style === 'solid' || bar.style === 'floating')}<span class="tex" style="border-radius:{bar.style === 'floating' ? 'var(--r)' : '0'}; {tex}"></span>{/if}
   {#each ['left', 'center', 'right'] as const as zone}
     <div class="zone {zone}" class:hot={drag.active && drag.data?.type === 'bar-module'} class:over={drag.over != null && drag.over === zoneEls[zone]} bind:this={zoneEls[zone]} use:dropzone={{ accept: ['bar-module'], onDrop: onDrop(zone) }}>
+      {#if texShown && bar.style === 'islands' && bar[zone].length}<span class="tex" style="border-radius:min(var(--r), calc(var(--h) / 2)); {tex}"></span>{/if}
       {#each bar[zone] as m, i (m + i)}
         {@render moduleView(m, zone, i)}
       {/each}
@@ -155,6 +166,9 @@
   .bar.vertical.islands .zone.right { align-self: end; }
   .bar.frame { padding: 0 10px; }
   .bar.vertical.frame { padding: 10px 0; }
+  .tex { position: absolute; inset: 0; pointer-events: none; }
+  .zone, .mod { position: relative; }
+  .frame-tex { position: absolute; inset: 0; pointer-events: none; z-index: 29; }
   .frame { position: absolute; pointer-events: none; z-index: 29; box-shadow: 0 0 0 400px var(--fc); }
   .bar.vertical { top: calc(var(--gap) + var(--mg)); bottom: calc(var(--gap) + var(--mg)); width: var(--h); height: auto;
     grid-template-columns: none; grid-template-rows: 1fr auto 1fr; padding: 8px 0; }

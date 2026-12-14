@@ -409,6 +409,17 @@ pub fn validate(recipe: &Recipe, catalog: &Catalog) -> Vec<Issue> {
                 "Image widget without a file.",
             );
         }
+        if w.kind == WidgetKind::Activity
+            && w.options.get("source").map(|s| s.trim()) == Some("github")
+            && w.options.get("user").is_none_or(|u| u.trim().is_empty())
+        {
+            r.warn(
+                "widget.activity_user",
+                &format!("widgets[{i}].options.user"),
+                "Widget activité : la source GitHub demande un nom de compte.",
+                "Activity widget: the GitHub source needs an account name.",
+            );
+        }
         for (key, value) in &w.options {
             let path = format!("widgets[{i}].options.{key}");
             let Some(spec) = widgets::spec(w.kind, key) else {
@@ -1693,6 +1704,16 @@ mod tests {
                 style: WidgetStyle::Glass,
                 options: opts(&[("path", "builtin:nope")]),
             },
+            Widget {
+                id: "e".into(),
+                kind: WidgetKind::Activity,
+                x: 0.7,
+                y: 0.7,
+                w: 0.2,
+                h: 0.2,
+                style: WidgetStyle::Glass,
+                options: opts(&[("source", "github"), ("weeks", "60"), ("texture", "felt")]),
+            },
         ];
         let issues = validate(&rec, c);
         let got: Vec<(Level, &str, &str)> = issues
@@ -1707,6 +1728,9 @@ mod tests {
             (Level::Warning, "widget.app_unknown", "widgets[1].options.apps"),
             (Level::Error, "widget.image_missing", "widgets[2].options.avatar"),
             (Level::Error, "widget.image_unknown", "widgets[3].options.path"),
+            (Level::Warning, "widget.activity_user", "widgets[4].options.user"),
+            (Level::Error, "widget.option_invalid", "widgets[4].options.weeks"),
+            (Level::Error, "widget.option_invalid", "widgets[4].options.texture"),
         ];
         for w in want {
             assert!(got.contains(&w), "{w:?} missing in {got:?}");
